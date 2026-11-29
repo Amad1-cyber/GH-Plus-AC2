@@ -21,6 +21,7 @@ return args[0] switch
     "travel" when dataPath is not null && args.Length > 4 => TravelScenario.Run(port, worldPath, dataPath, args[4]),
     "creature" when dataPath is not null && args.Length > 4 => CreatureScenario.Run(port, worldPath, args[4]),
     "aggression" => AggressionScenario.Run(port, worldPath),
+    "casters" => CasterScenario.Run(port),
     "movement" => MovementScenario.Run(port),
     "penalties" when dataPath is not null => PenaltiesScenario.Run(port, worldPath, dataPath),
     "social" when args.Length > 4 => SocialScenario.Run(port, args[4]),

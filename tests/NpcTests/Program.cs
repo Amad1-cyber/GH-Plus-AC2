@@ -146,6 +146,53 @@ Check(TerrainGround.Sample(bytes, 0x75B9FFFF, heights, 127, 131.1f, 13.5f) is nu
 Check(TerrainGround.Sample(bytes, 0x75B9FFFF, heights, 127, float.NaN, 1) is null &&
       TerrainGround.Sample(bytes, 0x75B9FFFF, heights, 127, 160, 1) is null &&
       TerrainGround.Sample(new byte[10], 0x75B9FFFF, heights, 127, 1, 1) is null, "invalid and truncated terrain inputs are refused");
+// Walls (0.4.44): a creature neither notices nor strikes through them. The segment test, the reach rule, then a real wall of
+// Arwic's landblock with a point on each side.
+var wall = new SurfacePlacement.Triangle(new(0, -5, 0), new(0, 5, 0), new(0, 0, 10));
+Check(SurfacePlacement.Crosses(wall, new(-2, 0, 2), new(2, 0, 2)) && !SurfacePlacement.Crosses(wall, new(-2, 8, 2), new(2, 8, 2)) &&
+      !SurfacePlacement.Crosses(wall, new(-2, 0, 2), new(-0.02f, 0, 2)), "a line through a wall is blocked; one beside it, or one ending against it, is not");
+Check(CreatureAggression.Reachable(0x75B9001A, 0x75B90022, (_, _) => false) && !CreatureAggression.Reachable(0x75B9001A, 0x75B90105, (_, _) => true) &&
+      !CreatureAggression.Reachable(0x75B90105, 0x75B9001A, (_, _) => true) && CreatureAggression.Reachable(0x75B90105, 0x75B90105, (_, _) => false) &&
+      CreatureAggression.Reachable(0x75B90105, 0x75B90107, (_, _) => true) && !CreatureAggression.Reachable(0x75B90105, 0x75B90107, (_, _) => false) &&
+      !CreatureAggression.Reachable(0x75B90105, 0x75B80105, (_, _) => true),
+    "a creature reaches a player only outdoors-to-outdoors, in its own room or a room it sees; never across the landscape/room wall");
+// A model's frame: the 2002 origin and quaternion, not a matrix (a 45-degree turn about the vertical and a move to 110, 17, 122).
+var turned = SurfacePlacement.Frame(new System.Numerics.Matrix4x4(109.89166f, 16.592793f, 122.03432f, 0.9238795f, 0, 0, 0.38268355f, 0.7071066f,
+    0.70710695f, 0, -0.70710695f, 0.7071066f, 0, 0, 0, 1));
+var moved = System.Numerics.Vector3.Transform(new System.Numerics.Vector3(1, 0, 0), turned);
+Check(MathF.Abs(moved.X - (109.89166f + 0.7071f)) < 0.01f && MathF.Abs(moved.Y - (16.592793f + 0.7071f)) < 0.01f && MathF.Abs(moved.Z - 122.03432f) < 0.01f,
+    "a landscape model's frame is its origin and quaternion (a point 1 m east turns 45 degrees and moves with it)");
+var arwicModels = world.Surfaces.LandTriangles(0x75B9);
+Check(arwicModels.Length > 0 && arwicModels.All(t => t.A.X is > -80 and < 240 && t.A.Y is > -80 and < 240),
+    $"Arwic's landscape models stand within reach of their landblock ({arwicModels.Length} polygons)");
+// The largest near-vertical polygon of the landblock's models, away from its edges.
+var arwicWall = world.Surfaces.LandTriangles(0x75B9).Select(t => (t, n: System.Numerics.Vector3.Cross(t.B - t.A, t.C - t.A)))
+    .Where(x => x.n.Length() > 0.1f && MathF.Abs(x.n.Z) / x.n.Length() < 0.1f)
+    .Select(x => (x.t, c: (x.t.A + x.t.B + x.t.C) / 3, n: System.Numerics.Vector3.Normalize(x.n with { Z = 0 }), area: x.n.Length() / 2))
+    .Where(x => x.c.X is > 3 and < 157 && x.c.Y is > 3 and < 157)
+    .OrderByDescending(x => x.area).FirstOrDefault();
+if (arwicWall.n == default)
+{
+    var steep = world.Surfaces.LandTriangles(0x75B9).Select(t => (t, n: System.Numerics.Vector3.Cross(t.B - t.A, t.C - t.A)))
+        .Where(x => x.n.Length() > 0.0001f && MathF.Abs(x.n.Z) / x.n.Length() < 0.1f).Take(5)
+        .Select(x => $"({x.t.A.X:0.0},{x.t.A.Y:0.0},{x.t.A.Z:0.0}) area {x.n.Length() / 2:0.000}");
+    Check(false, $"Arwic's landblock has a wall to test sight against ({world.Surfaces.LandTriangles(0x75B9).Length} model polygons; steep: {string.Join("; ", steep)})");
+}
+else
+{
+    Placement Side(float sign, float up = 0)
+    {
+        var p = arwicWall.c + arwicWall.n * 1.5f * sign;
+        return new Placement(OutdoorGrid.CellAt(0x75B9, p.X, p.Y), p.X, p.Y, arwicWall.c.Z - SurfacePlacement.EyeHeight + up, 0);
+    }
+    Check(!world.Surfaces.OutdoorSight(Side(-1), Side(1)) && world.Surfaces.OutdoorSight(Side(-1, 400), Side(1, 400)),
+        "a real wall in Arwic blocks sight between its two sides; far above it, the line is open");
+}
+if (Environment.GetEnvironmentVariable("MODAC2_DIAG_ITEMS") == "1")
+    foreach (var t in world.ItemTemplates.Values.Where(t => System.Text.RegularExpressions.Regex.IsMatch(t.Name,
+                 "(?i)potion|elixir|draught|tonic|kit|bandage|food|bread|apple|meat|fish|stew|pie|cheese|ration|drink|ale|wine|mead|herb|salve|scroll|gem|cake|berry|fruit|egg|jerky|honey"))
+                 .OrderBy(t => t.Name).Take(120))
+        Console.WriteLine($"DIAG item {t.Entity:X8} {t.Name} mask {t.Mask:X} visual {t.Visual:X8}");
 GlyphChecks.Run(world, portal, Check);
 CraftingChecks.Run(world, portal, Check);
 Console.WriteLine(failures == 0 ? "ALL NPC CHECKS PASSED" : $"{failures} FAILED");

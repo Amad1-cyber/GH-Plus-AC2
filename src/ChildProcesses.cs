@@ -4,8 +4,8 @@ using System.Runtime.InteropServices;
 namespace MODAC2;
 
 /// <summary>
-/// Ties the helper programs (the server, the online-world bridges, cloudflared) to this one: if the launcher ends,
-/// however it ends, they end with it. Otherwise a crashed launcher would leave a server holding the game port.
+/// Ties helper programs to their owning process. Kingsland's server and tunnel belong to the separate background host;
+/// the launcher's local joining bridge belongs to that launcher. A crashed owner cannot leave stray helpers behind.
 /// The game itself is not tied; it is a separate program the person runs.
 /// </summary>
 internal static class ChildProcesses

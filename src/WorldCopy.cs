@@ -18,7 +18,8 @@ internal static class WorldCopy
     private static readonly string[] Optional = ["cell_2.dat"];
 
     /// <summary>Under the user's local data, not in the program folder: the copy is over a gigabyte, and the program folder lives in OneDrive.</summary>
-    public static string DefaultDirectory => Path.Combine(
+    public static string DefaultDirectory => Environment.GetEnvironmentVariable("MOD_AC2S_WORLD_COPY") is { Length: > 0 } testCopy
+        ? Path.GetFullPath(testCopy) : Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MOD-AC2S", "Worlds", WorldName);
 
     /// <summary>The files to copy from this game folder: the needed ones always, the optional ones when the game folder has them.</summary>

@@ -147,6 +147,65 @@ try
         ScriptLibrary.Audit(client.Transcript, args[1], Check); Exit(client);
     }
     Stop();
+
+    // Blocks, parries and counters (0.4.47, Kingsland's rule): a shield blocks a creature's melee blow, a melee weapon parries
+    // it and may counter. Forced with @defence so the test does not wait on chance.
+    var brute = world.Actors.Values.First(c => c.IsCreature && !c.Temporary && OutdoorGrid.IsOutdoor(c.At.Cell) && c.Level <= 15 && c.Maximum >= 500 &&
+        c.Perception >= 8 && !Regex.IsMatch(c.Name, "Sorcerer|Shaman|Warlock|Mystic|Druid"));
+    var beside = OutdoorGrid.Offset(brute.At.Cell, brute.At.X, brute.At.Y, 1, 0);
+    var guard = Hero("Guardian", 4); guard.Health = guard.MaxHealth = 10000;
+    guard.Position = new Placement(beside.Cell, beside.X, beside.Y, brute.At.Z, 0);
+    var kite = Gear(world.ItemTemplates[0x47000FF2], 402, 0x80);
+    guard.Items = [Gear(sword, 401, 0x40), kite]; Seed(guard); Start();
+    using (var client = Login(guard))
+    {
+        Say(client, "@defence always"); client.WaitFor(() => Said(client, "Blocks, parries and counters: always"), 3);
+        client.Drain(); client.Script(Wire.EnterCombatRequest, Wire.Identity(brute.Id));
+        Check(client.WaitFor(() => Said(client, $"You block {brute.Name}'s blow with your Kite Shield"), 12), $"a carried Kite Shield blocks {brute.Name}'s blow");
+        client.Drain(); client.Script(Wire.UseRequest, Wire.UseObject(kite.Id, guard.Id));
+        client.WaitFor(() => Said(client, "Unequipped"), 3);
+        client.Drain(); client.Script(Wire.EnterCombatRequest, Wire.Identity(brute.Id));
+        Check(client.WaitFor(() => Said(client, $"You parry {brute.Name}'s blow") && Said(client, "and counter"), 10),
+            "without the shield, the sword parries the blow and counters");
+        Say(client, "@defence never"); client.WaitFor(() => Said(client, "Blocks, parries and counters: never"), 3);
+        client.Drain();
+        Check(client.WaitFor(() => Wire.Chats(client.Inbox).Any(t => t.Contains("hits you") || t.Contains("misses you")), 10), "with no defence the blows land again");
+        Exit(client);
+    }
+    Stop();
+
+    // Kill credit (0.4.48, Kingsland's rule): the player who did the most damage takes the kill, not the last blow.
+    var prey = world.Actors.Values.First(c => c.IsCreature && !c.Temporary && OutdoorGrid.IsOutdoor(c.At.Cell) && c.Level <= 12 && c.Maximum is >= 300 and <= 2000 &&
+        !Regex.IsMatch(c.Name, "Sorcerer|Shaman|Warlock|Mystic|Druid") && c.Id != brute.Id);
+    var near = OutdoorGrid.Offset(prey.At.Cell, prey.At.X, prey.At.Y, 1, 0);
+    var veteran = Hero("Veteran", 5); veteran.Health = veteran.MaxHealth = 10000;
+    var latecomer = Hero("Latecomer", 6); latecomer.Health = latecomer.MaxHealth = 10000; latecomer.Level = 1;
+    veteran.Position = latecomer.Position = new Placement(near.Cell, near.X, near.Y, prey.At.Z, 0);
+    veteran.Items = [Gear(sword, 501, 0x40)]; latecomer.Items = [Gear(sword, 601, 0x40)];
+    Seed(veteran, latecomer); Start();
+    using (var a = Login(veteran)) using (var b = Login(latecomer))
+    {
+        Pump(a, b, 10.5); // both arrival graces end
+        a.Drain(); b.Drain();
+        a.Script(Wire.EnterCombatRequest, Wire.Identity(prey.Id));
+        uint dealt = 0;
+        var wearUntil = DateTime.UtcNow.AddSeconds(60);
+        while (DateTime.UtcNow < wearUntil && dealt + 40 < prey.Maximum)
+        {
+            Pump(a, b, 0.5);
+            dealt = (uint)Wire.Chats(a.Inbox).Select(t => Regex.Match(t, @"^(?:Critical hit! )?You hit .+ for (\d+) damage\.$")).Where(m => m.Success).Sum(m => long.Parse(m.Groups[1].Value));
+        }
+        Check(dealt + 40 >= prey.Maximum, $"the veteran wears {prey.Name} down ({dealt} of {prey.Maximum})");
+        // The veteran steps back out of reach (still nearby); the latecomer lands the last blows.
+        a.SendPosition(near.Cell, near.X - 15 < 0 ? near.X + 15 : near.X - 15, near.Y, prey.At.Z);
+        Pump(a, b, 1.5); a.Drain(); b.Drain();
+        b.Script(Wire.EnterCombatRequest, Wire.Identity(prey.Id));
+        Check(Until(a, b, () => Said(b, "Veteran did the most damage") || Said(b, "You defeated"), 40) && Said(b, $"Veteran did the most damage to {prey.Name} and takes the kill"),
+            "the latecomer's last blow does not take the kill: the most damage does");
+        Check(Said(a, $"You defeated {prey.Name}"), "the veteran is told of the kill and its experience");
+        Exit(a); Exit(b);
+    }
+    Stop();
 }
 finally { Stop(); Console.WriteLine("Player combat evidence: " + scratch); }
 Console.WriteLine(failures == 0 ? "ALL PLAYER COMBAT CHECKS PASSED" : $"{failures} FAILED");

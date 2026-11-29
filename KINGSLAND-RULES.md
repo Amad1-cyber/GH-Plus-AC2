@@ -1,0 +1,93 @@
+# Kingsland's rules: where the 2002 game files say nothing
+
+The installed 2002 client and its data hold the world, the items and the skills, but not most of the server's formulas
+(retail ran them on Turbine's servers). Each rule below is **Kingsland's own**, chosen for this world and named as such. The
+source file holds the exact rule. Rules in `server/content/*.json` can be changed and take effect at the next server start.
+
+## Hitting and missing
+
+- **Ratings** (`server/CombatRules.cs`). A player's rating for a skill is level × 8 + the skill's rank × 4 + mastery
+  (ranks of the three mastery skills × 2.4, 4.4 and 6.4) + profession mastery × 2.4, then any active effect on that skill.
+  A creature's rating is its level × 8, then its effects.
+- **Hit chance:** 75% + 50% × (attack − defence) / (attack + defence), held between 5% and 95%. Equal ratings hit three
+  times in four. The examination panel quotes the same number the swing is rolled against.
+
+## Damage
+
+- **Player blows:** 8 + level × 2 + the attack skill's rank × 3, plus a crafted weapon's bonus. Then active effects, then the
+  live world's balance factor for players (`content/updates.json`).
+- **Off-hand blows** (`server/OffhandCombat.cs`): half of 8 + level × 2 + the off-hand weapon's bonus, rolled separately
+  with the main blow.
+- **Creature blows:** the creature's recovered damage, times the live world's balance factor for creatures.
+- **Critical hits** (`server/CriticalHits.cs`): 5% of hits, or 15% for skills whose own description mentions critical
+  strikes. A critical does 1.5 × the damage (rounded half up) and always at least 1 more than a normal hit.
+- **Armour** (`server/content/combat.json`). Each piece worn on the body gives armour by the first word of its name found
+  in the list (plate 14, scale 12, chain or mail 10, studded 8, bone or carapace 7, leather or hide 5, fur 4, robe or cloth
+  2, …; anything else 3). A shield in the off hand adds by its name (fortress 12, grand or tower 10, kite, steel or stone
+  8, …). A blow then does damage × 100 / (100 + armour), rounded down, at least 1. Authored items can set their own armour
+  (the Hollow Crown's defence 2).
+
+## Blocking, parrying and spells (0.4.47)
+
+- **Blocks** (`server/CombatDefence.cs`). A creature's melee blow that would land is blocked by a shield in the off hand.
+  The chance is 10% + 1% per point of the shield's armour, at most 25%.
+- **Parries:** with no shield, a melee weapon in the main hand parries 8% of such blows. 30% of parries counter at once
+  for half of 8 + level × 2.
+- **Casters** (`server/content/creature-roles.json`). Creatures named Sorcerer, Shaman, Warlock, Mystic or Druid keep their
+  distance and cast from up to 18 m when they can see their target. Armour stops half of a spell, and spells cannot be
+  blocked or parried.
+
+## Consumables (0.4.45)
+
+Every vendor sells them (`server/content/consumables.json`):
+- **Healing draughts:** 40, 100 or 240 health at once.
+- **Vigor draught:** 90 vigor at once.
+- **Healing kit:** 160 health, out of combat.
+- **Traveller's ration:** 6 health and vigor every 2 seconds for 30 seconds, at rest.
+
+Each kind has its own wait before the next, and nothing is used up when it would do nothing.
+
+## Health, vigor and regeneration
+
+- Health, vigor and skill credits per level come from the installed level table (`server/PlayerProgression.cs`).
+- **Regeneration** (`server/SceneGameplay.cs`), every 2 seconds:
+  - vigor +5, in or out of combat;
+  - health +2 out of combat only;
+  - each modified by the character's active effects (combat and rest have separate effect hooks).
+
+## Death
+
+- **Vitae** (`server/Vitae.cs`). Each death costs 5 points, down to at most 40 below full. Each point is 1% off maximum
+  health and vigor. A point comes back for every 1% of the current level's experience span earned. Experience still counts
+  in full. A death at another player's hands costs no vitae.
+- **Dropped gear** (`server/DeathDropsGameplay.cs`): worn equipment goes into a corpse only its owner can open; the backpack
+  and pyreal stay. A **Death Sigil** (vendors: 50 in stock, 30 pyreal each) is used up at death instead, and protects
+  equipment and vitae.
+
+## Enemies
+
+- **Noticing** (`server/CreatureAggression.cs`). A creature notices a player within its recovered perception, capped at
+  48 m. It picks a fight only with a player whose level is no more than 2 below its own, so a new character is not hunted by
+  creatures it cannot beat. It does so only from home: within 2 m of where it was placed.
+- **Chasing:** up to 60 m from its target, and never past its recovered leash (homesick distance) from home. Home again,
+  it heals fully.
+- **No fight starts and no blow lands** while a player is arriving: the scene is being drawn, then for 10 seconds after.
+- **Reach and sight:** a creature reaches only a player outdoors when it is outdoors, or in its own room or a room it sees.
+  Outdoors, a wall, building or rock between them blocks noticing and blows.
+
+## Progression and rewards
+
+- Skill raising, credits and invested experience follow the installed tables. Untraining returns what was invested.
+- **Quests:** at most 12 at once. Rewards are fixed per quest, and quests marked "given once" can be done once. Courier
+  routes and incursions are Kingsland's own authored content, not recovered retail quests.
+- **Loot:** creatures drop from the observed tables, plus graded items from the installed catalog (8 grades). The captured
+  frequencies are not retail odds.
+
+## Where retail behaviour is unavailable
+
+These are not in the 2002 data, so Kingsland either uses the rules above or leaves them out:
+- the retail hit, damage and defence formulas;
+- retail loot odds;
+- armour values;
+- the vitae rate;
+- summoned pets (not part of this client's supported set).

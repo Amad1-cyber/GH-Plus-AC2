@@ -207,10 +207,10 @@ internal sealed class OnlineHost
     public string? JoinLink { get; private set; }
     public bool IsOpen => _bridge is { HasExited: false } && _tunnel is { HasExited: false };
 
-    public async Task<string> OpenAsync(int gamePort, Action<string> log, Action<string> status, CancellationToken cancel)
+    public async Task<string> OpenAsync(int gamePort, Action<string> log, Action<string> status, CancellationToken cancel, string? serverPath = null)
     {
         Close();
-        var serverExe = Settings.BundledServerPath;
+        var serverExe = serverPath ?? Settings.BundledServerPath;
         if (!File.Exists(serverExe)) throw new FileNotFoundException("The bundled server program was not found.", serverExe);
         var cloudflared = await Cloudflared.EnsureAsync(status, cancel);
 #if OPEN_EDITION
@@ -274,13 +274,15 @@ internal sealed class OnlineHost
     /// Whether the world answers at its address: the site's status (its Worker asks the world through the tunnel), or the
     /// bridge's own plain answer where no site runs in front. A fresh connection can take a little while.
     /// </summary>
-    public static async Task<bool> IsReachableAsync(string address, CancellationToken cancel)
+    public static async Task<bool> IsReachableAsync(string address, CancellationToken cancel, int attempts = 20)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
-        for (var attempt = 0; attempt < 20; attempt++)
+        var paths = Uri.TryCreate(address, UriKind.Absolute, out var uri) && uri.Host.Equals(TunnelLink.SiteHost, StringComparison.OrdinalIgnoreCase)
+            ? new[] { "/status" } : new[] { "/status", "/" };
+        for (var attempt = 0; attempt < attempts; attempt++)
         {
-            foreach (var path in new[] { "/status", "/" })
+            foreach (var path in paths)
             {
                 try
                 {
@@ -290,7 +292,7 @@ internal sealed class OnlineHost
                 }
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !cancel.IsCancellationRequested) { }
             }
-            await Task.Delay(2000, cancel);
+            if (attempt + 1 < attempts) await Task.Delay(2000, cancel);
         }
         return false;
     }

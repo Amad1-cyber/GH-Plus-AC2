@@ -64,6 +64,67 @@ internal sealed class SurfacePlacement
     /// <summary>Whether this indoor cell is one of the world's rooms (still answered after <see cref="Freeze"/>).</summary>
     public bool IsRoom(uint cell) => _roomIds.TryGetValue(cell >> 16, out var ids) && Array.IndexOf(ids, cell) >= 0;
 
+    /// <summary>The collision polygons of a landblock's models as read at start-up (for checks).</summary>
+    internal Triangle[] LandTriangles(uint block) => _land.GetValueOrDefault(block) ?? [];
+
+    /// <summary>About eye height above a placement, for <see cref="OutdoorSight"/>.</summary>
+    internal const float EyeHeight = 1.4f;
+
+    /// <summary>
+    /// Whether the line between two outdoor places, <see cref="EyeHeight"/> above each, passes through none of the landscape
+    /// models' collision polygons (walls, buildings, rocks, trees). Only landblocks read at start-up are consulted (every one
+    /// with placements); one never read counts as open ground. Rooms are not judged here: they have their own visibility.
+    /// </summary>
+    internal bool OutdoorSight(Placement from, Placement to)
+    {
+        if (!OutdoorGrid.IsOutdoor(from.Cell) || !OutdoorGrid.IsOutdoor(to.Cell)) return true;
+        int fx = (int)(from.Cell >> 24), fy = (int)((from.Cell >> 16) & 255), tx = (int)(to.Cell >> 24), ty = (int)((to.Cell >> 16) & 255);
+        if (Math.Abs(tx - fx) > 1 || Math.Abs(ty - fy) > 1) return true; // further apart than anything notices or strikes
+        var start = new Vector3(from.X, from.Y, from.Z + EyeHeight);
+        var end = new Vector3(to.X + (tx - fx) * OutdoorGrid.Block, to.Y + (ty - fy) * OutdoorGrid.Block, to.Z + EyeHeight);
+        for (var bx = Math.Min(fx, tx); bx <= Math.Max(fx, tx); bx++)
+            for (var by = Math.Min(fy, ty); by <= Math.Max(fy, ty); by++)
+            {
+                if (!_land.TryGetValue((uint)(bx << 8 | by), out var triangles) || triangles.Length == 0) continue;
+                // Into this landblock's own frame.
+                var shift = new Vector3((bx - fx) * OutdoorGrid.Block, (by - fy) * OutdoorGrid.Block, 0);
+                var p = start - shift; var q = end - shift;
+                var low = Vector3.Min(p, q); var high = Vector3.Max(p, q);
+                foreach (var t in triangles)
+                {
+                    if (MathF.Max(t.A.X, MathF.Max(t.B.X, t.C.X)) < low.X || MathF.Min(t.A.X, MathF.Min(t.B.X, t.C.X)) > high.X ||
+                        MathF.Max(t.A.Y, MathF.Max(t.B.Y, t.C.Y)) < low.Y || MathF.Min(t.A.Y, MathF.Min(t.B.Y, t.C.Y)) > high.Y ||
+                        MathF.Max(t.A.Z, MathF.Max(t.B.Z, t.C.Z)) < low.Z || MathF.Min(t.A.Z, MathF.Min(t.B.Z, t.C.Z)) > high.Z) continue;
+                    if (Crosses(t, p, q)) return false;
+                }
+            }
+        return true;
+    }
+
+    /// <summary>
+    /// Whether the segment from <paramref name="p"/> to <paramref name="q"/> passes through the triangle (Möller–Trumbore),
+    /// leaving out its first and last 5 cm so what a body stands on or against does not count.
+    /// </summary>
+    internal static bool Crosses(Triangle t, Vector3 p, Vector3 q)
+    {
+        var direction = q - p;
+        var length = direction.Length();
+        if (length < 0.1f) return false;
+        Vector3 e1 = t.B - t.A, e2 = t.C - t.A;
+        var h = Vector3.Cross(direction, e2);
+        var a = Vector3.Dot(e1, h);
+        if (MathF.Abs(a) < 1e-7f) return false; // parallel to the triangle
+        var f = 1 / a;
+        var s = p - t.A;
+        var u = f * Vector3.Dot(s, h);
+        if (u is < 0 or > 1) return false;
+        var k = Vector3.Cross(s, e1);
+        var v = f * Vector3.Dot(direction, k);
+        if (v < 0 || u + v > 1) return false;
+        var along = f * Vector3.Dot(e2, k) * length; // metres from p
+        return along > 0.05f && along < length - 0.05f;
+    }
+
     /// <summary>What a standing surface is: the landscape, the top of one of the landblock's models (a deck, a bridge, a rock, a
     /// roof, a tree), or a building's or dungeon's room floor.</summary>
     internal enum SurfaceKind { Terrain, Model, Room }
@@ -259,11 +320,23 @@ internal sealed class SurfacePlacement
     {
         foreach (var entity in group.entities.Where(e => e.type == EntityType.Physics))
         {
-            var transform = entity.packFlags.HasFlag(EntityDesc.PackFlag.OFFSET) ? Matrix4x4.Transpose(entity.offset) : Matrix4x4.Identity;
+            var transform = entity.packFlags.HasFlag(EntityDesc.PackFlag.OFFSET) ? Frame(entity.offset) : Matrix4x4.Identity;
             if (entity.packFlags.HasFlag(EntityDesc.PackFlag.SCALE)) transform = Matrix4x4.CreateScale(entity.scale) * transform;
             transform *= frame;
             foreach (var t in Model(entity.dataId.id)) yield return Transform(t, transform);
         }
+    }
+
+    /// <summary>
+    /// An entity's placement in its landblock. AC2RE reads the 2002 frame's sixteen floats into a Matrix4x4 in order, but they
+    /// are not a matrix: the origin (x, y, z), the rotation as a quaternion (w, x, y, z), then the same rotation as a 3x3
+    /// matrix. (Used as a matrix it put every outdoor model's polygons hundreds of metres off, found by the 0.4.44 wall checks.)
+    /// </summary>
+    internal static Matrix4x4 Frame(Matrix4x4 packed)
+    {
+        var rotation = new Quaternion(packed.M21, packed.M22, packed.M23, packed.M14);
+        rotation = rotation.LengthSquared() > 0.0001f ? Quaternion.Normalize(rotation) : Quaternion.Identity;
+        return Matrix4x4.CreateFromQuaternion(rotation) * Matrix4x4.CreateTranslation(packed.M11, packed.M12, packed.M13);
     }
 
     private static Triangle Transform(Triangle t, Matrix4x4 frame) =>

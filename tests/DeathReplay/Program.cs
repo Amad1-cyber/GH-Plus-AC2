@@ -105,6 +105,49 @@ try
         var protectedHero = Saved();
         Check(protectedHero.Items.Count == 1 && protectedHero.Items[0].Equipped == 0x40 && protectedHero.DeathCorpses.Count == 0 && protectedHero.VitaePenalty == penalty,
             "exactly one sigil is consumed; equipment and vitae remain, with no duplicate corpse");
+
+        // Kingsland's consumables (0.4.45): sold by the same vendor, used by double-click, each kind with its own wait.
+        Say(client, "@resurrect"); client.WaitFor(() => Saved().Health > 0, 3); client.Collect(5.2);
+        Approach(client, vendor.At); client.Collect(1.2); client.Script(Wire.UseRequest, Wire.UseObject(vendor.Id, hero.Id)); client.Collect(0.5);
+        int Offer(string name)
+        {
+            for (var page = 1; page <= 20; page++)
+            {
+                Say(client, "@shop " + page); client.Collect(0.3);
+                var found = Regex.Match(string.Join(" ", Wire.Chats(client.Inbox)), @"(\d+)\. " + Regex.Escape(name) + @"\b");
+                if (found.Success) return int.Parse(found.Groups[1].Value);
+            }
+            return 0;
+        }
+        var draughtOffer = Offer("Minor Healing Draught"); var rationOffer = Offer("Traveller's Ration");
+        Check(draughtOffer > 0 && rationOffer > 0, "an actual vendor sells Kingsland's consumables (a healing draught and a ration)");
+        var goldBefore = Saved().Gold;
+        Say(client, "@buy " + draughtOffer); client.WaitFor(() => Said(client, "Bought Minor Healing Draught"), 3);
+        Say(client, "@buy " + draughtOffer); client.WaitFor(() => Said(client, "Bought Minor Healing Draught"), 3);
+        Say(client, "@buy " + rationOffer);
+        Check(client.WaitFor(() => Said(client, "Bought Traveller's Ration"), 3) && Saved().Gold == goldBefore - 12 - 12 - 6 &&
+              Saved().Items.Count(i => i.Name == "Minor Healing Draught") == 2 && Saved().Items.Count(i => i.Name == "Traveller's Ration") == 1,
+            "two draughts (12 pyreal each) and a ration (6) are bought and carried");
+        var draughts = Saved().Items.Where(i => i.Name == "Minor Healing Draught").ToArray();
+        client.Drain(); client.Script(Wire.UseRequest, Wire.UseObject(draughts[0].Id, hero.Id));
+        Check(client.WaitFor(() => Said(client, "already full"), 3) && Saved().Items.Count(i => i.Name == "Minor Healing Draught") == 2,
+            "at full health a draught is refused and kept");
+        Say(client, "@hurt 60"); client.WaitFor(() => Said(client, "You lose health"), 3);
+        client.Drain(); client.Script(Wire.UseRequest, Wire.UseObject(draughts[0].Id, hero.Id));
+        // 60 lost, 40 back (a rest tick of 2 may fall in between); the use saves at once.
+        Check(client.WaitFor(() => Said(client, "You recover 40 health"), 3) && Saved() is var healed && healed.HealthCap - healed.Health is >= 16 and <= 20 &&
+              healed.Items.Count(i => i.Name == "Minor Healing Draught") == 1, "a draught restores its 40 health at once and is used up");
+        client.Drain(); client.Script(Wire.UseRequest, Wire.UseObject(draughts[1].Id, hero.Id));
+        Check(client.WaitFor(() => Said(client, "before using another health draught"), 3) && Saved().Items.Count(i => i.Name == "Minor Healing Draught") == 1,
+            "a second draught at once waits for the first's cooldown, and is kept");
+        var ration = Saved().Items.Single(i => i.Name == "Traveller's Ration"); var beforeMeal = Saved().Health;
+        client.Drain(); client.Script(Wire.UseRequest, Wire.UseObject(ration.Id, hero.Id));
+        Check(client.WaitFor(() => Said(client, "You eat Traveller's Ration"), 3) && !Saved().Items.Any(i => i.Name == "Traveller's Ration"),
+            "a ration is eaten and used up");
+        // 20 short of full: the meal (6 every 2 s) with ordinary rest (2) fills it within about 6 s, saved every 5 s; rest alone
+        // would take 20 s.
+        Check(Saved() is var fed && fed.HealthCap - fed.Health <= 20 && client.WaitFor(() => Saved() is var s && s.Health == s.HealthCap, 11.5),
+            "the meal restores health over the next seconds, faster than resting alone");
         ScriptLibrary.Audit(client.Transcript, args[1], Check);
         client.LeaveWorld(); client.Collect(0.4); client.Logoff();
     }

@@ -41,7 +41,7 @@ internal sealed class Settings
     public string Account { get; set; } = "player1";
     public string ClientArgs { get; set; } = "--rodat on"; // game data files opened read-only
 
-    private static string FilePath => Path.Combine(AppContext.BaseDirectory, "settings.json");
+    internal static string FilePath => Path.Combine(AppContext.BaseDirectory, "settings.json");
 
     private const string BundledServerName = "MODAC2.Server.exe";
 
@@ -77,12 +77,14 @@ internal sealed class Settings
         return settings;
     }
 
-    private static Settings Read()
+    private static Settings Read() => ReadAt(FilePath);
+
+    internal static Settings ReadAt(string path)
     {
         try
         {
-            if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new Settings();
+            if (File.Exists(path))
+                return JsonSerializer.Deserialize<Settings>(File.ReadAllText(path)) ?? new Settings();
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {

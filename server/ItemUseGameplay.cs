@@ -50,6 +50,8 @@ internal sealed partial class GameServer
             ChangeEquipment(client, new EquipmentRequest(true, character.Id, item.Id, apparelSlot, (uint)bagIndex));
             return;
         }
+        // Kingsland's consumables (draughts, kits, meals: content/consumables.json), drawn as the health potion.
+        if (UseConsumable(client, character, item)) return;
         if (item.Entity != HealthPotionDefinition || item.Visual != HealthPotionVisual || item.Mask != 0)
         { client.Send(Script2002.Chat("This item's effect is not supported.")); return; }
         if (Elapsed < client.NextPotionUse)

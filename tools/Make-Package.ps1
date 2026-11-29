@@ -28,7 +28,7 @@ $copied = 0
 Get-ChildItem $root -Recurse -File | ForEach-Object {
     $relative = $_.FullName.Substring($root.Length + 1)
     $skip = $personal -contains $_.Name -or
-            $_.Name -like 'server.log*' -or $_.Extension -in @('.old', '.pdb', '.part', '.tmp') -or
+            $_.Name -like 'server.log*' -or $_.Name -like 'host.log*' -or $_.Extension -in @('.old', '.pdb', '.part', '.tmp') -or
             $relative -match '(^|\\)backups(\\|$)' -or $relative -match '(^|\\)snapshots(\\|$)' -or
             $relative -match '(^|\\)(editor-runtime|craft-backups)(\\|$)' -or
             $relative -match '^player\\'  # MOD-AC2S Player has its own package (tools\Make-PlayerPackage.ps1)
@@ -39,7 +39,7 @@ Get-ChildItem $root -Recurse -File | ForEach-Object {
         $script:copied++
     }
 }
-foreach ($doc in 'PLAYER-GUIDE.md', 'README.md', 'DEVELOPMENT-CHECKLIST.md', 'WORLD-EDITOR.md', '1.0.00-CHECKLIST.md', 'FEATURE-CHECKLIST.md', 'ROADMAP-1.0.md') {
+foreach ($doc in 'PLAYER-GUIDE.md', 'README.md', 'DEVELOPMENT-CHECKLIST.md', 'WORLD-EDITOR.md', '1.0.00-CHECKLIST.md', 'FEATURE-CHECKLIST.md', 'ROADMAP-1.0.md', 'MAINTENANCE.md') {
     $source = Join-Path $project $doc
     if (Test-Path $source) { Copy-Item $source $stage; $copied++ }
 }

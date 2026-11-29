@@ -48,7 +48,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Replay build failed.' }
 & dotnet build (Join-Path $PSScriptRoot 'GameplayReplay\GameplayReplay.csproj') -c Release -o "$evidence\gameplay" --nologo -v quiet
 if ($LASTEXITCODE -ne 0) { throw 'Gameplay replay build failed.' }
 $server = $null
-$phases = @('keep', 'names', 'resume', 'gameplay', 'loot-use', 'skills', 'skills-resume', 'hotbar', 'multiplayer', 'equipment', 'travel', 'creature', 'aggression', 'places', 'npcs', 'npc-life', 'chat-npcs', 'dungeons', 'events', 'movement', 'penalties', 'effects', 'social', 'society', 'kin-loot', 'live', 'quests', 'pvp', 'admin', 'recall-save', 'recall-resume')
+$phases = @('keep', 'names', 'resume', 'gameplay', 'loot-use', 'skills', 'skills-resume', 'hotbar', 'multiplayer', 'equipment', 'travel', 'creature', 'aggression', 'casters', 'places', 'npcs', 'npc-life', 'chat-npcs', 'dungeons', 'events', 'movement', 'penalties', 'effects', 'social', 'society', 'kin-loot', 'live', 'quests', 'pvp', 'admin', 'recall-save', 'recall-resume')
 $startIndex = [Array]::IndexOf($phases, $StartPhase)
 if ($startIndex -lt 0) { throw "Unknown starting phase '$StartPhase'." }
 foreach ($requested in $OnlyPhases) { if ($phases -notcontains $requested) { throw "Unknown phase '$requested'." } }
@@ -98,7 +98,7 @@ foreach ($phase in $selectedPhases) {
         $ready = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveUdpListeners().Port -contains ($Port + 1)
     } until ($ready -or [DateTime]::UtcNow -gt $deadline)
     if (-not $ready) { throw 'Test server did not start in time.' }
-    if ($phase -in @('names', 'gameplay', 'loot-use', 'skills', 'skills-resume', 'hotbar', 'multiplayer', 'equipment', 'travel', 'creature', 'aggression', 'places', 'npcs', 'npc-life', 'chat-npcs', 'dungeons', 'events', 'movement', 'penalties', 'effects', 'social', 'society', 'kin-loot', 'live', 'quests', 'pvp', 'admin', 'recall-save', 'recall-resume')) {
+    if ($phase -in @('names', 'gameplay', 'loot-use', 'skills', 'skills-resume', 'hotbar', 'multiplayer', 'equipment', 'travel', 'creature', 'aggression', 'casters', 'places', 'npcs', 'npc-life', 'chat-npcs', 'dungeons', 'events', 'movement', 'penalties', 'effects', 'social', 'society', 'kin-loot', 'live', 'quests', 'pvp', 'admin', 'recall-save', 'recall-resume')) {
       # 'names': a character with stale item names must have them repaired on entry.
       # 'gameplay': combat, experience, corpse loot and regeneration against creatures from the packaged world content.
       # 'loot-use': repeat the corpse pickup checks through the real client's double-click/use path.
@@ -179,7 +179,7 @@ if ($GameplayOnly) {
 & dotnet "$evidence\gameplay\GameplayReplay.dll" host-tools $Port (Join-Path $serverOutput 'MODAC2.Server.exe') "$evidence\host-tools\characters.json" $GameDirectory
 if ($LASTEXITCODE -ne 0) { throw 'Host-tools replay failed.' }
 # The online-world bridge, on loopback: real server <- host bridge <- WebSocket <- join bridge <- replay client.
-& (Join-Path $PSScriptRoot 'Run-TunnelTest.ps1') -ServerDir $serverOutput -GameDirectory $GameDirectory -Port $Port -ProtocolReplayPath "$evidence\protocol\ProtocolReplay.dll" -GameplayReplayPath "$evidence\gameplay\GameplayReplay.dll"
+& (Join-Path $PSScriptRoot 'Run-TunnelTest.ps1') -ServerDir $serverOutput -GameDirectory $GameDirectory -Port $Port -TunnelPort ($Port + 260) -JoinPort ($Port + 280) -ProtocolReplayPath "$evidence\protocol\ProtocolReplay.dll" -GameplayReplayPath "$evidence\gameplay\GameplayReplay.dll"
 # MOD-AC2S Player, the players' program: account creation with a password and PIN, the sealed sign-in, a game session through
 # its own bridge and a refused wrong password, against a world with passwords on (loopback).
 if (-not $CandidateDirectory) {

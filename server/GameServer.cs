@@ -58,6 +58,8 @@ internal sealed partial class GameServer : IDisposable
         ActivateNpcs();
         ActivateLiveWorld(); // the content updates' quests, equipment and balancing (LiveWorldGameplay.cs)
         ActivateDeathSigils();
+        ActivateConsumables();
+        Log.Info(CreatureRoles.Load(Path.Combine(AppContext.BaseDirectory, "content", "creature-roles.json")));
         ApplyRetailQuests(); // Asheron's Call 2's own quests, from the installed data (RetailQuestGameplay.cs)
         ActivateCourierQuests(); // Kingsland's authored delivery chain, after the installed NPCs and items are available.
         ActivateIncursions();
@@ -271,10 +273,23 @@ internal sealed partial class GameServer : IDisposable
         {
             if (_nextBackup > 0)
             {
-                var (ok, message) = CharacterBackups.Make(_characters.FilePath, DateTime.Now);
-                if (ok) Log.Info(message); else Log.Warn(message);
+                // Critically short of space, a backup (a full copy) would take the room the saves themselves need.
+                if (HostHealth.FreeSpace(_characters.FilePath) is { } free && free < HostHealth.CriticalSpaceBytes)
+                    Log.Warn($"Backup skipped: only {HostHealth.Megabytes(free)} free where the saved characters are.");
+                else
+                {
+                    var (ok, message) = CharacterBackups.Make(_characters.FilePath, DateTime.Now);
+                    if (ok) Log.Info(message); else Log.Warn(message);
+                }
             }
             _nextBackup = elapsed + (float)CharacterBackups.Interval.TotalSeconds;
+        }
+
+        // Room for the saves: a warning at start-up and every ten minutes while it is short (HostHealth).
+        if (elapsed >= _nextSpaceCheck)
+        {
+            _nextSpaceCheck = elapsed + 600;
+            if (HostHealth.SpaceWarning(_characters.FilePath, HostHealth.FreeSpace(_characters.FilePath)) is { } warning) Log.Warn(warning);
         }
 
         // Positions change many times a second, so they are written out at intervals.
@@ -423,6 +438,8 @@ internal sealed partial class GameServer : IDisposable
                     SendSkills(client);
                     RestoreJournal(client);
                     Log.Info($"{shown.Name} is in the world: the client finished drawing the scene.");
+                    // Friends hear of the first arrival only, not of each portal trip or recall.
+                    if (!client.AnnouncedToFriends) { client.AnnouncedToFriends = true; AnnounceToFriends(client, shown, true); }
                     // Kingsland's storyline chapter, and any raid or roaming boss under way.
                     TellStory(client);
                     TellLive(client); // the content update in force and any community event on now
@@ -494,6 +511,7 @@ internal sealed partial class GameServer : IDisposable
         client.ReportedMessages.Clear();
         client.Playing = character;
         client.SceneReady = false;
+        client.AnnouncedToFriends = false;
         client.Attacking = false;
         client.Target = 0;
         client.CombatMode = PeaceMode;
@@ -532,6 +550,8 @@ internal sealed partial class GameServer : IDisposable
             if (observer.Visible.Remove(character.Id)) observer.Send(DestroyObject(character.Id));
         }
         if (client.FellowshipName is not null) LeaveFellowship(client);
+        if (client.AnnouncedToFriends) AnnounceToFriends(client, character, false);
+        client.AnnouncedToFriends = false;
         client.Effects.Clear();
         client.Playing = null;
         client.SceneReady = false;

@@ -39,7 +39,10 @@ internal sealed partial class GameServer
             {
                 case "help" when argument.Length == 0: Log.Info(HostHelp); return;
                 case "status" when argument.Length == 0:
-                    Log.Info($"Host: development grade 2; {_clients.Count} connection(s), {_clients.Values.Count(c => c.SceneReady)} in the world; " +
+                    var free = HostHealth.FreeSpace(_characters.FilePath);
+                    Log.Info($"Host: up {HostHealth.Uptime(DateTime.UtcNow)}; storage {(free is { } f ? HostHealth.Megabytes(f) + " free" : "unknown")}" +
+                        $"{(HostHealth.SpaceWarning(_characters.FilePath, free) is null ? "" : " (short: see the storage warning)")}; " +
+                        $"development grade 2; {_clients.Count} connection(s), {_clients.Values.Count(c => c.SceneReady)} in the world; " +
                         $"{_clients.Values.Sum(c => c.OutstandingPackets)} packet(s) awaiting acknowledgement, {_clients.Values.Sum(c => c.MissingPackets)} receive gap(s). " +
                         "Player/skills, enemies/combat, quests and networking: grade 2. Graphics: optional grade 1 texture pass.");
                     return;

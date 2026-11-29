@@ -11,6 +11,8 @@ namespace MODAC2.Server;
 internal sealed class WorldData
 {
     public WorldPopulation Population { get; private set; } = null!;
+    /// <summary>The folder the world's DATs were read from (World Craft's land map reads the landscape from it again).</summary>
+    public string GameDirectory { get; private set; } = "";
     private const uint PlayerEntity = 0x4700110F;
     private const uint PlayerPackage = 0x1AA4; // CPlayer in the client's script library
 
@@ -50,6 +52,7 @@ internal sealed class WorldData
             throw new InvalidDataException("portal.dat has no player record 0x8100110F.");
         var world = new WorldData(portal.readFileBytes(id));
         world.Population = WorldPopulation.Load(gameDirectory);
+        world.GameDirectory = gameDirectory;
         return world;
     }
 

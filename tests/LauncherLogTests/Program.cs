@@ -32,6 +32,14 @@ internal static class Program
         Check(log.Text.Split("queued-first-marker").Length == 2, "opening or flushing again does not duplicate old messages");
         Record("immediate-marker", at.AddMinutes(2));
         Check(log.Text.Contains("00:35:23  immediate-marker"), "messages written after Activity opens use their supplied timestamp too");
+
+        // The watchdog (0.4.44): at most three automatic restarts in ten minutes, then the host decides; later, it may again.
+        var may = type.GetMethod("WatchdogMayRestart", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var restarts = new Queue<DateTime>();
+        bool Allowed(DateTime now) => (bool)may.Invoke(null, [restarts, now])!;
+        Check(Allowed(at) && Allowed(at.AddMinutes(1)) && Allowed(at.AddMinutes(2)) && !Allowed(at.AddMinutes(3)),
+            "the watchdog restarts a crashed server at most three times in ten minutes");
+        Check(Allowed(at.AddMinutes(11)) && restarts.Count == 3, "after ten quiet minutes it may restart again (only the last ten minutes count)");
         Console.WriteLine(failures == 0 ? "ALL LAUNCHER LOG CHECKS PASSED" : $"{failures} FAILED");
         return failures;
     }

@@ -29,7 +29,7 @@ internal sealed partial class GameServer
         if (actor.Health == 0 || !OffhandHits(client, character, actor.Id,
             () => CombatRules.PlayerHits(character, actor), out var full)) return;
         var damage = Math.Min(actor.Health, full);
-        actor.Health -= damage;
+        actor.Health -= damage; RecordDamage(actor, character, damage);
         ShowCreatureDamage(actor, character.Id, -(int)damage); SendCreatureHealth(actor);
         client.Send(Script2002.Chat($"Your off-hand weapon hits {actor.Name} for {damage} damage.", 2));
         if (actor.Health == 0) DefeatCreature(client, character, actor);

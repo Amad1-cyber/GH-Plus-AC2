@@ -10,7 +10,7 @@
     <Product>MOD-AC2S server</Product>
     <AssemblyTitle>MOD-AC2S server</AssemblyTitle>
     <Description>The MOD-AC2S game server for Asheron's Call 2: Fallen Kings, with the online-world bridge</Description>
-    <VersionPrefix>0.4.44</VersionPrefix>
+    <VersionPrefix>$([System.Text.RegularExpressions.Regex]::Replace($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\src\MODAC2.csproj')), '(?s)^.*?&lt;VersionPrefix&gt;([^&lt;]+)&lt;/VersionPrefix&gt;.*$', '$1'))</VersionPrefix>
     <BuildNumber Condition="'$(BuildNumber)' == ''">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\build.number').Trim())</BuildNumber>
     <FileVersion>$(VersionPrefix).$(BuildNumber)</FileVersion>
     <InformationalVersion>$(VersionPrefix)+build.$(BuildNumber)</InformationalVersion>
@@ -46,5 +46,7 @@
     <None Update="content\pvp.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="content\couriers.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="content\incursions.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="content\consumables.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="content\creature-roles.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

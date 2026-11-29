@@ -21,6 +21,8 @@ Set-Content (Join-Path $fake 'settings.json') '{"AdapterIp":"10.0.0.99","Account
 Set-Content (Join-Path $fake 'server\characters.json') '[{"Name":"Private"}]'
 Set-Content (Join-Path $fake 'server\server.log') 'a log'
 Set-Content (Join-Path $fake 'server\server.log.old') 'an old log'
+Set-Content (Join-Path $fake 'host.log') 'privateaccount background hosting log'
+Set-Content (Join-Path $fake 'host.log.old') 'privateaccount previous hosting log'
 New-Item -ItemType Directory -Force (Join-Path $fake 'server\backups') | Out-Null
 Set-Content (Join-Path $fake 'server\backups\characters-20261127-220000.json') '[{"Name":"Private"}]'
 Set-Content (Join-Path $fake 'MOD-AC2S.exe.old') 'set aside'
@@ -45,7 +47,7 @@ Check ($files -contains 'MOD-AC2S.exe' -and $files -contains 'server\MODAC2.Serv
        $files -contains 'server\content\world.json' -and $files -contains 'server\content\events.json') 'it holds the launcher, the server, the world content and the events/storyline file'
 Check ($files -contains 'PLAYER-GUIDE.md' -and $files -contains 'README.md') 'it holds the player guide and the README'
 Check ($files -contains 'server\AC2RE-LICENSE.txt' -and $files -contains 'server\PYREALIUM-LICENSE.txt') 'it holds the third-party licences'
-$leaks = $files | Where-Object { $_ -match 'settings\.json$|characters|server\.log|backups|editor-runtime|\.old$|\.pdb$|accounts\.json|admins\.json|bans\.json' }
+$leaks = $files | Where-Object { $_ -match 'settings\.json$|characters|server\.log|host\.log|backups|editor-runtime|\.old$|\.pdb$|accounts\.json|admins\.json|bans\.json' }
 Check (@($leaks).Count -eq 0) "it holds none of this PC's files: settings, saved characters, backups, logs, set-aside copies, symbols, passwords, admins, bans ($(@($leaks) -join ', '))"
 $text = Get-ChildItem $unpacked -Recurse -File -Include *.json, *.md, *.txt | ForEach-Object { Get-Content $_.FullName -Raw }
 Check (-not ($text -match '10\.0\.0\.99|"Private"|privateaccount|PrivateAdmin|privatepest')) "no personal value appears in any packaged text file"

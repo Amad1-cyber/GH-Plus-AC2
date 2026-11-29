@@ -69,6 +69,8 @@ internal sealed class Connection
     public HashSet<ulong> Visible { get; } = new();
     public ulong Target { get; set; }
     public bool SceneReady { get; set; }
+    /// <summary>This character's friends were told it came online (its first arrival); they are told again when it leaves.</summary>
+    public bool AnnouncedToFriends { get; set; }
     /// <summary>The fellowship the player belongs to (session state shared by its members), or null.</summary>
     public FellowshipGroup? Fellowship { get; set; }
     public string? FellowshipName => Fellowship?.Name;
@@ -98,6 +100,11 @@ internal sealed class Connection
     public bool Attacking { get; set; }
     public float NextAttack { get; set; }
     public float NextPotionUse { get; set; }
+    /// <summary>When each kind of Kingsland consumable (health, vigor, kit, meal) may be used again.</summary>
+    public Dictionary<string, float> ConsumableReadyAt { get; } = new();
+    /// <summary>A meal being digested: health and vigor every 2 seconds out of combat until <see cref="MealUntil"/>.</summary>
+    public float MealUntil { get; set; }
+    public uint MealAmount { get; set; }
     public float NextEmote { get; set; }
     public float NextScene { get; set; }
     /// <summary>

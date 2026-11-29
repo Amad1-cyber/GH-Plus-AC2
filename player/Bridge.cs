@@ -117,7 +117,10 @@ namespace MODAC2.Player
             {
                 WorkingDirectory = folder, UseShellExecute = true
             };
-            return Process.Start(info) ?? throw new InvalidOperationException("The game did not start.");
+            var game = Process.Start(info) ?? throw new InvalidOperationException("The game did not start.");
+            var current = Updater.Current;
+            MODAC2.UI.GameWindowTitle.Track(game, current.Version.ToString(), current.Build.ToString(), "Kingsland");
+            return game;
         }
     }
 }

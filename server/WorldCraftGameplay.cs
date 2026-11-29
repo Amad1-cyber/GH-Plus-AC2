@@ -29,6 +29,15 @@ internal sealed partial class GameServer
         var catalog = Path.Combine(CraftRuntime, "catalog.json");
         File.WriteAllText(catalog + ".tmp", JsonSerializer.Serialize(_craftTemplates.Values.Select(CraftRecord).OrderBy(a => a.Name), CraftDocument.Json));
         File.Move(catalog + ".tmp", catalog, true);
+        // The land beneath the placements, for the editor's map (written once per change of the world's data). In the
+        // background, with its own readers: the world is open to players while it is written (about 1.5 s the first time).
+        var gameDirectory = _world.GameDirectory;
+        _ = Task.Run(() =>
+        {
+            try { Log.Info(CraftTerrain.Write(gameDirectory, CraftRuntime)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+            { Log.Info($"World Craft land map: not written ({ex.Message}); the map shows placements only."); }
+        });
         ReloadWorldCraft();
         if (_craft.Climate.OverrideStartHour) _clockStart = _craft.Climate.StartHour / 24 * WorldClock.DayLength;
     }

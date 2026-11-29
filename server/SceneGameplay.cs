@@ -6,6 +6,7 @@ internal sealed partial class GameServer
 {
     private float _nextRegeneration;
     private float _nextBackup; // 0 until the first tick: the start-up copy is made by Program before the server runs
+    private float _nextSpaceCheck; // 0: the first tick checks the room left for the saves
     private Placement Position(SavedCharacter character) => character.Position ?? CraftStart(character);
 
     private void RefreshScene(Connection client)
@@ -239,6 +240,8 @@ internal sealed partial class GameServer
             return false;
         }
         client.NextAttack = Elapsed + AttackInterval(character); actor.Attacker = character.Id;
+        // Attacking ends the arrival grace: it shields someone still arriving, not someone already fighting.
+        client.ProtectedUntil = Math.Min(client.ProtectedUntil, Elapsed);
         if (client.CombatMode != mode) SetPlayerMode(client, mode);
         BroadcastPlayer(client, AttackStory(character, ++client.BehaviorStamp, behavior, actor.Id, skill));
         var ratings = CombatRatings(mode);
@@ -251,7 +254,7 @@ internal sealed partial class GameServer
         var normal = EffectDamage(character.Effects, BalancedPlayerDamage((uint)(8 + character.Level * 2 + (skill == 0 ? 0 : character.Skills.GetValueOrDefault(skill) * 3)) + CraftWeaponBonus(character)));
         var critical = RollCritical(skill != 0 && definition?.Id == skill && definition.CriticalStrikes);
         var damage = Math.Min(actor.Health, critical ? CriticalHits.Damage(normal) : normal);
-        actor.Health -= damage;
+        actor.Health -= damage; RecordDamage(actor, character, damage);
         ShowCreatureDamage(actor, character.Id, -(int)damage);
         SendCreatureHealth(actor);
         client.Send(Script2002.Chat(critical ? $"Critical hit! You hit {actor.Name} for {damage} damage." : $"You hit {actor.Name} for {damage} damage.", 2));
@@ -276,8 +279,11 @@ internal sealed partial class GameServer
     }
 
     /// <summary>A player defeated a creature (a blow, or one of their skill's effects): gold, experience, hunts, loot, events.</summary>
-    private void DefeatCreature(Connection client, SavedCharacter character, WorldActor actor)
+    private void DefeatCreature(Connection killer, SavedCharacter killerCharacter, WorldActor actor)
     {
+        // The kill goes to whoever did the most damage this life (KillCredit.cs), not simply to the killing blow.
+        var (client, character) = KillCredit(actor, killer, killerCharacter);
+        actor.DamageBy.Clear();
         CreatureDies(actor);
         character.Gold += Math.Max(1, actor.Level);
         // Shared with fellows nearby (Kingsland's rule); all of it when alone.
@@ -287,13 +293,15 @@ internal sealed partial class GameServer
         var glyph = DropGlyph(actor, character); // a hoarding creature's vault glyph, now and then (GlyphGameplay.cs)
         if (glyph) lootCount++;
         if (DropQuestItem(client, character, actor)) lootCount++; // a collect quest's item, for whoever is on it (QuestGameplay.cs)
-        client.Attacking = false;
+        killer.Attacking = false;
         var earned = KillExperience(actor);
         var boosted = CommunityExperience() > 1 ? $" ({CommunityExperience():0.##}x: {Live.Active(LiveWorld.Now).OrderByDescending(e => e.Experience).First().Title})" : "";
         client.Send(Script2002.Chat(lootCount > 0
             ? $"You defeated {actor.Name}, earned {earned} experience{boosted}, and found loot on its corpse."
             : $"You defeated {actor.Name} and earned {earned} experience{boosted}.", 8));
         if (glyph) client.Send(Script2002.Chat($"It hoarded {VaultGlyphs.WithArticle(actor.Glyph!)}: it is on its corpse. (@glyphs says which vault it opens.)", 8));
+        if (!ReferenceEquals(client, killer))
+            killer.Send(Script2002.Chat($"{character.Name} did the most damage to {actor.Name} and takes the kill and its loot.", 8));
         EventCreatureDefeated(character, actor);
         AnnounceWardenDefeat(character, actor);
         _characters.Save();
@@ -401,11 +409,12 @@ internal sealed partial class GameServer
         {
             if (!client.SceneReady || client.Playing is not { } player || Elapsed < client.ProtectedUntil) continue;
             var distance = WorldPopulation.Distance(Position(player), creature.At);
-            // Underground, a creature notices only a player in a room it can see from its own.
-            if (DungeonCells.SameDungeon(creature.At.Cell, Position(player).Cell) &&
-                !_world!.Population.Dungeons.Sees(creature.At.Cell, Position(player).Cell)) continue;
-            if (distance < bestDistance && CreatureAggression.WouldAttack(creature, player, distance))
-            { best = player; bestDistance = distance; }
+            if (distance >= bestDistance || !CreatureAggression.WouldAttack(creature, player, distance)) continue;
+            // It notices only someone it can reach and see: not through a wall between the landscape and a room, not in a room
+            // it cannot see from its own, and outdoors not through a building, wall or rock.
+            if (!CreatureAggression.Reachable(creature.At.Cell, Position(player).Cell, _world!.Population.Dungeons.Sees) ||
+                !_world.Population.Surfaces.OutdoorSight(creature.At, Position(player))) continue;
+            best = player; bestDistance = distance;
         }
         return best;
     }
@@ -446,7 +455,7 @@ internal sealed partial class GameServer
                     foreach (var observer in _clients.Values.Where(c => c.Visible.Contains(actor.Id)))
                         observer.Send(DestroyObject(actor.Id));
                     RemoveCorpseLoot(actor.Id);
-                    actor.Health = actor.Maximum; actor.Attacker = 0; actor.At = actor.SpawnAt;
+                    actor.Health = actor.Maximum; actor.Attacker = 0; actor.At = actor.SpawnAt; actor.DamageBy.Clear();
                     actor.Mode = PeaceMode; actor.VisualStamp = 0;
                     actor.Effects.Clear(); actor.StunnedUntil = 0;
                     actor.Instance++;
@@ -480,7 +489,7 @@ internal sealed partial class GameServer
                     MoveCreature(actor, actor.SpawnAt, 0.75f)) actor.NextAttack = elapsed + 0.5f;
                 if (CreatureAggression.AtHome(actor) && (actor.Health != actor.Maximum || actor.Effects.Count > 0 || actor.Mode != PeaceMode))
                 {
-                    actor.Health = actor.Maximum; actor.Effects.Clear(); actor.StunnedUntil = 0;
+                    actor.Health = actor.Maximum; actor.Effects.Clear(); actor.StunnedUntil = 0; actor.DamageBy.Clear();
                     SendCreatureHealth(actor);
                     actor.Mode = PeaceMode;
                     Broadcast(actor, new RawMessage(0x10082, OrderingType.VISUAL_ORDERED, Script2002.Build(w =>
@@ -493,37 +502,59 @@ internal sealed partial class GameServer
             if (target?.Playing is not { } character || character.Health == 0)
             { actor.Attacker = 0; continue; }
             var distance = WorldPopulation.Distance(Position(character), actor.At);
-            // The leash applies at every distance: standing beside a pursuer outside its home cannot pin it there.
+            // The leash applies at every distance: standing beside a pursuer outside its home cannot pin it there. A target it
+            // cannot reach (a room it cannot see, the other side of the wall between the landscape and a room) ends the fight.
             if (CreatureAggression.BeyondLeash(actor) || distance > CreatureAggression.PursuitDistance ||
-                DungeonCells.SameDungeon(actor.At.Cell, Position(character).Cell) &&
-                !_world.Population.Dungeons.Sees(actor.At.Cell, Position(character).Cell))
+                !CreatureAggression.Reachable(actor.At.Cell, Position(character).Cell, _world.Population.Dungeons.Sees))
             { actor.Attacker = 0; actor.NextAggroCheck = elapsed + 3; continue; }
-            if (distance > 4)
+            // No blows while the player is arriving (a login, a recall, a portal: the scene is drawn, then a short grace). The
+            // creature holds its blow but stays in the fight, so it does not go home and heal; a player who attacks gives
+            // the grace up at once (Attack).
+            if (elapsed < target.ProtectedUntil) { actor.NextAttack = elapsed + 1; continue; }
+            // A caster (CreatureRoles) keeps its distance and attacks from up to its range; others come to arm's length.
+            var role = CreatureRoles.Of(actor);
+            var reach = role?.Range ?? CreatureRoles.MeleeReach;
+            if (distance > reach)
             {
                 // Out of reach: too far, past its leash, or somewhere it cannot walk to (indoors from outdoors, another
                 // dungeon, or a room of its dungeon it cannot see).
                 if (distance > CreatureAggression.PursuitDistance || CreatureAggression.BeyondLeash(actor) ||
-                    !MoveCreature(actor, Position(character), Math.Min(1.25f, distance - 3.5f), chasing: true))
+                    !MoveCreature(actor, Position(character), Math.Min(1.25f, distance - (reach - 0.5f)), chasing: true))
                 { actor.Attacker = 0; continue; }
                 actor.NextAttack = elapsed + 0.5f;
                 continue;
             }
+            // In reach, but a wall, building or rock stands between them: no blow (or spell) through it this time. The creature
+            // stays in the fight (it does not go home and heal, which would let a player shielded by a wall wear it down for
+            // free) and tries again a second later; its leash and the pursuit distance still end the chase.
+            if (!_world.Population.Surfaces.OutdoorSight(actor.At, Position(character)))
+            { actor.NextAttack = elapsed + 1; continue; }
             actor.NextAttack = elapsed + 2;
-            CreatureSwing(actor, character.Id);
+            if (role is null) CreatureSwing(actor, character.Id); // a spell from afar is not drawn as a melee swing
             if (!CombatRules.CreatureHits(actor, character))
             {
-                target.Send(Script2002.Chat($"{actor.Name} misses you.", 2));
+                target.Send(Script2002.Chat(role is null ? $"{actor.Name} misses you." : $"{actor.Name}{role.Miss}.", 2));
+                continue;
+            }
+            // A melee blow can be blocked with a shield or parried (and countered) with a melee weapon (CombatDefence.cs).
+            if (role is null && DefendAgainst(target, character, actor) is { } defended)
+            {
+                target.Send(Script2002.Chat(defended, 2));
+                if (actor.Health == 0) actor.Attacker = 0;
                 continue;
             }
             var critical = RollCritical(false);
             var balanced = EffectDamage(actor.Effects, BalancedCreatureDamage(actor.Damage));
             var full = critical ? CriticalHits.Damage(balanced) : balanced;
-            // Kingsland's armour rule: what the character wears on the body takes part of the blow.
-            var blow = ArmourRule.Reduce(full, ArmourOf(character));
+            // Kingsland's armour rule: what the character wears on the body takes part of the blow (a role's share of it).
+            var armour = role is null ? ArmourOf(character) : (int)Math.Round(ArmourOf(character) * role.Armour);
+            var blow = ArmourRule.Reduce(full, armour);
             ShowPlayerDamage(target, actor.Id, -(int)Math.Min(character.Health, blow));
             character.Health -= Math.Min(character.Health, blow);
-            target.Send(Script2002.Chat((critical ? $"{actor.Name} critically hits you for {blow} damage!" : $"{actor.Name} hits you for {blow} damage.") +
-                (blow < full ? $" Your armour took {full - blow}." : ""), 2));
+            var hit = role is null
+                ? (critical ? $"{actor.Name} critically hits you for {blow} damage!" : $"{actor.Name} hits you for {blow} damage.")
+                : $"{actor.Name} {role.Hit}{(critical ? ", critically," : "")} for {blow} damage{(critical ? "!" : ".")}";
+            target.Send(Script2002.Chat(hit + (blow < full ? $" Your armour took {full - blow}." : ""), 2));
             Script2002.SendVitals(target, character);
             _positionsChanged = true;
             if (character.Health == 0)
@@ -549,6 +580,7 @@ internal sealed partial class GameServer
                 var health = character.Health; var vigor = character.Vigor;
                 character.Vigor = Math.Min(character.VigorCap, character.Vigor + (uint)SkillEffect.Modify(character.Effects, inCombat ? 0x3010Cu : 0x30107u, 5));
                 if (!inCombat) character.Health = Math.Min(character.HealthCap, character.Health + (uint)SkillEffect.Modify(character.Effects, 0x30106, 2));
+                TickMeal(client, character, inCombat);
                 if (health != character.Health || vigor != character.Vigor) { Script2002.SendVitals(client, character); _positionsChanged = true; }
             }
         }

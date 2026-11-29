@@ -54,7 +54,7 @@ internal static class Shortcuts
 
     /// <summary>
     /// The sign-in shortcut that starts this program with <c>--online</c> (0.4.44, your "we want that online all the time"):
-    /// whenever you sign in to Windows, the server starts and Kingsland opens at www.mod-ac2.net, minimized.
+    /// whenever you sign in to Windows, the hidden background host opens Kingsland at www.mod-ac2.net.
     /// </summary>
     private static string StartupLink =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), AppInfo.Name + " - Kingsland online.lnk");

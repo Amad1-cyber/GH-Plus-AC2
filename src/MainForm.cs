@@ -82,11 +82,17 @@ internal sealed class MainForm : Form
     private readonly CloudWorldLink? _cloudWorld = CloudWorldLink.Load();
     private CancellationTokenSource? _work;
     private Process? _server;
+    private HostingStatus? _hosting;
+    private bool _pollingHost;
+    private long _hostLogId;
+    private int _hostLogPid;
+    private bool HostingOnline => _hosting?.Online == true || _onlineHost.IsOpen;
     private string _lastAdapterIp = "";
     private bool _busy;
     private readonly EditorSequence _editorSequence = new();
     private WorldEditorForm? _worldEditor;
     private bool _editorPrompt;
+    private bool _snapshot;
     // The connection's progress, in the main window where the artwork is (0.4.44: no separate window).
     private readonly ConnectionProgressView _connectionProgress = new() { Dock = DockStyle.Fill };
     private static readonly string[] ConnectionSteps = ["Client files", "Server startup", "Authentication", "Client data exchange", "Character list"];
@@ -128,7 +134,7 @@ internal sealed class MainForm : Form
         _copyLink.Click += (_, _) => CopyLink();
         _joinOnline.Click += async (_, _) => await JoinAndPlayAsync();
         _leaveOnline.Click += (_, _) => LeaveOnline();
-        _timer.Tick += (_, _) => RefreshServerStatus();
+        _timer.Tick += async (_, _) => { await PollHostAsync(); RefreshServerStatus(); };
         _log.HandleCreated += (_, _) => FlushPendingLog();
         FormClosing += OnClosingForm;
 
@@ -176,9 +182,11 @@ internal sealed class MainForm : Form
     protected override async void OnShown(EventArgs e)
     {
         base.OnShown(e);
+        if (_snapshot) return;
         ActiveControl = _log; // no highlighted text box on opening
-        if (AutoOnline) await KeepOnlineAsync();
-        else if (_autoPlay) await PlayNowAsync();
+        await PollHostAsync();
+        if (AutoOnline || Shortcuts.OnlineAtSignIn) await KeepOnlineAsync();
+        if (_autoPlay) await PlayNowAsync();
     }
 
     /// <summary>
@@ -197,11 +205,10 @@ internal sealed class MainForm : Form
         _work = new CancellationTokenSource();
         try
         {
-            if (!await EnsureServerAsync()) return;
-            var link = await _onlineHost.OpenAsync((int)_port.Value, line => Post(() => Log(line, LogKind.Dim)),
-                text => Post(() => SetOnlineStatus(text, Palette.Silver)), _work.Token);
-            _linkOut.Text = link;
-            Log($"Kingsland is online at {TunnelLink.SiteHost} (opened at sign-in).", LogKind.Good);
+            SaveSettings();
+            _hosting = await BackgroundHost.EnsureAsync(true, text => Post(() => SetOnlineStatus(text, Palette.Silver)), _work.Token);
+            _linkOut.Text = TunnelLink.SiteLink;
+            Log($"Kingsland is online at {TunnelLink.SiteHost}. Hosting continues when this window closes.", LogKind.Good);
             SetOnlineStatus($"Online at {TunnelLink.SiteHost}.", Palette.Gold);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -249,7 +256,7 @@ internal sealed class MainForm : Form
 #if OPEN_EDITION
         const string playText = "Start your server and launch the game.";
 #else
-        const string playText = "Start your server and join Kingsland through www.mod-ac2.net (password under Play with friends).";
+        const string playText = "Start your server and join Kingsland through www.mod-ac2.net. The first Play asks for your password and remembers it.";
 #endif
         quick.Controls.Add(new Label { Text = playText, AutoSize = true,
             Anchor = AnchorStyles.Left, Margin = new Padding(3, 6, 3, 3) }, 0, 1);
@@ -329,15 +336,11 @@ internal sealed class MainForm : Form
         var alwaysOn = new GoldButton("Turn on");
         var alwaysOff = new GoldButton("Turn off");
         void ShowAlways() => alwaysState.Text = Shortcuts.OnlineAtSignIn
-            ? $"On: Kingsland opens online at {TunnelLink.SiteHost} whenever you sign in to Windows."
-            : "Off: the world is online only while you host it or play.";
-        alwaysOn.Click += (_, _) =>
+            ? $"On: Kingsland starts at Windows sign-in and stays online after you close this window."
+            : "Off: no automatic start at Windows sign-in. Stop server ends background hosting.";
+        alwaysOn.Click += async (_, _) =>
         {
-            var sure = MessageBox.Show(this, $"Whenever you sign in to Windows, {AppInfo.Name} will start minimized, start the server and " +
-                $"open Kingsland to the internet at {TunnelLink.SiteHost}, without asking each time. Players can then join while this PC is on." +
-                "\n\nTurn this on?", AppInfo.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
-            if (sure != DialogResult.Yes) return;
-            try { Shortcuts.SetOnlineAtSignIn(true); Log("Always online is on: Kingsland opens online at each Windows sign-in.", LogKind.Good); }
+            try { SaveSettings(); Shortcuts.SetOnlineAtSignIn(true); await KeepOnlineAsync(); }
             catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or COMException)
             { Log("Could not turn on Always online: " + ex.Message, LogKind.Bad); }
             ShowAlways();
@@ -495,7 +498,32 @@ internal sealed class MainForm : Form
 
     private IPAddress? SelectedIp => (_adapter.SelectedItem as LanAddress)?.Address;
 
-    private bool ServerRunning => _server is { HasExited: false };
+    private bool ServerRunning => _hosting?.Running == true || _server is { HasExited: false };
+
+    private async Task PollHostAsync()
+    {
+#if !OPEN_EDITION
+        if (_pollingHost) return;
+        _pollingHost = true;
+        try
+        {
+            _hosting = await BackgroundHost.RequestAsync("status", timeoutMs: 300);
+            if (_hosting is { } status)
+            {
+                if (_hostLogPid != status.HostPid) { _hostLogPid = status.HostPid; _hostLogId = 0; }
+                foreach (var line in status.Lines.Where(l => l.Id > _hostLogId))
+                { Log(line.Text, LogKind.Dim); _hostLogId = line.Id; }
+                if (status.Online) _linkOut.Text = TunnelLink.SiteLink;
+                else _linkOut.Clear();
+                SetOnlineStatus(status.State, status.Online ? Palette.Gold : Palette.Silver);
+            }
+            else if (!_onlineHost.IsOpen) SetOnlineStatus("Background host stopped.", Palette.SilverDim);
+        }
+        finally { _pollingHost = false; }
+#else
+        await Task.CompletedTask;
+#endif
+    }
 
     private void RefreshAdapters()
     {
@@ -595,8 +623,7 @@ internal sealed class MainForm : Form
         SetBusy(true);
         try
         {
-            await EnsureWorldAsync();
-            StartServer();
+            await EnsureServerAsync();
         }
         finally { SetBusy(false); }
     }
@@ -616,7 +643,7 @@ internal sealed class MainForm : Form
         {
             var port = (int)_port.Value;
             var listeners = Lan.UdpListeners(port);
-            var prefix = $"Server process running (PID {_server!.Id}).\n";
+            var prefix = $"Server process running (PID {_hosting?.ServerPid ?? _server!.Id}).\n";
 
             if (listeners.Count == 0)
             {
@@ -630,7 +657,13 @@ internal sealed class MainForm : Form
             }
             else
             {
+#if OPEN_EDITION
                 SetServerStatus(prefix + $"UDP {port} is open on {listeners[0]} only, so other PCs cannot reach it.", Palette.Ember);
+#else
+                // Kingsland listens on this PC alone by design (0.4.41): players come in through www.mod-ac2.net.
+                SetServerStatus(prefix + $"UDP {port} is open on this PC; players join through {TunnelLink.SiteHost}" +
+                    (HostingOnline ? " (online now)." : " once it is online."), Palette.Gold);
+#endif
                 SetChip(_chipServer, "Server running (this PC only)", Palette.Gold);
             }
         }
@@ -645,14 +678,14 @@ internal sealed class MainForm : Form
         _start.Enabled = !running && selected && !_busy;
         _stop.Enabled = running && !_busy;
         _stop.Visible = running;
-        _openOnline.Enabled = !_busy && !_onlineHost.IsOpen;
-        _closeOnline.Enabled = _onlineHost.IsOpen;
-        _closeOnline.Visible = _onlineHost.IsOpen;
+        _openOnline.Enabled = !_busy && !HostingOnline;
+        _closeOnline.Enabled = HostingOnline;
+        _closeOnline.Visible = HostingOnline;
         _copyLink.Enabled = _linkOut.Text.Length > 0;
         _joinOnline.Enabled = !_busy && !_onlineGuest.IsConnected;
         _leaveOnline.Enabled = _onlineGuest.IsConnected;
         _leaveOnline.Visible = _onlineGuest.IsConnected;
-        var hostControls = !_busy && (running && _server!.StartInfo.RedirectStandardInput || _cloudWorld is not null);
+        var hostControls = !_busy && (running && (_hosting is not null || _server?.StartInfo.RedirectStandardInput == true) || _cloudWorld is not null);
         _hostAction.Enabled = _hostArgument.Enabled = _sendHostCommand.Enabled = hostControls;
     }
 
@@ -751,6 +784,12 @@ internal sealed class MainForm : Form
 
     private async Task<bool> EnsureServerAsync()
     {
+#if !OPEN_EDITION
+        SaveSettings();
+        _hosting = await BackgroundHost.EnsureAsync(false, text => Post(() => Log(text)), CancellationToken.None);
+        RefreshServerStatus();
+        return _hosting.Running;
+#else
         var port = (int)_port.Value;
         if (!ServerRunning)
         {
@@ -764,6 +803,7 @@ internal sealed class MainForm : Form
             return false;
         }
         return true;
+#endif
     }
 
     private static async Task<bool> WaitForAsync(Func<bool> condition, double seconds)
@@ -836,11 +876,7 @@ internal sealed class MainForm : Form
         var process = new Process { StartInfo = info, EnableRaisingEvents = true };
         process.OutputDataReceived += (_, e) => { if (e.Data is not null) Post(() => Log("[server] " + e.Data, LogKind.Dim)); };
         process.ErrorDataReceived += (_, e) => { if (e.Data is not null) Post(() => Log("[server] " + e.Data, LogKind.Dim)); };
-        process.Exited += (_, _) => Post(() =>
-        {
-            Log($"Server process exited with code {process.ExitCode}.", LogKind.Info);
-            RefreshServerStatus();
-        });
+        process.Exited += (_, _) => Post(() => ServerExited(process));
 
         try
         {
@@ -866,7 +902,7 @@ internal sealed class MainForm : Form
 
     private void SendHostCommand()
     {
-        var local = ServerRunning && _server!.StartInfo.RedirectStandardInput;
+        var local = ServerRunning && (_hosting is not null || _server?.StartInfo.RedirectStandardInput == true);
         if (_busy || !local && _cloudWorld is null) return;
         var action = _hostAction.SelectedIndex switch
         {
@@ -897,6 +933,12 @@ internal sealed class MainForm : Form
             argument += " confirm";
         }
         var line = bare ? action : action + " " + argument;
+        if (_hosting is not null)
+        {
+            _ = SendBackgroundCommandAsync(line);
+            ShowActivity(true);
+            return;
+        }
         if (!local)
         {
             // The server on this PC is not running: the command goes to the cloud world.
@@ -915,6 +957,12 @@ internal sealed class MainForm : Form
         { Log("Could not send the host command: " + ex.Message, LogKind.Bad); }
     }
 
+    private async Task SendBackgroundCommandAsync(string line)
+    {
+        if (await BackgroundHost.RequestAsync("command " + line) is null)
+            Log("The background host did not answer the command. See host.log.", LogKind.Bad);
+    }
+
     private async Task SendCloudHostCommandAsync(string line)
     {
         try
@@ -927,9 +975,58 @@ internal sealed class MainForm : Form
         { Log("Could not reach the cloud world: " + ex.Message, LogKind.Bad); }
     }
 
+    // The watchdog (0.4.44, the 1.0.00 list's "restart behavior"): a server that ends by itself while Kingsland is online (or
+    // kept online at sign-in) is started again after a few seconds, at most three times in ten minutes; a stop asked for
+    // (Stop, closing the launcher) is never undone. The online connection stays open, so players can come straight back.
+    private Process? _stoppedOnPurpose; // its exit arrives after StopServer returns: remembered by the process itself
+    private readonly Queue<DateTime> _watchdogRestarts = new();
+    internal const int WatchdogRestarts = 3;
+    internal static readonly TimeSpan WatchdogWindow = TimeSpan.FromMinutes(10);
+
+    private void ServerExited(Process process)
+    {
+        int? code = null;
+        try { code = process.ExitCode; } catch (InvalidOperationException) { }
+        Log($"Server process exited with code {(code is { } c ? c.ToString() : "unknown")}.", LogKind.Info);
+        RefreshServerStatus();
+        if (ReferenceEquals(process, _stoppedOnPurpose) || !ReferenceEquals(process, _server) || IsDisposed || !(_onlineHost.IsOpen || AutoOnline)) return;
+        if (!WatchdogMayRestart(_watchdogRestarts, DateTime.UtcNow))
+        {
+            Log($"The server stopped unexpectedly {WatchdogRestarts} times in {WatchdogWindow.TotalMinutes:0} minutes, so it is not started again " +
+                "automatically. Its last lines are in Activity and in server.log; press Play or Start when it is fixed.", LogKind.Bad);
+            return;
+        }
+        Log($"The server stopped unexpectedly (exit code {(code is { } e ? e.ToString() : "unknown")}). Starting it again in 5 seconds; Kingsland stays online.", LogKind.Bad);
+        _ = RestartServerSoonAsync();
+    }
+
+    /// <summary>Whether the watchdog may restart once more now, recording it if so (at most <see cref="WatchdogRestarts"/> in the window).</summary>
+    internal static bool WatchdogMayRestart(Queue<DateTime> restarts, DateTime now)
+    {
+        while (restarts.Count > 0 && now - restarts.Peek() > WatchdogWindow) restarts.Dequeue();
+        if (restarts.Count >= WatchdogRestarts) return false;
+        restarts.Enqueue(now);
+        return true;
+    }
+
+    private async Task RestartServerSoonAsync()
+    {
+        var crashed = _server;
+        await Task.Delay(TimeSpan.FromSeconds(5));
+        // Not if it was stopped, replaced or started meanwhile, or the launcher is closing.
+        if (IsDisposed || ServerRunning || !ReferenceEquals(_server, crashed) || ReferenceEquals(crashed, _stoppedOnPurpose)) return;
+        if (StartServer()) Log("The watchdog started the server again.", LogKind.Good);
+    }
+
     private void StopServer()
     {
+        if (_hosting is not null)
+        {
+            _ = StopBackgroundAsync();
+            return;
+        }
         if (!ServerRunning) return;
+        _stoppedOnPurpose = _server;
         if (_onlineHost.IsOpen) CloseOnline(); // the online world cannot outlive its server
         try
         {
@@ -950,6 +1047,20 @@ internal sealed class MainForm : Form
             Log("Could not stop the server: " + ex.Message, LogKind.Bad);
         }
         RefreshServerStatus();
+    }
+
+    private async Task StopBackgroundAsync()
+    {
+        SetBusy(true);
+        try
+        {
+            if (await BackgroundHost.RequestAsync("stop") is null) { Log("The background host did not answer.", LogKind.Bad); return; }
+            await WaitForAsync(() => Lan.UdpListeners((int)_port.Value).Count == 0, 15);
+            _hosting = null; _linkOut.Clear();
+            Log("Kingsland background hosting stopped.");
+            SetOnlineStatus("Not online.", Palette.SilverDim);
+        }
+        finally { SetBusy(false); RefreshServerStatus(); }
     }
 
     // ---------- client ----------
@@ -1002,7 +1113,8 @@ internal sealed class MainForm : Form
 
         try
         {
-            using var _ = Process.Start(new ProcessStartInfo(exe, arguments) { WorkingDirectory = dir, UseShellExecute = true });
+            using var game = Process.Start(new ProcessStartInfo(exe, arguments) { WorkingDirectory = dir, UseShellExecute = true });
+            if (game is not null) GameWindowTitle.Track(game, AppInfo.VersionNumber, AppInfo.BuildNumber, WorldCopy.WorldName);
             Log("Launched: ac2client.exe " + arguments, LogKind.Good);
             Log("If the game shows its Configuration window first, press OK. It can take about 30 seconds to connect.", LogKind.Dim);
             SaveSettings();
@@ -1069,6 +1181,10 @@ internal sealed class MainForm : Form
 
     private async Task OpenOnlineAsync()
     {
+#if !OPEN_EDITION
+        if (_busy || !CheckReadyToPlay()) return;
+        await KeepOnlineAsync();
+#else
         if (_busy || !CheckReadyToPlay()) return;
         var answer = MessageBox.Show(this,
 #if OPEN_EDITION
@@ -1127,10 +1243,17 @@ internal sealed class MainForm : Form
         {
             SetBusy(false);
         }
+#endif
     }
 
     private void CloseOnline()
     {
+        if (_hosting is not null)
+        {
+            _ = BackgroundHost.RequestAsync("offline");
+            Log("Stopping Kingsland online sharing. The local server keeps running.");
+            return;
+        }
         _work?.Cancel();
         if (_onlineHost.IsOpen) Log("The online world is closed.", LogKind.Good);
         _onlineHost.Close();
@@ -1161,37 +1284,52 @@ internal sealed class MainForm : Form
     /// </summary>
     private async Task<bool> PlayThroughSiteAsync()
     {
-        var account = _account.Text.Trim();
-        var password = _joinPassword.Text;
-        if (password.Length < 6)
-        {
-            Log($"Play goes through {TunnelLink.SiteHost}: type your password (6 or more characters) in Password under Play with " +
-                "friends, then press Play. The first time, it becomes your account's password.", LogKind.Bad);
-            return false;
-        }
+        SaveSettings();
         _work ??= new CancellationTokenSource();
-        if (!_onlineHost.IsOpen)
+        _hosting = await BackgroundHost.EnsureAsync(true, text => Post(() => SetOnlineStatus(text, Palette.Silver)), _work.Token);
+        _linkOut.Text = TunnelLink.SiteLink;
+        var account = _account.Text.Trim();
+        // The password: typed in Password, else the one remembered on this PC (sealed for this Windows user), else asked for
+        // here in the main window's connection panel (0.4.48, your "it does not authenticate": Play used to stop with a line
+        // in Activity when Password was empty).
+        var password = _joinPassword.Text.Length >= 6 ? _joinPassword.Text : HostSignIn.Load(account);
+        if (password is null or { Length: < 6 })
         {
-            var link = await _onlineHost.OpenAsync((int)_port.Value, line => Post(() => Log(line, LogKind.Dim)),
-                text => Post(() => SetOnlineStatus(text, Palette.Silver)), _work.Token);
-            _linkOut.Text = link;
-            SetOnlineStatus($"Online at {TunnelLink.SiteHost}.", Palette.Gold);
+            _connectionProgress.Set("Authentication", 1, "Waiting for your password");
+            password = await _connectionProgress.AskSecretAsync($"Kingsland password for {account}",
+                "6 or more characters. The first time it becomes the password; it is remembered on this PC.", 6);
+            if (password is null) { Log("Play stopped: no password was given.", LogKind.Bad); return false; }
         }
+        var askedAgain = false;
         for (var attempt = 0; ; attempt++)
         {
             try
             {
+                _connectionProgress.Set("Authentication", 20, $"Signing in to {TunnelLink.SiteHost} as {account}");
                 var port = await _onlineGuest.JoinAsync(_linkOut.Text, (int)_port.Value, account, password,
                     line => Post(() => Log(line, LogKind.Dim)), _work.Token);
+                try { HostSignIn.Save(account, password); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+                { Log("The password could not be remembered on this PC: " + ex.Message, LogKind.Dim); }
                 Log($"Joined through {TunnelLink.SiteHost}; the game uses the bridge on 127.0.0.1, UDP {port}.", LogKind.Good);
                 return LaunchGameAt("127.0.0.1", port);
             }
-            catch (Exception ex) when (attempt == 0 && ex.Message.Contains("no password yet", StringComparison.OrdinalIgnoreCase) && ServerRunning)
+            catch (Exception ex) when (attempt < 2 && ex.Message.Contains("no password yet", StringComparison.OrdinalIgnoreCase))
             {
+                // The background host owns the server (0.4.46), so the launcher's own server process is not the test.
                 Log($"Your account '{account}' has no password on this world yet: allowing it to choose one now (you are the host).", LogKind.Dim);
-                _server!.StandardInput.WriteLine($"password reset {account}");
-                _server.StandardInput.Flush();
+                await SendBackgroundCommandAsync($"password reset {account}");
                 await Task.Delay(1500);
+            }
+            catch (Exception ex) when (!askedAgain && ex.Message.Contains("Wrong password", StringComparison.OrdinalIgnoreCase))
+            {
+                // A remembered or typed password that no longer matches: forget it and ask once, here.
+                HostSignIn.Forget(account);
+                askedAgain = true;
+                Log($"The world refused that password for '{account}'.", LogKind.Bad);
+                password = await _connectionProgress.AskSecretAsync($"Kingsland password for {account}",
+                    "That password was refused. Type the right one (Host tools → password reset clears it).", 6);
+                if (password is null) { Log("Play stopped: no password was given.", LogKind.Bad); return false; }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -1316,9 +1454,11 @@ internal sealed class MainForm : Form
 
     private void OnClosingForm(object? sender, FormClosingEventArgs e)
     {
-        var inUse = ServerRunning || _onlineHost.IsOpen || _onlineGuest.IsConnected;
+        // The background host owns its processes. Closing a launcher only closes this local player's connection.
+        var inUse = _server is { HasExited: false } || _onlineHost.IsOpen || _onlineGuest.IsConnected;
         if (inUse && e.CloseReason == CloseReason.UserClosing &&
-            MessageBox.Show(this, $"Stop the server and close {AppInfo.Name}?", AppInfo.Name,
+            MessageBox.Show(this, _hosting is not null ? "Close this window and disconnect your game? Kingsland stays online."
+                : $"Stop the server and close {AppInfo.Name}?", AppInfo.Name,
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
         {
             e.Cancel = true;
@@ -1327,7 +1467,7 @@ internal sealed class MainForm : Form
         _work?.Cancel();
         _onlineGuest.Leave();
         _onlineHost.Close();
-        if (ServerRunning) StopServer();
+        if (_server is { HasExited: false }) StopServer();
         _timer.Stop();
         SaveSettings();
     }
@@ -1336,6 +1476,8 @@ internal sealed class MainForm : Form
     public void SaveSnapshot(string path, bool withSettings, int clientHeight = 0, bool withActivity = false, bool withHostControls = false,
         bool withConnecting = false)
     {
+        _snapshot = true;
+        _timer.Stop();
         StartPosition = FormStartPosition.Manual;
         Location = new Point(-32000, -32000);
         ShowInTaskbar = false;
@@ -1349,6 +1491,10 @@ internal sealed class MainForm : Form
             _connectionProgress.Set("Client files", 100, "The installed game's own files");
             _connectionProgress.Set("Server startup", 100, "Server is listening");
             _connectionProgress.Set("Authentication", 40, "Waiting for the game's login handshake");
+            // --asking: the password question Play asks there when none is typed or remembered.
+            if (Environment.GetCommandLineArgs().Contains("--asking", StringComparer.OrdinalIgnoreCase))
+                _ = _connectionProgress.AskSecretAsync($"Kingsland password for {_account.Text.Trim()}",
+                    "6 or more characters. The first time it becomes the password; it is remembered on this PC.", 6);
         }
         if (clientHeight > 0)
         {

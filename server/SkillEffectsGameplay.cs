@@ -193,7 +193,7 @@ internal sealed partial class GameServer
     private void HurtCreature(Connection? client, SavedCharacter? character, WorldActor actor, uint amount, string source)
     {
         var damage = Math.Min(actor.Health, Math.Max(1, amount));
-        actor.Health -= damage;
+        actor.Health -= damage; if (character is not null) RecordDamage(actor, character, damage);
         ShowCreatureDamage(actor, character?.Id ?? actor.Id, -(int)damage);
         SendCreatureHealth(actor);
         client?.Send(Script2002.Chat($"Your {source} hurts {actor.Name} for {damage} damage.", 2));

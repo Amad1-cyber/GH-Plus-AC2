@@ -12,7 +12,7 @@ internal sealed class WorldActor
     internal WorldActor CraftCopy()
     {
         var copy = (WorldActor)MemberwiseClone();
-        copy.Orientation = (float[])Orientation.Clone(); copy.Effects = new();
+        copy.Orientation = (float[])Orientation.Clone(); copy.Effects = new(); copy.DamageBy = new();
         copy.Topics = new(Topics); copy.StoreOffers = new(StoreOffers); return copy;
     }
     public ulong Id;
@@ -39,6 +39,8 @@ internal sealed class WorldActor
     public List<ActiveEffect> Effects = new();
     public float StunnedUntil;
     public ulong Attacker;
+    /// <summary>Damage done to it this life, by player (the kill goes to the most: GameServer.KillCredit).</summary>
+    public Dictionary<ulong, uint> DamageBy = new();
     public ushort Instance = 1;
     public ushort VisualStamp;
     public uint Mode = 0x40000001;
@@ -535,7 +537,7 @@ internal sealed class WorldPopulation
                  $"({population.Actors.Values.Count(a => a.IsCreature && population.LootKin.ContainsKey(a.Entity))} placed creatures) drop from " +
                  $"their kin's table ({population.LootByKinKinds} kinds by a shared name, the rest by level); " +
                  $"{population.Actors.Values.Count(a => a.IsCreature && !population.LootBundles.ContainsKey(a.Entity) && !population.LootKin.ContainsKey(a.Entity))} creatures drop nothing.");
-        Log.Info($"Consumables: development health potion {(population.HealthPotion is null ? "disabled" : "enabled after exact DAT validation")}; other item effects remain unsupported.");
+        Log.Info($"Consumables: development health potion {(population.HealthPotion is null ? "disabled" : "enabled after exact DAT validation")}; Kingsland's own draughts, kits and meals come from content/consumables.json.");
         // A landblock's indoor cells are a dungeon's rooms when the portal hall leads there or nothing stands outdoors in it;
         // otherwise they are buildings on the surface (the vaults' entrance rooms, each the one indoor cell of its landblock).
         var outdoorBlocks = population.Actors.Values.Where(a => !DungeonCells.IsIndoor(a.At.Cell)).Select(a => a.At.Cell >> 16).ToHashSet();

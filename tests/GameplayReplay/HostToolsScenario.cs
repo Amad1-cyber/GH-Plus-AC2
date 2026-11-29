@@ -47,6 +47,8 @@ internal static class HostToolsScenario
             if (server.HasExited || !Logged("World 'Kingsland' listening")) return failures + 1;
             Command("help");
             Check(WaitLog("Host commands: status; players;"), "the host can read the command list (since 0.4.35 it starts with status)");
+            Command("status");
+            Check(WaitLog("Host: up ") && WaitLog(" free; development grade 2;"), "status reports the uptime and the room left for the saves (0.4.44)");
             Command("players");
             Check(WaitLog("Host: 0 character(s) online."), "players reports an empty world");
             using var a = new ReplayClient(port);

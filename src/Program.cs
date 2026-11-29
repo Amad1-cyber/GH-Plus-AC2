@@ -21,6 +21,25 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+#if !OPEN_EDITION
+        var hostSettings = Array.FindIndex(args, a => a == "--host-settings");
+        var settingsPath = hostSettings >= 0 && hostSettings + 1 < args.Length ? Path.GetFullPath(args[hostSettings + 1]) : Settings.FilePath;
+        if (args.Contains("--host-background") || args.Contains("--online")) return BackgroundHost.Run(settingsPath, !args.Contains("--host-local"));
+        if (args.Contains("--host-start"))
+        {
+            var online = !args.Contains("--host-local");
+            var status = BackgroundHost.EnsureAsync(online, _ => { }, CancellationToken.None, settingsPath, online).GetAwaiter().GetResult();
+            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(status));
+            return 0;
+        }
+        foreach (var (option, command) in new[] { ("--host-status", "status"), ("--host-stop", "stop") })
+            if (args.Contains(option))
+            {
+                var status = BackgroundHost.RequestAsync(command, settingsPath).GetAwaiter().GetResult();
+                Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(status));
+                return status is null ? 1 : 0;
+            }
+#endif
         _quiet = args.Contains("--snapshot", StringComparer.OrdinalIgnoreCase);
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (_, e) => Report(e.Exception);

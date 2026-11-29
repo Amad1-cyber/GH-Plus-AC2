@@ -45,4 +45,16 @@ internal static class CreatureAggression
         creature.Homesick > 0 && WorldPopulation.Distance(creature.At, creature.SpawnAt) > creature.Homesick;
 
     public static bool AtHome(WorldActor creature) => WorldPopulation.Distance(creature.At, creature.SpawnAt) <= 0.5f;
+
+    /// <summary>
+    /// Whether a creature in one cell can reach a player in another at all: both outdoors, the same room, or rooms of one
+    /// dungeon or building that see each other (<paramref name="sees"/>). The 2002 data has no passage between the landscape and
+    /// its rooms, so a creature outside never notices or strikes a player inside, or the other way round, through a wall (0.4.44,
+    /// the 1.0.00 list's "prevent attacks through inaccessible walls"). Outdoors, walls and rocks are judged by
+    /// <see cref="SurfacePlacement.OutdoorSight"/>.
+    /// </summary>
+    public static bool Reachable(uint creatureCell, uint playerCell, Func<uint, uint, bool> sees) =>
+        OutdoorGrid.IsOutdoor(creatureCell)
+            ? OutdoorGrid.IsOutdoor(playerCell)
+            : creatureCell == playerCell || OutdoorGrid.SameDungeon(creatureCell, playerCell) && sees(creatureCell, playerCell);
 }

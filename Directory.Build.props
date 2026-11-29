@@ -10,6 +10,7 @@
     <Edition Condition="'$(Edition)' == ''">Open</Edition>
     <DefineConstants Condition="'$(Edition)' == 'Open'">$(DefineConstants);OPEN_EDITION</DefineConstants>
     <!-- Built programs name this folder as /GH-Plus-AC2/, not where it is on the builder's PC (no user folder in them). -->
-    <PathMap>$([MSBuild]::EnsureTrailingSlash('$(MSBuildThisFileDirectory)'))=/GH-Plus-AC2/</PathMap>
+    <_GhRoot>$([MSBuild]::EnsureTrailingSlash('$(MSBuildThisFileDirectory)'))</_GhRoot>
+    <PathMap>$(_GhRoot.Substring(0, 1).ToUpperInvariant())$(_GhRoot.Substring(1))=/GH-Plus-AC2/,$(_GhRoot.Substring(0, 1).ToLowerInvariant())$(_GhRoot.Substring(1))=/GH-Plus-AC2/</PathMap>
   </PropertyGroup>
 </Project>

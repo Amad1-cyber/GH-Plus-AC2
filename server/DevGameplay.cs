@@ -96,6 +96,13 @@ internal sealed partial class GameServer
             client.Send(Script2002.Chat($"Critical hits: {words[1].ToLowerInvariant() switch { "always" => "always", "never" => "never", _ => "by chance" }} (development aid).", 8));
             return true;
         }
+        // @defence always|never|chance: every block, parry and counter succeeds, none does, or by chance (CombatDefence.cs).
+        if (words.Length == 2 && words[0].Equals("@defence", StringComparison.OrdinalIgnoreCase))
+        {
+            _forcedDefence = words[1].ToLowerInvariant() switch { "always" => true, "never" => false, _ => null };
+            client.Send(Script2002.Chat($"Blocks, parries and counters: {words[1].ToLowerInvariant() switch { "always" => "always", "never" => "never", _ => "by chance" }} (development aid).", 8));
+            return true;
+        }
         // @treasure always|off: every kill drops treasure (or by chance again); @treasure LEVEL [GRADE]: one treasure, rolled
         // as for a creature of that level (or in that grade), straight into the pack. Development aids for the treasure tests.
         if (words.Length >= 2 && words[0].Equals("@treasure", StringComparison.OrdinalIgnoreCase))

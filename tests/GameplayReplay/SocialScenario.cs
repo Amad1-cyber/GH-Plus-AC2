@@ -224,7 +224,24 @@ internal static class SocialScenario
         Check(Both(() => HasCall(a.Inbox, Clear) && HasCall(b.Inbox, Clear) && Chat(b.Inbox, "Socia disbanded Departed")),
             "the leader's disband ends the fellowship for every member");
 
-        a.LeaveWorld(); b.LeaveWorld(); Settle(0.4);
+        // Friends (0.4.47): a saved list by name, who is online, and word when a friend leaves.
+        a.Drain();
+        Say(a, "@friends add Nobodyatall");
+        Check(Both(() => Chat(a.Inbox, "There is no character named Nobodyatall")), "a name that is not a character cannot be added");
+        a.Drain(); Say(a, "@friends add socialb");
+        Check(Both(() => Chat(a.Inbox, "Socialb is now on your friends list (online now)")), "a friend is added by name, any case, and shown online");
+        a.Drain(); Say(a, "@friends add Socialb");
+        Check(Both(() => Chat(a.Inbox, "Socialb is already on your friends list")), "a friend is listed once");
+        a.Drain(); Say(a, "@friends");
+        Check(Both(() => Chat(a.Inbox, "Friends (1): Socialb (online).")), "@friends lists them with who is online");
+        a.Drain(); b.LeaveWorld();
+        Check(Both(() => Chat(a.Inbox, "Your friend Socialb has gone offline.")), "a friend leaving the world is announced");
+        a.Drain(); Say(a, "@friends");
+        Check(Both(() => Chat(a.Inbox, "Friends (1): Socialb (offline).")), "the list then shows the friend offline");
+        a.Drain(); Say(a, "@friends remove SOCIALB");
+        Check(Both(() => Chat(a.Inbox, "Socialb is no longer on your friends list")), "a friend can be removed");
+
+        a.LeaveWorld(); Settle(0.4);
         a.DeleteCharacter(idA); b.DeleteCharacter(idB); Settle(0.5);
         a.Logoff(); b.Logoff();
         ScriptLibrary.Audit(a.Transcript.Concat(b.Transcript), gameDirectory, Check);

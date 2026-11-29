@@ -83,6 +83,8 @@ internal sealed class SavedCharacter
     public ulong NextItemSequence { get; set; }
     public bool StarterGearGranted { get; set; }
     public bool StarterPotionGranted { get; set; }
+    /// <summary>The characters on this one's friends list, by name (FriendsGameplay).</summary>
+    public List<string> Friends { get; set; } = new();
 
     /// <summary>The kingdom pledged to at one of its stones ("Order of Dereth", "Shadow", "Dominion"), or "".</summary>
     public string Kingdom { get; set; } = "";

@@ -23,6 +23,15 @@ internal sealed class ConnectionProgressView : Panel
     private readonly System.Windows.Forms.Timer _close = new() { Interval = 1600 };
     private const string Heading = "AUTHENTICATION & CONNECTION";
 
+    // A question the sign-in needs answered (a password), asked here in the main window (0.4.48).
+    private readonly Panel _ask = new() { Dock = DockStyle.Bottom, Height = 112, Padding = new(18, 6, 18, 6), Visible = false };
+    private readonly Label _askLabel = new() { Dock = DockStyle.Top, Height = 54, ForeColor = Gold, UseMnemonic = false };
+    private readonly TextBox _askBox = new() { UseSystemPasswordChar = true, MaxLength = 64, Width = 250, BackColor = Palette.Field, ForeColor = Color.WhiteSmoke };
+    private readonly Button _askOk = new() { Text = "Sign in", AutoSize = true, FlatStyle = FlatStyle.Flat, ForeColor = Gold };
+    private readonly Button _askCancel = new() { Text = "Cancel", AutoSize = true, FlatStyle = FlatStyle.Flat, ForeColor = Silver };
+    private TaskCompletionSource<string?>? _asking;
+    private int _askMinimum;
+
     internal ConnectionProgressView()
     {
         Visible = false;
@@ -32,7 +41,13 @@ internal sealed class ConnectionProgressView : Panel
         var credit = new Label { Text = MODAC2.Makers.Credit + "\nwww.mod-ac2.net", Dock = DockStyle.Top, Height = 38,
             Padding = new(18, 0, 0, 0), ForeColor = Palette.GoldDark, Font = new("Segoe UI", 9), UseMnemonic = false };
 #endif
-        Controls.Add(_list); Controls.Add(_state);
+        var askRow = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, BackColor = Color.Transparent };
+        askRow.Controls.AddRange([_askBox, _askOk, _askCancel]);
+        _ask.Controls.Add(askRow); _ask.Controls.Add(_askLabel);
+        _askOk.Click += (_, _) => Answer();
+        _askCancel.Click += (_, _) => { _ask.Visible = false; _asking?.TrySetResult(null); };
+        _askBox.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Answer(); } };
+        Controls.Add(_list); Controls.Add(_ask); Controls.Add(_state);
 #if HAS_MAKERS && !OPEN_EDITION
         Controls.Add(credit);
 #endif
@@ -118,7 +133,37 @@ internal sealed class ConnectionProgressView : Panel
         if (InvokeRequired) { BeginInvoke(Close); return; }
         _close.Stop();
         _title.Text = Heading;
+        _ask.Visible = false; _asking?.TrySetResult(null);
         Visible = false;
+    }
+
+    /// <summary>
+    /// Asks for a secret (a password) inside the panel and waits for it: the text typed (at least <paramref name="minimum"/>
+    /// characters), or null when it was cancelled or the panel closed.
+    /// </summary>
+    internal Task<string?> AskSecretAsync(string question, string hint, int minimum)
+    {
+        if (IsDisposed || Disposing) return Task.FromResult<string?>(null);
+        if (InvokeRequired) return (Task<string?>)Invoke(() => AskSecretAsync(question, hint, minimum));
+        _asking?.TrySetResult(null);
+        _asking = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _askMinimum = minimum;
+        _askLabel.ForeColor = Gold; _askLabel.Text = question + "\n" + hint;
+        _askBox.Text = ""; _ask.Visible = true;
+        _close.Stop();
+        Visible = true; BringToFront();
+        _askBox.Focus();
+        return _asking.Task;
+    }
+
+    private void Answer()
+    {
+        if (_asking is null) return;
+        if (_askBox.Text.Length < _askMinimum)
+        { _askLabel.ForeColor = Problem; _askLabel.Text = $"At least {_askMinimum} characters, please."; _askBox.Focus(); return; }
+        var answer = _askBox.Text;
+        _askBox.Text = ""; _ask.Visible = false;
+        _asking.TrySetResult(answer);
     }
 
     internal void ObserveBridge(string line)

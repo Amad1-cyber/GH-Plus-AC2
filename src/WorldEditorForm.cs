@@ -89,6 +89,7 @@ internal sealed class WorldEditorForm : Form
                 else if (answer == DialogResult.Yes) { try { Save(); } catch (Exception ex) { MessageBox.Show(this, ex.Message); e.Cancel = true; } }
             }
         };
+        FormClosed += (_, _) => _map.Land?.Dispose();
         LoadCatalog(); RefreshRows();
         Say(_catalog.Count == 0 ? "Start the local server once, then Reload to load the supported placement catalog." :
             "Double-click a list entry to centre it. Drag to place; right-drag pans; wheel zooms. Save applies in 2 seconds.");
@@ -104,6 +105,8 @@ internal sealed class WorldEditorForm : Form
         var path = Path.Combine(_server, "editor-runtime", "catalog.json");
         _catalog = File.Exists(path) ? JsonSerializer.Deserialize<List<CraftActor>>(File.ReadAllText(path)) ?? new() : new();
         if (_catalog.Count == 0) Say("Start the local server once, then Reload to load its supported object/NPC/enemy catalog.", true);
+        // The land under the placements, written by the server beside the catalog (read once; it changes only with the world's data).
+        _map.Land ??= CraftLand.Load(Path.Combine(_server, "editor-runtime", "terrain.bin"));
     }
     private void RefreshRows(string? select = null)
     {
@@ -206,7 +209,10 @@ internal sealed class WorldEditorForm : Form
     internal void Snapshot(string path)
     {
         ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; Location = new(-32000, -32000); Show();
-        if (_list.Items.Count > 0) { _list.SelectedIndex = 0; _map.FocusOn(((CraftActor)_list.Items[0]).Point); }
+        // Outdoors, where the land shows: Mijeeko at Arwic if present, else the first outdoor placement.
+        var items = _list.Items.Cast<CraftActor>().ToList();
+        var shown = items.FirstOrDefault(a => a.Name == "Mijeeko") ?? items.FirstOrDefault(a => (a.Point.CellId & 0xFFFF) is > 0 and <= 64) ?? items.FirstOrDefault();
+        if (shown is not null) { _list.SelectedItem = shown; _map.FocusOn(shown.Point); }
         PerformLayout(); Application.DoEvents(); using var bitmap = new Bitmap(Width, Height); DrawToBitmap(bitmap, new(0, 0, Width, Height)); bitmap.Save(path);
     }
 }
@@ -215,6 +221,9 @@ internal sealed class CraftMap : Control
 {
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public CraftActor[] Actors { get; set; } = [];
+    /// <summary>The land beneath the placements (the server's terrain.bin); null shows placements on the grid alone.</summary>
+    [System.ComponentModel.Browsable(false), System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public CraftLand? Land { get; set; }
     public string? Highlight;
     public event Action<CraftActor>? Selected, Moved;
     public bool HasCenter { get; private set; }
@@ -230,8 +239,13 @@ internal sealed class CraftMap : Control
     private PointF Screen(CraftPoint at) => new(Width / 2f + (WorldX(at) - _x) * _zoom, Height / 2f - (WorldY(at) - _y) * _zoom);
     protected override void OnPaint(PaintEventArgs e)
     {
-        base.OnPaint(e); var g = e.Graphics; g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        using var grid = new Pen(Color.FromArgb(30, 34, 39));
+        base.OnPaint(e); var g = e.Graphics;
+        // The land first (outdoors only: a dungeon's rooms are not on the landscape).
+        var outdoors = (_cell & 0xFFFF) is 0 or <= 64;
+        if (outdoors) Land?.Draw(g, _x, _y, _zoom, ClientSize);
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.Default; g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Default;
+        using var grid = new Pen(Land is not null && outdoors ? Color.FromArgb(40, 255, 255, 255) : Color.FromArgb(30, 34, 39));
         var step = 20 * _zoom;
         if (step >= 8) {
             for (var x = Width / 2f - _x * _zoom % step; x < Width; x += step) g.DrawLine(grid, x, 0, x, Height);
@@ -246,7 +260,9 @@ internal sealed class CraftMap : Control
             g.FillEllipse(brush, point.X - radius, point.Y - radius, radius * 2, radius * 2);
             if (actor.Id == Highlight) { g.DrawEllipse(Pens.White, point.X - 10, point.Y - 10, 20, 20); g.DrawString(actor.Name, Font, Brushes.White, point.X + 12, point.Y - 10); }
         }
-        g.DrawString("WORLD CRAFT  /  20 m grid\nGold props · Green NPCs · Coral enemies\nWheel zoom · Right-drag pan · Left-drag place", Font, Brushes.Silver, 14, 14);
+        var land = Land is null ? "Land: start the local server once, then Reload" : $"Land: {Land.ReliefBlocks:N0} landblocks of relief · water blue · cave mouths red";
+        using (var backing = new SolidBrush(Color.FromArgb(170, 7, 7, 8))) g.FillRectangle(backing, 8, 8, 410, 78);
+        g.DrawString($"WORLD CRAFT  /  20 m grid\nGold props · Green NPCs · Coral enemies · Purple portals\n{land}\nWheel zoom · Right-drag pan · Left-drag place", Font, Brushes.Silver, 14, 14);
         g.DrawString($"Centre {_x:0.0}, {_y:0.0} · zoom {_zoom:0.00} · cell {_cell:X8}", Font, Brushes.Silver, 14, Height - 28);
     }
     protected override void OnMouseDown(MouseEventArgs e)
