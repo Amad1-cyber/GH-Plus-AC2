@@ -78,7 +78,7 @@ internal sealed partial class GameServer
             foeClient.Send(Script2002.Chat($"{character.Name} misses you.", 2));
             return true;
         }
-        var normal = BalancedPlayerDamage((uint)(8 + character.Level * 2 + (skill == 0 ? 0 : character.Skills.GetValueOrDefault(skill) * 3)));
+        var normal = BalancedPlayerDamage((uint)(8 + character.Level * 2 + (skill == 0 ? 0 : character.Skills.GetValueOrDefault(skill) * 3)) + CraftWeaponBonus(character));
         var critical = RollCritical(false);
         var full = critical ? CriticalHits.Damage(normal) : normal;
         var blow = Math.Min(foe.Health - 1, ArmourRule.Reduce(full, ArmourOf(foe)));

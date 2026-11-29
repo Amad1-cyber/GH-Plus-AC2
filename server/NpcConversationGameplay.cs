@@ -15,19 +15,22 @@ internal sealed partial class GameServer
         ["professions"] = "Humans, Lugians and Tumeroks each have six professions in their skill trees. Adept skills become available from level 15. " +
             "Inspect each skill's prerequisites and exclusions before spending credits. Full profession restrictions and combat effects are still being restored.",
         ["travel"] = "Double-click a nearby lifestone to bind. Drag Lifestone Recall from Skills to a quickslot to return, or use @recall. " +
-            "@dungeons lists dungeon levels and portal halls beside Arwic and the Lugian halls; each dungeon has an exit back. Portals may require a level.",
+            "@dungeons lists dungeon levels and where their portals stand (the portal hall beside the Lugian halls); each dungeon has an exit back. Portals may require a level.",
         ["combat"] = "Select a living enemy and use a trained attack on your quickslot bar. Weapons and skills must suit each other; watch health and vigor. " +
-            "Creatures may notice and chase you. Double-click a defeated creature to open its loot. Spell effects and armour protection are still unfinished.",
+            "Creatures may notice and chase you. Double-click a defeated creature to open its loot. Armour protects you and skills apply recovered damage and healing effects. Buffs, summons and retail combat values remain unfinished.",
         ["inventory"] = "Double-click or drag equipment to wear it. Clothing must fit your species and slot. Examine items for their names and requirements. " +
             "Double-click a corpse to loot it. Moving items within the pack and dropping them are still unfinished.",
         ["death"] = "Use Resurrect after death. You return to your bound lifestone, or your starting place. " +
-            "Each death costs 5 vitae points, up to 40, reducing maximum health and vigor; earning experience restores vitae. Arriving grants 10 seconds of protection.",
-        ["fellowships"] = "The Fellowship panel can create, leave and disband a fellowship. Invitations, shared experience and fellowship chat are unfinished. " +
-            "Use @lfg MESSAGE to meet other adventurers meanwhile.",
-        ["allegiance"] = "Allegiances connect monarchs, patrons and vassals. Swearing, experience pass-up and allegiance chat are still unfinished in Kingsland.",
+            "Creature deaths cost 5 vitae points, up to 40; earning experience restores vitae. PvP deaths cost no vitae. Arriving grants protection from creatures for 10 seconds.",
+        ["fellowships"] = "The Fellowship panel can create, leave and disband a fellowship. Use @invite NAME, @accept or @decline, and @f MESSAGE. " +
+            "Nearby living fellows share experience; @lead NAME passes leadership and @dismiss NAME removes a member. @lfg MESSAGE finds companions.",
+        ["allegiance"] = "Use @swear NAME to ask for a patron; they answer @patron NAME. Vassals pass 10% of earned experience upward. " +
+            "@allegiance describes your links, @a MESSAGE speaks to the allegiance, and @break leaves your patron.",
         ["kingdoms"] = "The Order of Dereth, Shadow and Dominion are the three kingdoms. Their stones describe their beliefs. " +
-            "Joining kingdoms, kingdom rewards, vault progression and glyph systems are still unfinished.",
-        ["crafting"] = "The 2002 game contains recipes, crafting skills and materials. Crafting progression, gathering and recipe execution are still unfinished in Kingsland.",
+            "Use @kingdom to find a stone and @pledge there to join. @k MESSAGE speaks to your kingdom. @pvp and @territories explain conflict zones; @glyphs explains vault keys. Original vault progression is unfinished.",
+        ["crafting"] = "Double-click a nearby vendor for its workbench. @materials lists resources; @material Iron 15 buys 15 units. " +
+            "@recipes boots finds recipes, @recipe 33 explains Basic Leather Boots, and @craft 33 makes them from level 5. Five crafts master a recipe and unlock its successors. " +
+            "Crafted quality adds weapon damage or armour. Crafting currently uses chat commands; gathering, vocations and the native recipe window remain unfinished.",
         ["world"] = "Kingsland spans Osteth, Omishan and Linvak. Use @news for the current storyline. " +
             "Raids and roaming bosses are announced as world events. @npcs finds people; @dungeons finds dungeon portals appropriate to your level."
     };

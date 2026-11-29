@@ -9,13 +9,27 @@ internal static class Program
     private static int Main(string[] args)
     {
         if (args.Length > 0 && args[0] == "--selftest") return SelfTest.Run(args[1..]);
+        if (args.Length > 0 && args[0] == "--update") return Updater.Run(args[1..]);
         if (args.Length >= 2 && args[0] == "--snapshot") return Snapshot(args[1], args.Length >= 3 ? args[2] : null);
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+        string? Arg(string name)
+        {
+            var i = Array.IndexOf(args, name);
+            return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+        }
         // --world LINK: a world on this PC instead of www.mod-ac2.net, for the host's own tests (other addresses are ignored).
-        var at = Array.IndexOf(args, "--world");
-        Application.Run(new PlayerForm(world: at >= 0 && at + 1 < args.Length ? args[at + 1] : null));
+        // --data DIR: the sign-in (and the updates' downloads) kept in DIR instead of %LOCALAPPDATA%\MOD-AC2S Player, for tests.
+        // --no-update: no check for a newer Player. --updated PID: started by an update, in place of the Player whose process was PID.
+        var data = Arg("--data");
+        int? updatedFrom = int.TryParse(Arg("--updated"), out var previous) ? previous : null;
+        var again = new List<string>(); // what a restart after an update passes on: all but the last --updated
+        for (var i = 0; i < args.Length; i++)
+            if (args[i] == "--updated") i++;
+            else again.Add(args[i]);
+        Application.Run(new PlayerForm(data is null ? null : new PlayerVault(data), Arg("--world"),
+            autoUpdate: Updater.Enabled && !args.Contains("--no-update"), updatedFrom: updatedFrom, restartArgs: [.. again]));
         return 0;
     }
 
@@ -78,6 +92,32 @@ internal static class SelfTest
                   PlayerVault.CheckPin("2580") is null, "PINs: 4-8 digits, not one digit repeated, not a run");
             Check(PlayerVault.CheckPassword("short1", account) is not null && PlayerVault.CheckPassword("lettersonly", account) is not null &&
                   PlayerVault.CheckPassword(account + "123456", account) is not null, "passwords: 8+ characters, letters and a digit, not the account name");
+
+            // Keeping up to date from the site (Updater): what a manifest must hold, what counts as newer, where it is read from.
+            var sha = new string('a', 64);
+            string Manifest(string file, string hash = "", long size = 1000) =>
+                $$"""{"version":"0.4.32","build":52,"file":"{{file}}","sha256":"{{(hash.Length > 0 ? hash : sha)}}","size":{{size}}}""";
+            Check(Updater.Parse(Manifest("MOD-AC2S-Player-0.4.32-build52.zip")) is { Build: 52, Version: "0.4.32" } &&
+                  Updater.Parse(Manifest("../MOD-AC2S-Player-0.4.32-build52.zip")) is null &&
+                  Updater.Parse(Manifest("MOD-AC2S-Player-0.4.32-build53.zip")) is null &&
+                  Updater.Parse(Manifest("MOD-AC2S-Player-0.4.32-build52.zip", hash: "xyz")) is null &&
+                  Updater.Parse(Manifest("MOD-AC2S-Player-0.4.32-build52.zip", size: 0)) is null &&
+                  Updater.Parse("not json") is null,
+                "an update manifest names a Player zip of its own version and build, with its SHA-256 and size (anything else is refused)");
+            Updater.Manifest Published(string v, int b) => new(v, b, $"MOD-AC2S-Player-{v}-build{b}.zip", sha, 1000);
+            var running = (new Version(0, 4, 32), 52);
+            Check(Updater.IsNewer(Published("0.4.32", 53), running) && Updater.IsNewer(Published("0.4.33", 1), running) &&
+                  !Updater.IsNewer(Published("0.4.32", 52), running) && !Updater.IsNewer(Published("0.4.31", 99), running),
+                "a newer Player is a higher version, or the same version with a higher build");
+            var testManifest = Environment.GetEnvironmentVariable(Updater.TestManifestVariable);
+            Environment.SetEnvironmentVariable(Updater.TestManifestVariable, "https://example.com/player-update.json");
+            var away = Updater.ManifestUri;
+            Environment.SetEnvironmentVariable(Updater.TestManifestVariable, "http://127.0.0.1:9/player-update.json");
+            var here = Updater.ManifestUri;
+            Environment.SetEnvironmentVariable(Updater.TestManifestVariable, testManifest);
+            Check(away.ToString() == Updater.SiteManifest && here.IsLoopback && Updater.Enabled != TunnelLink.OpenEdition,
+                TunnelLink.OpenEdition ? "GH+ AC2 does not update from the Mod-AC2 site"
+                    : $"updates come from {Updater.SiteManifest} (a test's manifest only from this PC)");
 
             // The sealed sign-in.
             var vault = new PlayerVault(data);

@@ -223,7 +223,8 @@ internal sealed partial class GameServer
             var owned = new SavedItem {
                 Id = NextCharacterItemId(character), Entity = item.Entity, Visual = item.Visual,
                 Implement = item.Implement, Mask = item.Mask, Hand = item.Hand, Name = item.Name,
-                Quest = item.Quest // a quest item stays its quest's (QuestGameplay.cs counts and takes them)
+                Quest = item.Quest, Quantity = item.Quantity, CraftedRecipe = item.CraftedRecipe,
+                CraftedBy = item.CraftedBy, CraftQuality = item.CraftQuality
             };
             owned.TakeDefinitionFrom(item);
             var packSlot = request.MoveData is null ? character.Items.Count(candidate => candidate.Equipped == 0)
@@ -259,13 +260,13 @@ internal sealed partial class GameServer
 
     private static ulong NextCharacterItemId(SavedCharacter character)
     {
-        // Existing starter gear uses the low byte for a slot; the next available id in this
-        // namespace is selected against the saved inventory to avoid reusing a removed item.
-        var sequence = character.Items.Select(item => item.Id & 0xFF).DefaultIfEmpty(0UL).Max() + 1;
+        // Keep a saved high-water mark: consuming the last stack must not let its crafted replacement reuse the dead
+        // object's identity and lifetime stamp. Older saves start after their highest existing starter-style identity.
+        var sequence = Math.Max(character.NextItemSequence, character.Items.Select(item => item.Id & 0xFF).DefaultIfEmpty(0UL).Max() + 1);
         while (sequence <= byte.MaxValue)
         {
             var id = 0x8180000000000000UL | ((character.Id & 0xFFFFFFFFUL) << 8) | sequence;
-            if (character.Items.All(item => item.Id != id)) return id;
+            if (character.Items.All(item => item.Id != id)) { character.NextItemSequence = sequence + 1; return id; }
             sequence++;
         }
         ulong fallback;

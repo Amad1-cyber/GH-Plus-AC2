@@ -355,15 +355,18 @@ internal static class CombatScenario
             foreach (var h in hits) { left -= h; expected.Add(left); }
             Check(series.SequenceEqual(expected), $"the creature's health updates follow each hit: {string.Join(" > ", series)}");
 
-            var attacks = chats.Count(t => t.EndsWith(" misses you.") || Regex.IsMatch(t, @" (critically )?hits you for \d+ damage[.!]$"));
-            Check(attacks > 0, $"the creature retaliated ({attacks} attack(s))");
-            var wrong = chats.Select(t => Regex.Match(t, @" hits you for (\d+) damage\.$")).Where(m => m.Success)
-                .Any(m => uint.Parse(m.Groups[1].Value) != c.Damage) ||
-                chats.Select(t => Regex.Match(t, @" critically hits you for (\d+) damage!$")).Where(m => m.Success)
-                .Any(m => uint.Parse(m.Groups[1].Value) != Critical(c.Damage));
-            Check(!wrong, $"every creature hit does its profile damage ({c.Damage}, or {Critical(c.Damage)} when critical)");
-
+            // Only the blows of the creature being fought: another creature that wanders in and joins hits for its own damage.
             var kill = chats.Select(t => Regex.Match(t, @"^You defeated (?<name>.+?)(?:,| and) earned (?<xp>\d+) experience")).FirstOrDefault(m => m.Success);
+            var foe = kill?.Groups["name"].Value ?? "";
+            var own = chats.Where(t => foe.Length > 0 && (t.StartsWith(foe + " ") || t.StartsWith("The " + foe + " "))).ToList();
+            var attacks = own.Count(t => t.EndsWith(" misses you.") || Regex.IsMatch(t, @" (critically )?hits you for \d+ damage[.!]$"));
+            Check(attacks > 0, $"the creature retaliated ({attacks} attack(s); {chats.Count(t => t.EndsWith(" misses you.") || t.Contains(" hits you for ")) - attacks} by others)");
+            var wrong = own.Select(t => Regex.Match(t, @" hits you for (\d+) damage\.$")).Where(m => m.Success)
+                .Any(m => uint.Parse(m.Groups[1].Value) != c.Damage) ||
+                own.Select(t => Regex.Match(t, @" critically hits you for (\d+) damage!$")).Where(m => m.Success)
+                .Any(m => uint.Parse(m.Groups[1].Value) != Critical(c.Damage));
+            Check(!wrong, $"every hit of the creature fought does its profile damage ({c.Damage}, or {Critical(c.Damage)} when critical)");
+
             Check(kill is not null && uint.Parse(kill.Groups["xp"].Value) == c.Xp, $"the kill message reports {c.Xp} experience");
 
             var xp = Wire.ExperienceValues(log).Where(v => v.Key == 0x12C).Select(v => v.Value).DefaultIfEmpty(0UL).Last();

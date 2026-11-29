@@ -137,6 +137,11 @@ if ($LASTEXITCODE -ne 0) { throw 'Host-tools replay failed.' }
 if ($LASTEXITCODE -ne 0) { throw 'Player program build failed.' }
 & (Join-Path $PSScriptRoot 'Run-PlayerTest.ps1') -ServerDir "$evidence\server" -PlayerDir "$evidence\player" -GameDirectory $GameDirectory -Port ($Port + 20) -ProtocolReplayPath "$evidence\protocol\ProtocolReplay.dll"
 if ($LASTEXITCODE -ne 0) { throw 'Player program test failed.' }
+# MOD-AC2S Player keeps itself up to date from the site: a newer Player published by a stand-in site on this PC is taken (headless
+# and through its window, which restarts as the new version); a wrong SHA-256, a mislabelled package, a path leading out of the
+# package and an older Player are refused, leaving the installed copy as it was.
+& (Join-Path $PSScriptRoot 'Run-UpdateTest.ps1') -PlayerDir "$evidence\player" -WorkDir "$evidence\player-update"
+if ($LASTEXITCODE -ne 0) { throw 'Player update test failed.' }
 # The join-link format and the reading of cloudflared's output.
 & dotnet run --project (Join-Path $PSScriptRoot 'LinkTests\LinkTests.csproj') -c Release
 if ($LASTEXITCODE -ne 0) { throw 'Link tests failed.' }
@@ -144,6 +149,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Link tests failed.' }
 if ($LASTEXITCODE -ne 0) { throw 'NPC catalog/terrain checks failed.' }
 & dotnet run --project (Join-Path $PSScriptRoot 'GlyphReplay\GlyphReplay.csproj') -c Release -- "$evidence\server\MODAC2.Server.exe" $GameDirectory ($Port + 140)
 if ($LASTEXITCODE -ne 0) { throw 'Vault glyph replay failed.' }
+& dotnet run --project (Join-Path $PSScriptRoot 'CraftingReplay\CraftingReplay.csproj') -c Release -- "$evidence\server\MODAC2.Server.exe" $GameDirectory ($Port + 160)
+if ($LASTEXITCODE -ne 0) { throw 'Crafting replay failed.' }
 # The launcher: its name, version and build count, and a window that draws at any size.
 if (-not $SkipLauncherCheck) {
     & (Join-Path $PSScriptRoot 'Run-LauncherCheck.ps1') -OutputDir "$evidence\launcher"

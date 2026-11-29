@@ -40,7 +40,7 @@ internal sealed partial class GameServer
         }
         character.Items.Remove(glyph);
         _characters.Save();
-        client.Send(DestroyObject(glyph.Id));
+        client.Send(DestroyObject(glyph.Id, glyph.InstanceFor(character)));
         client.Send(Script2002.Initialize(character));
         client.Send(Script2002.Chat($"The portal takes your {wanted} and opens to {place}.", 8));
         Log.Info($"{character.Name} opened {place} with {wanted}.");

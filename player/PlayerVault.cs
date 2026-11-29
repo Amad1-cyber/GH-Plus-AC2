@@ -50,6 +50,9 @@ internal sealed class PlayerVault
 
     public Profile? Current { get; private set; }
 
+    /// <summary>The folder the sign-in is kept in (the Player's updates are downloaded into its "updates" folder).</summary>
+    public string Folder => Path.GetDirectoryName(_path)!;
+
     public static string DefaultFolder =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), PlayerInfo.Name);
 

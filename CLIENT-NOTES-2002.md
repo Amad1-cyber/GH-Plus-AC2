@@ -17,6 +17,27 @@ using the existing inventory destroy/initialization and portal movement messages
 corpse loot and pickup messages. Packet replays verify the outgoing script objects against the 2002 library. None of this
 establishes real-client rendering or interaction; those checks remain open.
 
+## Crafting records and material quantities (0.4.31)
+
+The installed library names 456 `Rcp_` records; all their graphs decode. The common Recipe base has 27 words, Ingredient
+12, CraftCheckEntry 3, CraftRandomEntry 3, ProduceRecipeAction 3 and PlayerEffectRecipeAction 2. Each WState node's
+package half-word identifies its action; field-count matching alone cannot distinguish production from unrelated actions.
+Recipe words 3/4/5 name the ingredient list/name/description, 9 is the minimum level, 25 the fixed gold cost, 2 the outcome
+hash and 7 the mastery actions. The ordinary successful check is the hash's 1.0 key. Produce fields are ordinal/entity/count.
+For mastery PlayerEffect actions referencing Eff_GrantRecipe, the float parameter is the successor recipe ID.
+
+Ingredient word 1 is the trait, word 3 the required amount, word 7 an explicit allowed-item hash, word 9 the item quantity
+and word 10 an item-class hash. This implementation withholds recipes needing unsupported class restrictions or derived
+conditions. Native material qualities use stats 800/801 for trait/amount: Iron is entity `0x470010F3`, trait `0x10030000`,
+one unit; Silver is `0x470010FE`, trait `0x10030001`. All 16 resource types have usable installed models/icons.
+
+The existing inventory object description already has a quantity flag (`0x800`) and final quantity word; it previously
+always carried 1. Material stacks now use that field. A changed stack is destroyed with its current lifetime stamp and
+created with a newer one. A consumed stack's replacement gets a fresh identity, including after login. Retail random
+stat mutations and the native recipe window remain unimplemented; guaranteed base output, five-success mastery,
+material prices and quality bonuses are explicitly Kingsland rules. These are packet-replay findings, awaiting a real
+client check. Audit: `WorldProbe GAME craft-audit OUTPUT.json`.
+
 ## Verified layouts
 
 | What | 2002 layout | How it was verified |

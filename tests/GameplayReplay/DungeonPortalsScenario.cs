@@ -42,9 +42,16 @@ internal static class DungeonPortalsScenario
         void Say(string text) => client.Script(Wire.SayRequest, Wire.Text(text));
         List<string> Chats() => Wire.Chats(client.Inbox).ToList();
 
-        var hall = Portals(client.Transcript).DistinctBy(p => p.Id).Where(p => (p.Id & 0xFF00000000UL) == 0).ToList();
+        // Since 0.4.32 (your report: "at Arwic remove … the portals as well") Arwic has no portal hall; the hall is beside the Lugian halls.
+        static bool InHall(Portal p) => (p.Id & 0xFF00000000UL) != 0xFF00000000UL; // a hall portal: its town's number (not an exit's 0xFF)
+        var atArwic = Portals(client.Transcript).DistinctBy(p => p.Id).Where(InHall).ToList();
+        Check(atArwic.Count == 0, $"no portal hall stands beside Arwic any more ({atArwic.Count} hall portal(s) in view)");
+        client.Drain(); Say("@goto the Lugian halls");
+        client.WaitFor(() => Chats().Any(t => t.StartsWith("You travel to the Lugian halls")), 4);
+        client.Collect(3.0); // the scene around the Lugian halls
+        var hall = Portals(client.Transcript).DistinctBy(p => p.Id).Where(InHall).ToList();
         Check(hall.Count >= 30 && hall.All(p => p.Name.StartsWith("Portal to ")),
-            $"beside Arwic stands a portal hall: {hall.Count} portals, one to each dungeon ({string.Join(", ", hall.Take(4).Select(p => p.Name))}, …)");
+            $"beside the Lugian halls stands the portal hall: {hall.Count} portals, one to each dungeon ({string.Join(", ", hall.Take(4).Select(p => p.Name))}, …)");
         var made = client.Transcript.FirstOrDefault(m => m.Length > 88 && BitConverter.ToUInt32(m, 0) == Wire.CreateObject && BitConverter.ToUInt64(m, 4) >> 40 == PortalIds);
         Check(made is not null && portal.contains(new DataId(BitConverter.ToUInt32(made, 16))) && portal.contains(new DataId(BitConverter.ToUInt32(made, 76))),
             made is null ? "the hall's portals are drawn with a 2002 portal model" :
@@ -53,7 +60,7 @@ internal static class DungeonPortalsScenario
         client.Drain(); Say("@dungeons");
         client.WaitFor(() => Chats().Count >= 2, 3); client.Collect(0.4);
         var listed = Chats();
-        Check(listed.Count >= 2 && listed[0].Contains("dungeons have portals in the halls beside Arwic") &&
+        Check(listed.Count >= 2 && listed[0].Contains("dungeons have portals in the halls beside the Lugian halls") &&
               listed.Skip(1).All(t => Regex.IsMatch(t, @": (levels \d+-\d+, mostly \d+|level \d+), \d+ creature\(s\); its portal stands in the hall beside ")),
             $"@dungeons lists the dungeons that suit a newcomer, with where their portals stand: {listed.Skip(1).FirstOrDefault()}");
 
@@ -94,7 +101,7 @@ internal static class DungeonPortalsScenario
                 var back = Wire.PositionsOf(client.Inbox, id.id).LastOrDefault();
                 var apart = MODAC2.Server.NpcLifeContent.Apart(back.Cell, back.X, back.Y, mines.Cell, mines.X, mines.Y);
                 Check((back.Cell & 0xFFFF) is > 0 and <= 64 && apart < 4,
-                    $"the exit brings a Human back to the hall beside Arwic, {apart:0.0} m from the mines' portal");
+                    $"the exit brings the character back to the portal hall, {apart:0.0} m from the mines' portal");
             }
         }
 

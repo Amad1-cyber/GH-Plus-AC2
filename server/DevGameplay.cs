@@ -23,6 +23,19 @@ internal sealed partial class GameServer
             else { AwardExperience(client, character, amount); client.Send(Script2002.Chat($"You are given {amount} experience (development aid).", 8)); }
             return true;
         }
+        // @nearby [METRES]: everything that is not a creature within METRES (60), with where it came from: placed from the
+        // captures, on a town's gathering grid, a portal hall, the live world (to find what does not belong somewhere).
+        if (words.Length is 1 or 2 && words[0].Equals("@nearby", StringComparison.OrdinalIgnoreCase) && _world is not null)
+        {
+            var radius = words.Length == 2 && float.TryParse(words[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var r) ? Math.Clamp(r, 5, 2000) : 60f;
+            var standing = Position(character);
+            var near = _world.Population.Actors.Values.Where(a => !a.IsCreature)
+                .Select(a => (Actor: a, Far: WorldPopulation.Distance(standing, a.At))).Where(x => x.Far <= radius).OrderBy(x => x.Far).ToList();
+            client.Send(Script2002.Chat($"{near.Count} thing(s) other than creatures within {radius:0} m (development aid):", 8));
+            foreach (var (actor, far) in near.Take(120))
+                client.Send(Script2002.Chat($"{far:0} m: {actor.Name} [{(actor.IsNpc ? $"NPC, {actor.NpcRole}, {actor.NpcOrigin}" : actor.Destination is not null ? "portal" : "object")}] 0x{actor.Entity:X8}", 8));
+            return true;
+        }
         // @hurt N: lose N health (not below 1), to try a heal.
         if (words.Length == 2 && words[0].Equals("@hurt", StringComparison.OrdinalIgnoreCase))
         {
@@ -45,6 +58,14 @@ internal sealed partial class GameServer
             if (npc is null)
             {
                 if (GoToZone(client, wanted)) return true; // a conflict zone (PvpGameplay.cs)
+                // A town of events.json: its arrival point (where its people and, beside the Lugian halls, the portal hall are).
+                if (Events.Towns.FirstOrDefault(t => t.Name.Contains(wanted, StringComparison.OrdinalIgnoreCase)) is { } town)
+                {
+                    var townArrival = new Placement(town.Cell, town.X, town.Y, town.Z, 0);
+                    Relocate(client, _world.Population.Surfaces.NearestGround(townArrival) ?? townArrival);
+                    client.Send(Script2002.Chat($"You travel to {town.Name} (development aid).", 8));
+                    return true;
+                }
                 client.Send(Script2002.Chat($"No NPC matches \"{wanted}\".")); return true;
             }
             var beside = OutdoorGrid.IsOutdoor(npc.At.Cell)

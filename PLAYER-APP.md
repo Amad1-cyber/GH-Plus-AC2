@@ -38,6 +38,11 @@ minimises itself); closing it disconnects the game.
 - **Game folder…**: if the game is installed somewhere unusual.
 - **Sign out of this PC**: forgets the saved sign-in here. Your account and characters stay on the world.
 
+## Updates
+
+The GH+ AC2 Player does not update itself: new versions are in the repository's releases. Extract the new one over the old
+folder (your sign-in is kept elsewhere, for your Windows account).
+
 ## Safety
 
 - The connection to the world is **encrypted** (TLS): the program joins only `wss://` worlds (or one on this PC).

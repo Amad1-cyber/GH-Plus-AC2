@@ -112,7 +112,7 @@ internal sealed partial class GameServer
         if (request.Ordinal >= bag.Length || bag[request.Ordinal].Id != request.Item || request.Quantity != 1)
         { client.Send(Script2002.Chat("The item changed before it could be sold.")); return; }
         var item = bag[request.Ordinal];
-        if (_world?.Population.TradeableItems.Contains(item.Entity) != true || item.Mask == 0)
+        if ((_world?.Population.TradeableItems.Contains(item.Entity) != true && item.CraftedRecipe == 0) || item.Mask == 0)
         { client.Send(Script2002.Chat("This item is not supported by the server's equipment buyback.")); return; }
         if (character.Gold > uint.MaxValue - EquipmentBuybackGold)
         { client.Send(Script2002.Chat("Your gold pouch is full.")); return; }
@@ -120,7 +120,7 @@ internal sealed partial class GameServer
         character.Items.Remove(item);
         character.Gold += EquipmentBuybackGold;
         _characters.Save();
-        client.Send(DestroyObject(item.Id));
+        client.Send(DestroyObject(item.Id, item.InstanceFor(character)));
         client.Send(Script2002.SaleResult(character.Id, request.Ordinal));
         client.Send(Script2002.Initialize(character));
         Script2002.SendVitals(client, character);

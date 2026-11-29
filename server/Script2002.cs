@@ -211,7 +211,7 @@ internal static class Script2002
         data.Write(0x02000804u | (item.Equipped != 0 ? 0x40u : 0x20u) | (item.Icon != 0 ? 0x10u : 0u));
         data.Write(item.Entity); (item.NativeName ?? new StringInfo(item.Name)).write(data);
         if (item.Icon != 0) data.Write(item.Icon);
-        data.Write(owner.Id); data.Write(1u);
+        data.Write(owner.Id); data.Write(item.Quantity);
     }));
 
     internal static RawMessage CorpseItem(WorldActor corpse, SavedItem item) => new(Op.CreateObject, OrderingType.UNORDERED, Build(data =>
@@ -220,7 +220,7 @@ internal static class Script2002
         data.Write(0u); data.Write((ushort)1); data.Write((ushort)0); data.Write(0UL);
         data.Write(0x02000824u | (item.Icon != 0 ? 0x10u : 0u)); data.Write(item.Entity); (item.NativeName ?? new StringInfo(item.Name)).write(data);
         if (item.Icon != 0) data.Write(item.Icon);
-        data.Write(corpse.Id); data.Write(1u);
+        data.Write(corpse.Id); data.Write(item.Quantity);
     }));
 
     internal static RawMessage OpenedLoot(ulong container, IEnumerable<ulong> ids) => Call(0x820E005D, Build(data =>

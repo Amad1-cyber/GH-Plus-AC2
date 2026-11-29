@@ -78,11 +78,16 @@ try
     Check(client.WaitFor(() => Said("Kingsland route; original destination unavailable"), 3),
         "vault advice identifies the authored route and its entrance");
     Check(Items().Count(i => i.Name == "Arwic Glyph") == 2, "both identical glyphs survive relogging with their own names");
+    var carriedKeys = Items().Where(i => i.Name == "Arwic Glyph").Select(i => i.Id).ToArray();
     Approach(entrance); Use(entrance);
     Check(client.WaitFor(() => Wire.PositionsOf(client.Inbox, id.id).Any(p => p.Cell == entrance.Destination!.Cell), 4),
         "the matching glyph opens its vault and travels to the announced dungeon");
     Check(Items().Count(i => i.Name == "Arwic Glyph") == 1 && Items().Count(i => i.Name == "Oriad Glyph") == 1,
         "opening consumes exactly one matching glyph and preserves the other vault's glyph");
+    var consumedKey = carriedKeys.Except(Items().Select(i => i.Id)).Single();
+    var keyCreate = client.Transcript.Last(m => m.Length > 28 && BitConverter.ToUInt32(m, 0) == Wire.CreateObject && BitConverter.ToUInt64(m, 4) == consumedKey);
+    Check(client.Inbox.Any(m => m.Length >= 16 && BitConverter.ToUInt32(m, 0) == Wire.DestroyObject && BitConverter.ToUInt64(m, 4) == consumedKey &&
+        BitConverter.ToUInt16(m, 12) == BitConverter.ToUInt16(keyCreate, 24)), "a glyph consumed after relogging is removed with its current lifetime stamp");
     var exit = vault.Dungeon!.Exit;
     client.Collect(5.2); Approach(exit); Use(exit);
     Check(client.WaitFor(() => Wire.PositionsOf(client.Inbox, id.id).Any(p => !DungeonCells.IsIndoor(p.Cell)), 4),

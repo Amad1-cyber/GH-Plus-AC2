@@ -109,6 +109,7 @@ internal sealed class WorldPopulation
         { "Brave", "Elder", "Young", "Old", "Great", "Greater", "Lesser", "Dread", "Dark", "Lost", "Wild", "Giant", "Small", "Large", "the", "of" };
     public HashSet<uint> TradeableItems { get; } = new();
     public Dictionary<uint, SavedItem> ItemTemplates { get; } = new();
+    public CraftCatalog Crafting { get; private set; } = new();
     public NpcPopulation.Coverage NpcCoverage { get; private set; } = new(0, 0, 0, 0);
     public SavedItem? HealthPotion { get; private set; }
     public Dictionary<SpeciesType, List<SavedItem>> Weapons { get; } = new();
@@ -450,6 +451,7 @@ internal sealed class WorldPopulation
         }
         if (population.HealthPotion is { } potion) population.ItemTemplates.TryAdd(potion.Entity, potion);
         LoadWearables(population, portal, Resolve);
+        population.Crafting = CraftCatalog.Load(portal, Resolve, entity => population.CraftItem(portal, entity, Resolve));
         var merchantOffers = 0;
         foreach (var actor in population.Actors.Values.Where(actor => actor.IsNpc && actor.StoreTemplate != 0))
         {
@@ -481,7 +483,9 @@ internal sealed class WorldPopulation
                  $"{population.NpcCoverage.Gathered} definitions given authored town gathering locations; " +
                  $"{population.NpcCoverage.Conflicts} conflicting reference placements withheld; " +
                  $"{population.NpcCoverage.Withheld.Count} installed definitions not placed because the game cannot run their class as an NPC " +
-                 $"({string.Join(", ", population.NpcCoverage.Withheld.Select(w => $"{NpcPopulation.Plain(w.Name)} 0x{w.Entity:X8}"))}).");
+                 $"({string.Join(", ", population.NpcCoverage.Withheld.Select(w => $"{NpcPopulation.Plain(w.Name)} 0x{w.Entity:X8}"))}); " +
+                 $"{population.NpcCoverage.Unplaced.Count} installed objects with no recorded place left out instead of crowding a town " +
+                 $"({string.Join(", ", population.NpcCoverage.Unplaced.GroupBy(u => NpcPopulation.Plain(u.Name)).OrderByDescending(g => g.Count()).Select(g => g.Count() > 1 ? $"{g.Key} x{g.Count()}" : g.Key))}).");
         var raisable = population.Skills.Values.Count(skill => !skill.CannotRaise && population.SkillAdvancement.ContainsKey(skill.Curve));
         Log.Info($"Skills: {population.Skills.Count} native definitions, {population.SkillAdvancement.Count} advancement tables read from the installed data ({raisable} skills can be raised with experience); {population.Actors.Values.Count(a => a.Destination is not null)} checked portal destinations.");
         var bySpecies = population.ItemTemplates.Values.Where(i => i.UsableBy.Length > 0).ToList();
@@ -525,6 +529,32 @@ internal sealed class WorldPopulation
                  $"{broughtDown.Count(l => population.Actors.TryGetValue(l.Id, out var a) && a.IsCreature)} creatures); the most: " +
                  string.Join(", ", broughtDown.OrderByDescending(l => l.Metres).Take(5).Select(l => $"{l.Name} {l.Metres:0.0} m at 0x{l.Cell:X8}")) + ".");
         return population;
+    }
+
+    private SavedItem? CraftItem(DatReader portal, uint entity, Func<StringInfo?, string> resolve)
+    {
+        if (entity >> 24 != 0x47 || !portal.contains(new DataId(entity)) || !portal.contains(new DataId(0x81000000 | (entity & 0xFFFFFF)))) return null;
+        try
+        {
+            using var reader = portal.getFileReader(new DataId(0x81000000 | (entity & 0xFFFFFF)));
+            var quality = new CBaseQualities(reader);
+            uint Stat(uint key, uint fallback = 0) => quality.ints?.TryGetValue((IntStat)key, out var v) == true && v >= 0 ? (uint)v : fallback;
+            if (Stat(0x14) is not (0x81 or 0x10081 or 0x20081 or 0x30081 or 0x40081 or 0x80081 or 0xC0081 or 0xE0081 or 0x200081)) return null;
+            if (!ItemTemplates.TryGetValue(entity, out var item))
+            {
+                var visual = OwnVisual(portal, quality); var icon = quality.weenieDesc?.iconDid.id ?? 0;
+                if (visual == 0 || icon == 0 || !portal.contains(new DataId(visual)) || !portal.contains(new DataId(icon))) return null;
+                item = new SavedItem { Entity = entity, Visual = visual, Name = resolve(quality.weenieDesc?.name), NativeName = quality.weenieDesc?.name,
+                    Icon = icon, Mask = Stat(0x113), Hand = Stat(0x114, 1), Implement = Stat(4000), CombatMode = Stat(602),
+                    Preferred = Stat(0x11A), Secondary = Stat(0x115), Precluded = Stat(283), Worn = WornTable(portal, entity),
+                    UsableBy = ItemSpecies.UsableBy(DescriptionOf(quality, resolve)) };
+                if (item.Name.Length == 0 || item.Name.Contains("{{")) return null;
+                ItemTemplates[entity] = item;
+            }
+            item.CraftTrait = Stat(800); item.CraftTraitAmount = Stat(801);
+            return item;
+        }
+        catch (Exception) { return null; }
     }
 
     /// <summary>Clothing, armour and jewelry the installed data defines, by entity (see <see cref="LoadWearables"/>).</summary>

@@ -183,6 +183,9 @@ internal sealed partial class GameServer
             var nativeName = item.NativeName;
             item.TakeDefinitionFrom(template);
             item.NativeName = nativeName ?? template.NativeName;
+            item.Quantity = Math.Clamp(item.Quantity, 1, CraftCatalog.MaximumStack);
+            item.CraftQuality = Math.Clamp(item.CraftQuality, 0, 3);
+            if (item.CraftedRecipe != 0) item.NativeName = null;
             if (item.Name.Trim().Length == 0 || item.Name.Contains("{{")) item.Name = template.Name;
         }
     }

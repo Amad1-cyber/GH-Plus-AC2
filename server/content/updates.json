@@ -21,13 +21,13 @@
         { "giver": "Teltawa", "title": "Beetles at the Door", "kind": "Cutter Beetle", "goal": 6, "level": 1, "xpPercent": 40, "repeatMinutes": 60,
           "text": "A nest of Cutter Beetles has dug in about 75 m south of Arwic. Clear six of them before they reach the gate, then come back to me." },
         { "giver": "Teltawa", "title": "Into the Sunken Cellars", "kind": "Thornling Rogue", "goal": 8, "level": 4, "xpPercent": 60, "repeatMinutes": 120,
-          "text": "The Sunken Cellars have opened under the old road; their portal stands in the portal hall beside Arwic. Thornling Rogues nest down there. Defeat eight and report back." },
+          "text": "The Sunken Cellars have opened under the old road; their portal stands in the portal hall beside the Lugian halls. Thornling Rogues nest down there. Defeat eight and report back." },
         { "giver": "Thorsten Cragstone", "title": "Mandibles for the Mason", "type": "collect", "kind": "Cutter Beetle", "item": "Cutter Beetle Mandible",
           "goal": 4, "chance": 0.75, "level": 1, "xpPercent": 50, "repeatMinutes": 90, "reward": "0x47000FD8",
           "text": "Thorsten Cragstone grinds Cutter Beetle mandibles into the paste he polishes stone with. Bring him four from the beetles dug in south of Arwic; he pays with a pair of hard leather boots." },
         { "giver": "Shi Kenarea - Master of the Hunt", "title": "The Warden Below", "type": "warden", "dungeon": "the Sunken Cellars", "chapter": 1,
           "level": 10, "xpPercent": 120, "repeatMinutes": 1440, "reward": "0x47000FD3",
-          "text": "Since the crowns fell hollow, something old rules the Sunken Cellars: an Elder Carrion Shreth, four times the strength of its kin. Go down through the portal in the hall beside Arwic, with friends if you are wise, and end it; the Master of the Hunt pays with studded gauntlets." },
+          "text": "Since the crowns fell hollow, something old rules the Sunken Cellars: an Elder Carrion Shreth, four times the strength of its kin. Go down through its portal in the hall beside the Lugian halls, with friends if you are wise, and end it; the Master of the Hunt pays with studded gauntlets." },
         { "giver": "Maera Torvaeya", "title": "For the Kingdoms' Peace", "type": "hunt", "kind": "Bold Vermin Pilferer", "kingdom": "any",
           "goal": 5, "level": 1, "xpPercent": 60, "repeatMinutes": 120,
           "text": "The kingdoms agree on one thing: the Bold Vermin Pilferers raiding the stores east of the Lugian halls must go. Maera Torvaeya asks those sworn to a kingdom to rout five." }
@@ -58,7 +58,7 @@
       ],
       "quests": [
         { "giver": "Teltawa", "title": "Embers in the Deep", "kind": "Shear Beetle", "goal": 6, "level": 7, "xpPercent": 70, "repeatMinutes": 180,
-          "text": "Something burns in the Ember Vaults; their portal stands in the portal hall beside Arwic. The Shear Beetles there carry its embers. Bring down six." }
+          "text": "Something burns in the Ember Vaults; their portal stands in the portal hall beside the Lugian halls. The Shear Beetles there carry its embers. Bring down six." }
       ],
       "equipment": [
         { "item": "0x47000FEF", "vendor": "Harald the Trader", "price": 35 }

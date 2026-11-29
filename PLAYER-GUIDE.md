@@ -46,7 +46,9 @@ name, a password and a PIN, and press **Create account and sign in**; after that
 sign-in with an account sets its password there; after that only that password works for it. Nobody can take over an
 account that already has characters (the host's own, or one from before 0.4.22) until the host uses **Password reset** for
 it in Host controls. The Player never sends the password itself, and keeps the sign-in sealed under the PIN and the player's
-Windows account. Its own guide, `PLAYER-APP.md`, is in the zip. (MOD-AC2S can join too: **Friend's link**
+Windows account. Its own guide, `PLAYER-APP.md`, is in the zip. Since 0.4.32 it **updates itself**: at each start it asks
+www.mod-ac2.net for the newest Player and, when a newer one is published, downloads it, checks it and starts it (never while
+the game runs). (MOD-AC2S can join too: **Friend's link**
 `wss://www.mod-ac2.net/b#kingsland-open-world-2026`, a **password**, **Join game**.) Friends on your home network who
 connect directly need no password.
 
@@ -169,8 +171,8 @@ models are preserved where available.
 
 ## Dungeons
 
-The 2002 game has no portal from the surface into a dungeon, so Kingsland has **portal halls**: one beside Arwic and one
-beside the Lugian halls, a short walk east of where you arrive. Each holds a portal to every dungeon (41 of them). Double-click
+The 2002 game has no portal from the surface into a dungeon, so Kingsland has a **portal hall** beside the Lugian halls, a
+short walk east of where you arrive there (since 0.4.32 none stands at Arwic). It holds a portal to every dungeon (41 of them). Double-click
 a portal to go in; an **Exit to the portal hall** stands where you arrive and takes you back. A portal asks for about the
 level of the creatures inside (3 levels less); `@dungeons` lists the dungeons that suit you and where their portals are. The
 Arwic Mines are a good first one.
@@ -262,7 +264,8 @@ failure is confirmed fixed in the 0.4.11 session.
 Their appearance and interaction pass replay checks; the real 2002 game's rendering still needs checking.
 
 **New in 0.4.20, to try:** walk up to people beside Arwic (they greet you), buy from a vendor (`@shop`, `@buy N`), take a hunt
-from Karin Dirae, and take the portal to the Arwic Mines from the hall beside Arwic and the exit back (`@dungeons`).
+from Karin Dirae, and take the portal to the Arwic Mines from the portal hall (beside the Lugian halls since 0.4.32) and the
+exit back (`@dungeons`).
 
 **Passes replays; still needs real-game checks:** skill advancement/respec, two players, the online bridge (on this PC and,
 since 0.4.22, through a real Cloudflare tunnel), host controls, leaving a fellowship, the allegiance panel showing you as
@@ -276,6 +279,17 @@ keeps one glyph. Original vault destinations are unavailable, so the advice iden
 dungeon; its exit returns to a portal hall. Other hall portals still work without glyphs. Real-client rendering and use
 still need confirmation. Hosts can edit the 10% drop chance in `server/content/glyphs.json`.
 
+**Crafting (0.4.31, replay-tested):** double-click a nearby vendor to open its workbench. `@crafting` explains the rules;
+`@recipes boots` finds recipes and `@recipe 33` shows Basic Leather Boots (level 5, 15 iron). Buy with `@material Iron 15`
+(15 gold), then `@craft 33`. `@materials` lists all 16 materials and prices. The game has 343 supported creation recipes.
+Five successes master a recipe and unlock its successors from the installed data. Quality boots, recipe 34, need 27 iron
+and 27 stone. Materials stack, retain their quantities across logins and can be traded with `@give` / `@take`.
+Trading transfers a whole stack; native splitting and pack rearrangement are still unfinished.
+Crafted items keep their maker and quality through trading and relogging. Quality gives 1/2/3 extra weapon damage or armour
+by Kingsland's rule; Basic Leather Boots give 6 armour, Quality boots 7. Failed validation spends no gold or ingredients.
+Output is guaranteed base equipment; retail random mutations, vocation rules, gathering and the native recipe window are
+not implemented yet. Do not expect a recipe in the native crafting window; use the chat commands for now.
+
 **Not yet:** moving items within the pack and dropping them (the game's request has to be recorded in full once), potions,
-buffs and curses (skills whose effects are not heals, damage or stuns), player-versus-player fights, the game's own trade and
-allegiance windows (use the chat commands), kingdom wars and quests, crafting, original vault interiors, shards and vault progression.
+buffs and curses (skills whose effects are not heals, damage or stuns), the game's own trade and allegiance windows (use the
+chat commands), native crafting windows and vocations, gathering, original vault interiors, shards and vault progression.

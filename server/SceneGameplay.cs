@@ -235,7 +235,7 @@ internal sealed partial class GameServer
             client.Send(Script2002.Chat($"Your attack misses {actor.Name}.", 2));
             return true;
         }
-        var normal = BalancedPlayerDamage((uint)(8 + character.Level * 2 + (skill == 0 ? 0 : character.Skills.GetValueOrDefault(skill) * 3)));
+        var normal = BalancedPlayerDamage((uint)(8 + character.Level * 2 + (skill == 0 ? 0 : character.Skills.GetValueOrDefault(skill) * 3)) + CraftWeaponBonus(character));
         var critical = RollCritical(skill != 0 && definition?.Id == skill && definition.CriticalStrikes);
         var damage = Math.Min(actor.Health, critical ? CriticalHits.Damage(normal) : normal);
         actor.Health -= damage;

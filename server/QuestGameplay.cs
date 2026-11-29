@@ -183,7 +183,7 @@ internal sealed partial class GameServer
         foreach (var item in character.Items.Where(i => i.Quest == quest.Id && i.Equipped == 0).Take((int)quest.Goal).ToList())
         {
             character.Items.Remove(item);
-            client.Send(DestroyObject(item.Id));
+            client.Send(DestroyObject(item.Id, item.InstanceFor(character)));
         }
         client.Send(Script2002.Initialize(character));
     }

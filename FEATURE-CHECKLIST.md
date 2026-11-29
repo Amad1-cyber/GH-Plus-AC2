@@ -1,6 +1,6 @@
 # Asheron's Call 2: Fallen Kings — every feature, and where Kingsland stands
 
-Release **0.4.26 (build 46)**, 2026-11-28. This is your feature list, item by item. It is updated with every build, together
+Release **0.4.32 (build 52)**, 2026-11-28. This is your feature list, item by item. It is updated with every build, together
 with [COMPLETION-CHECKLIST.md](COMPLETION-CHECKLIST.md) (what to do next) and [CHECKLIST.md](CHECKLIST.md) (engineering detail).
 
 | Mark | Meaning |
@@ -24,8 +24,13 @@ copied from the reference projects (written for later clients) is how drag-equip
 the feature in the game once, `server.log` records exactly what the game sent, and the server is built and tested against that.
 The order of work is at the end.
 
-**Summary (270 entries, counted from this file: 252 list entries and the 18 professions in the table):** ✅ 42 seen working ·
-🧪 102 replay only · ◐ 35 partly · ⛔ 2 broken · 🎮 28 done by the game itself · ⬜ 54 not done yet · ✖ 7 not in the 2002 game.
+**Summary (271 entries, counted from this file: 253 list entries and the 18 professions in the table):** ✅ 42 seen working ·
+🧪 116 replay only · ◐ 40 partly · ⛔ 2 broken · 🎮 28 done by the game itself · ⬜ 36 not done yet · ✖ 7 not in the 2002 game.
+(0.4.32: Arwic cleared (no portal hall there, and the 84 placeless installed objects no longer crowd it; the hall stands
+beside the Lugian halls); MOD-AC2S Player updates itself from www.mod-ac2.net, added 🧪.)
+(0.4.31: crafting from 456 recovered recipe graphs, 343 supported creations, 16 native materials, costs, saved mastery,
+native successor unlocks, quality bonuses and trading. Thirteen entries → 🧪, five → ◐; native windows, gathering,
+vocations and retail random mutations remain unfinished.)
 (0.4.30: the quest system (collect, warden, storyline, kingdom and monthly quests, quest items, equipment rewards, @quests)
 and Kingsland's PvP rules (safe zones, conflict zones, kingdom, free and full PvP, contested territories): 16 entries ⬜ → 🧪.)
 (0.4.29: admins in game chat (`@host`, your Admin account) and GH+ AC2, the open edition, added 🧪.)
@@ -46,7 +51,7 @@ restarts; from Codex, world chat rooms, NPC conversation, chat panes that show t
 (0.4.21: fixes the game crash of your 0.4.20 session: eight 2002 NPC definitions whose class the game cannot run as an NPC
 are no longer placed, and reconstructed NPCs use a Teaching Stone's class instead of the test class "My First NPC"; 635 NPCs.)
 (0.4.20: NPC quests and repeatable quests ⬜ → 🧪; creature-killing objectives and experience rewards ◐ → 🧪; NPCs greet,
-talk and sell, and a portal hall leads into every dungeon.)
+talk and sell, and a portal hall leads into every dungeon (since 0.4.32 the one beside the Lugian halls).)
 (Since 0.4.17: creature loot ⛔ → ✅, pickup seen working; towns, equipment slots and the equipment panel ◐ → 🧪; armour
 and jewelry ⬜ → ◐, they can be worn but have no effects yet; dynamic world events, the monthly storyline and live-world
 events ⬜ → 🧪; episodic storytelling ⬜ → ◐. 0.4.19 expands NPC coverage to every known definition; the marks remain replay-only.)
@@ -63,7 +68,8 @@ events ⬜ → 🧪; episodic storytelling ⬜ → ◐. 0.4.19 expands NPC cover
       NPC are withheld (they crashed the game in 0.4.20), and reconstructions use a Teaching Stone's class.
       All 132 native NPC definitions were represented in 0.4.19. Missing NPCs, including Orven, Adaro and weapon vendors, use
       supported models or authored dressed bodies (259 reconstructions). The 154 definitions without usable positions
-      gather beside Arwic and the Lugian halls, on sampled terrain. NPCs retain their names and answer with native text,
+      gather beside Arwic and the Lugian halls, on sampled terrain (since 0.4.32 only the people and the Kingdom Stones: the
+      84 installed objects with no recorded place, such as 66 Teaching Stones, are left out of Arwic). NPCs retain their names and answer with native text,
       recovered information or a greeting. `@npcs [name]` locates them. **Since 0.4.20 they are at work** (at your request,
       `server\content\npc-life.json`): people greet you by name when you walk up (one at a time, the same person not again for
       10 minutes), residents talk, the 22 hunt givers offer their 34 hunts, and the 11 vendors (27 placements) sell weapons,
@@ -74,8 +80,8 @@ events ⬜ → 🧪; episodic storytelling ⬜ → ◐. 0.4.19 expands NPC cover
       give each NPC's own text page by page and advice on chat, quests, shops, skills, travel, combat and the rest
 - [x] 🎮 Ancient ruins (part of the landscape)
 - [ ] 🧪 Underground dungeons: 51 dungeons hold 270 creatures and 16 NPCs. No portal from the surface leads underground in
-      the 2002 data, so **since 0.4.20 a portal hall beside Arwic and one beside the Lugian halls hold a portal to each of the
-      41 dungeons with creatures** (`server\content\dungeons.json`), each with an exit back, and a level gate (the dungeon's
+      the 2002 data, so **since 0.4.20 a portal hall holds a portal to each of the 41 dungeons with creatures** (since 0.4.32
+      only the one beside the Lugian halls; Arwic has none) (`server\content\dungeons.json`), each with an exit back, and a level gate (the dungeon's
       typical creature level minus 3); `@dungeons` lists the ones that suit you. Since 0.4.18 a dungeon's rooms are
       one place to the server: creatures in other rooms are shown, notice you, chase you through the rooms they can see and
       attack, and the leash and the walk home work across rooms (the Arwic Mines lie under landblock 0x7CB9, about 1.1 km
@@ -154,7 +160,7 @@ not enforced yet.
 - [ ] ◐ Magic skill tree: trainable 🧪; spells apply the heals, damage, damage over time and stuns their 2002 records name
       🧪 (0.4.23: Flame Bolt burns, Ease Suffering heals); buffs, debuffs and summons not yet
 - [ ] ◐ Specialized profession skill trees: trainable 🧪; no effects
-- [ ] ⬜ Independent crafting progression
+- [ ] 🧪 Independent crafting progression: recipe practice and unlocks are saved separately from combat skills (0.4.31)
 
 ## 5. Combat system
 
@@ -257,21 +263,24 @@ Vaults and glyphs are in the 2002 data (for example "Kydi Inner Vault", "Kydi Gl
 
 ## 9. Crafting system
 
-About 978 recipe and 420 crafting strings are in the 2002 data, so recipes may be recoverable from it.
+The 2002 data supplies 456 decoded recipe graphs. 0.4.31 supports 343 base creation recipes and all 16 native material
+types. Transformations and derived recipes with unsupported conditions are withheld. Crafting uses chat commands at a
+nearby vendor's workbench. Kingsland's rules guarantee base output, master a recipe after five successes, and give crafted
+equipment a 1/2/3-point quality bonus; retail random stat mutations, vocation rules and the native recipe window remain open.
 
-- [ ] ⬜ Recipe-based crafting
-- [ ] ⬜ Recipe-specific experience
-- [ ] ⬜ Crafting proficiency
-- [ ] ⬜ Crafting progression
-- [ ] ⬜ Unlockable recipes
-- [ ] ⬜ Weapon crafting
-- [ ] ⬜ Armor crafting
-- [ ] ⬜ Raw crafting materials
-- [ ] ⬜ Material quality
-- [ ] ⬜ Material requirements
-- [ ] ⬜ Creature trophy ingredients
-- [ ] ⬜ Crafting gold costs
-- [ ] ⬜ Player-crafted equipment
+- [ ] 🧪 Recipe-based crafting: `@recipes WORD`, `@recipe ID`, `@craft ID`; native inputs and base products (0.4.31)
+- [ ] ◐ Recipe-specific experience: saved practice counts; native crafting experience curves remain open
+- [ ] ◐ Crafting proficiency: five successes master a recipe; vocation ratings and restrictions remain open
+- [ ] 🧪 Crafting progression: saved mastery, including across logins and character reset (0.4.31)
+- [ ] 🧪 Unlockable recipes: 306 successors use the installed mastery grant actions (0.4.31)
+- [ ] 🧪 Weapon crafting: native weapon models/icons, usable weapons, +1/2/3 damage by Kingsland quality (0.4.31)
+- [ ] 🧪 Armor crafting: native clothing and body slots, +1/2/3 armour by Kingsland quality (0.4.31)
+- [ ] 🧪 Raw crafting materials: 16 native types, bought by unit at a nearby vendor; quantities survive login (0.4.31)
+- [ ] ◐ Material quality: exact native traits distinguish common and rare materials; randomized quality remains open
+- [ ] 🧪 Material requirements: reserve every input first; shortages, gold, level, unlock, combat and pack capacity are checked
+- [ ] ◐ Creature trophy ingredients: native item whitelists are read; obtaining every trophy through ordinary loot remains open
+- [ ] 🧪 Crafting gold costs: the recipe's own cost, plus Kingsland material prices; failed validations spend nothing (0.4.31)
+- [ ] 🧪 Player-crafted equipment: maker, recipe and quality are kept across use, trade and login (0.4.31)
 
 ## 10. Inventory and equipment
 
@@ -294,7 +303,7 @@ About 978 recipe and 420 crafting strings are in the 2002 data, so recipes may b
 - [ ] ⬜ Consumable items (the development potion is not in the 2002 data)
 - [x] 🧪 Quest items (0.4.30): Kingsland's own, named for what they are, drawn with the glyphs' model; taken at hand-in
 - [ ] ⬜ Creature trophies
-- [ ] ⬜ Crafting materials
+- [ ] 🧪 Crafting materials: native appearances/icons and stack quantities; common units cost 1 gold, rare units 5 (0.4.31)
 - [ ] ⬜ Randomly generated equipment
 - [ ] ⬜ Magical equipment properties
 - [ ] ⬜ Equipment requirements
@@ -309,8 +318,8 @@ About 978 recipe and 420 crafting strings are in the 2002 data, so recipes may b
 - [x] 🧪 Direct player trading (0.4.23): items offered and taken, gold paid, between players within 10 m (see section 16)
 - [ ] 🧪 Item-to-gold conversion (a fixed prototype price of 3 gold)
 - [ ] ⬜ Player-driven economy
-- [ ] ⬜ Crafted equipment trading
-- [ ] ⬜ Crafting material trading
+- [ ] 🧪 Crafted equipment trading: `@give` / `@take` preserve maker, recipe and quality (0.4.31)
+- [ ] 🧪 Crafting material trading: the complete stack quantity is transferred (0.4.31)
 - [ ] ⬜ Creature trophy trading
 
 ## 12. Fellowship system
@@ -420,7 +429,7 @@ The windows belong to the game; the server fills them.
 - [x] ✅ Inventory panel: equipment refresh confirmed on 0.4.16 (see section 10; pack rearranging remains unfinished)
 - [ ] 🧪 Equipment panel: hands ✅; head to feet, rings and neck 🧪 (0.4.18)
 - [ ] 🧪 Skill panel (never used in the real game)
-- [ ] ⬜ Crafting interface
+- [ ] ◐ Crafting interface: chat commands and vendor workbenches; the native recipe window is not driven yet (0.4.31)
 - [ ] ⬜ Fellowship interface
 - [ ] ⬜ Allegiance interface
 - [x] ✅ Action hotbars (the attack slot works; keeping changes over a re-login is 🧪)
@@ -478,7 +487,7 @@ comes (`--live-now` tries a date). Update 1, *The Hollow Crowns* (28 Nov 2026), 
       the Lugian halls, then Reedshark Runts north of Arwic); the `live` replay defeats one of them
 - [x] 🧪 New equipment: 2002 items the data can draw, sold by vendors (Harald the Trader: Hard Leather Boots, Studded
       Gauntlets, then a Buckler) or added to a kind's loot (Broadswords from Thornling Rogues)
-- [x] 🧪 New dungeons: empty 2002 dungeon landblocks given creatures and a portal in the portal halls (the Sunken Cellars,
+- [x] 🧪 New dungeons: empty 2002 dungeon landblocks given creatures and a portal in the portal hall (the Sunken Cellars,
       then the Ember Vaults), each with its Elder warden like the others
 - [x] 🧪 Skill balancing: players' and creatures' damage, experience, and single skills by name, the latest update's values
       holding (update 2: Flame Bolt x1.15, creatures' damage x0.95); told by `@update`
@@ -494,7 +503,7 @@ comes (`--live-now` tries a date). Update 1, *The Hollow Crowns* (28 Nov 2026), 
 - [ ] ✖ Advanced character progression
 - [ ] ✖ Spellbinding
 - [ ] ✖ Lodestones
-- [ ] ✖ Expanded crafting systems (the 2002 recipes are ⬜ in section 9)
+- [ ] ✖ Expanded crafting systems (the 2002 recipes are partly supported in section 9)
 - [ ] ◐ Additional high-level encounters: creatures up to the highest levels in the 2002 data load; nothing beyond it
 
 ## 22. Running Kingsland (not on your list, but needed to host it)
@@ -520,6 +529,10 @@ comes (`--live-now` tries a date). Update 1, *The Hollow Crowns* (28 Nov 2026), 
       it joins only Kingsland at www.mod-ac2.net (nothing to paste). The password never travels; the saved sign-in is sealed
       with the PIN (AES-256-GCM, PBKDF2) and Windows' protection; 5 wrong PINs lock it, 10 forget the password. Tested
       through www.mod-ac2.net (below), not yet by a player
+- [x] 🧪 **The Player updates itself (0.4.32, your request):** at each start it reads www.mod-ac2.net's `player-update.json`
+      (written by `site\deploy.ps1` with each release); a newer Player is downloaded, taken only if its size, SHA-256 and
+      version are the site's and no path in it leads out of its folder, put in place once nothing is going on (never while
+      the game runs, all put back if a step fails) and started. Tested against a stand-in site on this PC (9 checks)
 - [x] 🧪 **www.mod-ac2.net (0.4.28, your request):** the site (Mod-AC2, Modifier for Asheron's Call 2, Server: what it is,
       the Player download with its version and SHA-256, how to install it, the progress board, the credits, a light showing
       whether the world answers) on Cloudflare, up even when this PC is off; and the world's only address: Host online opens
@@ -547,21 +560,17 @@ comes (`--live-now` tries a date). Update 1, *The Hollow Crowns* (28 Nov 2026), 
 
 ## Order of work
 
-1. **NPCs at work and dungeon portals** (0.4.20): walk up to people beside Arwic (they greet you), double-click a resident,
-   a vendor (`@npcs Vendor` finds one; then `@shop`, `@buy N`) and a hunt giver (`@npcs Karin Dirae`); take a portal from the
-   hall beside Arwic into the Arwic Mines and come back out (`@dungeons`). **NPCs** (0.4.19): visit the gathering areas beside
-   Arwic and the Lugian halls; use `@npcs NAME`, examine and talk to the new NPCs. **Clothing** (0.4.18): wear Human pieces (Leather Boots drop from Brave Crawlspace Vermin, level 4, about 300 m
-   from Arwic) and see them on the body; visit a dungeon (walk into the Arwic Mines); stay in the world 15 minutes after
-   starting the server for the raid on Arwic (75 for the roaming boss), and type `@news`. Next: pack moves, dropping items.
-2. **Lifestone Recall from the quickslot bar**, and training/raising in the skill panel in the real game.
-3. **Allegiance**: the game already asks about it at every login; answer it, then swearing, patrons and vassals, XP pass-up, chat.
-4. **Fellowships**: create, invite, share experience, chat.
-5. **Trading** between players.
-6. **Profession and racial rules**: starting skills, weapon restrictions.
-7. **Combat depth**: special attacks, then magic (spells, enchantments, healing), summoning.
-8. **Crafting** from the 2002 recipe data; trophies and materials as loot.
-9. **Quests, vaults and glyphs, kingdoms**: written for Kingsland on top of the systems above.
-10. **PvP rule sets**: designed rather than restored. (Live events have a first form since 0.4.18: raids, roaming bosses and
-    the monthly chapter. Next: events tied to quests and to the kingdoms.)
+1. **Real-client checks:** crafting, quests, PvP/territories, glyph entrances, NPC interaction and equipment persistence.
+   Use the detailed steps in COMPLETION-CHECKLIST.md. Lifestone Recall is used from a quickslot, not the skill window.
+2. **Native inventory requests:** capture full pack moves, splitting and dropping items; implement their acknowledgements.
+3. **Native NPC and quest UI:** dialog choices, the quest log and the remaining trade/allegiance window requests.
+4. **Combat depth:** buffs, curses, summons, vulnerability/combination states, ranged and magical creature behavior.
+5. **Remaining crafting:** native recipe windows, vocation/rating curves, gathering/depletion, all trophy sources and
+   retail random item mutations. Base recipe execution and mastery are implemented in 0.4.31.
+6. **Original vault content:** interiors, original destinations, shards and progression. Glyph access currently uses
+   explicitly labelled Kingsland routes into existing dungeons.
+7. **Profession rules and social UI:** remaining race/profession restrictions, friends, emotes, instruments and native panels.
+8. **Further quests and kingdom content:** delivery/escort objectives, forts and persistent objectives; expand live updates.
 
-For each of 3 to 5, the first step is the same: use the feature once in the game, then send `server.log`.
+The chat-based allegiance, fellowship, trading, kingdom and PvP services already work in replays; the open work above is
+their remaining content, native UI and real-client verification.

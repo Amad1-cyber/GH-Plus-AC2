@@ -104,7 +104,9 @@ internal static class SocietyScenario
         a.Drain(); b.Drain();
         a.Script(Wire.SelectRequest, Wire.Identity(idB.id)); Settle(0.3);
         a.Script(Wire.UseSkillRequest, Wire.UseSkill(77, 0x60, idB.id));
-        Check(Wait(() => Heard(a, "Select a living enemy")) && !Heard(b, "hits you"), "without a duel, a player cannot attack another");
+        // Since 0.4.30 the PvP rules answer (content/pvp.json): at the start, in Arwic's safe zone, only agreed duels.
+Check(Wait(() => Heard(a, "Select a living enemy") || Heard(a, "safe zone") || Heard(a, "peaceful between players") || Heard(a, "conflict zone")) &&
+      !Heard(b, "hits you"), "without a duel, a player cannot attack another");
         // Level 10 hits for 28: the duel is over in about 20 s however the other one regenerates.
         Say(a, $"@xp {MODAC2.Server.PlayerProgression.ForNumber(10).Experience}"); Wait(() => Heard(a, "You reached level"));
         a.Drain(); b.Drain();

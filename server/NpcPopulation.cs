@@ -19,6 +19,13 @@ internal static class NpcPopulation
     {
         /// <summary>Installed NPC definitions not placed because the game cannot run their class (see <see cref="NpcClasses"/>).</summary>
         public IReadOnlyList<(uint Entity, string Name, string Reason)> Withheld { get; init; } = [];
+
+        /// <summary>
+        /// Installed NPC-type objects the captures never placed (teaching stones, statues, shrines, totems, obelisks, ancestors,
+        /// fonts…): left out, not crowded on a town's gathering grid where they do not belong (your 0.4.31 report on Arwic).
+        /// The kingdoms' stones are kept: pledging needs them.
+        /// </summary>
+        public IReadOnlyList<(uint Entity, string Name)> Unplaced { get; init; } = [];
     }
     private sealed record Definition(uint Entity, uint Visual, string Name, string Role, string[] Topics, bool Native);
     // A Teaching Stone (TeachingStoneTraining): a finished, immobile 2002 NPC class. Until 0.4.20 this was "My First NPC", a
@@ -121,8 +128,16 @@ internal static class NpcPopulation
         var ground = new TerrainGround(portal, cells);
         var represented = actors.Values.Where(a => a.IsNpc).Select(a => a.NpcSourceEntity).ToHashSet();
         var townSlots = new int[Towns.Length];
+        var unplaced = new List<(uint Entity, string Name)>();
         foreach (var definition in definitions.Values.Where(d => !represented.Contains(d.Entity)))
         {
+            // The game's own NPC-type objects with no recorded place do not belong beside a town; only the kingdoms' stones
+            // go there, because pledging to a kingdom needs one.
+            if (definition.Native && !definition.Name.Equals("Kingdom Stone", StringComparison.OrdinalIgnoreCase))
+            {
+                unplaced.Add((definition.Entity, definition.Name));
+                continue;
+            }
             var townIndex = definition.Name.Contains("Lugian", StringComparison.OrdinalIgnoreCase) ? 1 :
                 definition.Name.Contains("Human", StringComparison.OrdinalIgnoreCase) ? 0 : gathered % Towns.Length;
             var town = Towns[townIndex];
@@ -149,8 +164,8 @@ internal static class NpcPopulation
             gathered++;
         }
         var count = definitions.Keys.Count(represented.Contains);
-        if (count != definitions.Count) throw new InvalidDataException("The NPC catalog is not fully represented.");
-        return new(definitions.Count, count, gathered, conflicts) { Withheld = withheld };
+        if (count + unplaced.Count != definitions.Count) throw new InvalidDataException("The NPC catalog is not fully accounted for.");
+        return new(definitions.Count, count, gathered, conflicts) { Withheld = withheld, Unplaced = unplaced };
     }
 
     private static bool Usable(DatReader cells, Placement at)

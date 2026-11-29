@@ -29,19 +29,15 @@ internal static class CraftingAudit
         File.WriteAllLines(output + ".names.txt", names.OrderBy(p => p.Key).Select(p => $"{p.Key:X4} {p.Value}"));
         object? Property(object member, string name) => member.GetType().GetProperty(name)!.GetValue(member);
         var records = new List<object>();
-        var histogram = new Dictionary<uint, int>();
+        var recipeCount = 0; var decodedRecipes = 0;
         foreach (var did in portal.dids.Where(d => d.id >> 24 == 0x70))
         {
-            var bytes = portal.readFileBytes(did);
-            if (bytes.Length < 16) continue;
-            var count = BitConverter.ToUInt32(bytes, 8);
-            var offset = 12L + count * 4L;
-            if (offset + 12 > bytes.Length) continue;
             var package = did.id & 0xFFFF;
-            var graph = read.Invoke(null, [bytes]) as IEnumerable;
-            histogram[package] = histogram.GetValueOrDefault(package) + 1;
             var name = names.GetValueOrDefault(package, ((PackageType)package).ToString());
             if (!name.Contains("Recipe") && !name.Contains("Craft") && name != "Ingredient" && !name.StartsWith("Rcp")) continue;
+            var bytes = portal.readFileBytes(did);
+            var graph = read.Invoke(null, [bytes]) as IEnumerable;
+            if (name.StartsWith("Rcp_")) { recipeCount++; if (graph is not null) decodedRecipes++; }
             var members = graph;
             var nodes = members?.Cast<object>().Select(m => new { Id = (uint)Property(m, "Id")!, Flags = (uint)Property(m, "Flags")!,
                 Extra = (uint)Property(m, "Extra")!, Fields = (uint[])Property(m, "Fields")!, Native = (uint[]?)Property(m, "Native"),
@@ -60,16 +56,7 @@ internal static class CraftingAudit
             }
             catch { }
         File.WriteAllText(output + ".items.json", JsonSerializer.Serialize(items, new JsonSerializerOptions { WriteIndented = true }));
-        foreach (var did in portal.dids.Where(d => d.id >> 24 == 0x23))
-            try
-            {
-                using var enumReader = portal.getFileReader(did);
-                var map = new EnumMapper(enumReader).idToString;
-                if (map.Values.Any(v => v.Contains("Swordcraft") || v == "Toolmaking" || v == "TraitIron"))
-                    Console.WriteLine($"CRAFT ENUM {did.id:X8} " + JsonSerializer.Serialize(map));
-            }
-            catch { }
-        foreach (var pair in histogram.OrderByDescending(p => p.Value).Take(35)) Console.WriteLine($"PACKAGE {pair.Key:X4} {(PackageType)pair.Key}: {pair.Value}");
+        Console.WriteLine($"Recipe graphs decoded: {decodedRecipes}/{recipeCount}; item definitions with crafting traits: {items.Count}.");
         Console.WriteLine($"Craft/recipe records: {records.Count}; decoded graphs: {output}");
     }
 }

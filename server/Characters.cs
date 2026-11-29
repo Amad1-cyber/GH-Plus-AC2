@@ -69,6 +69,10 @@ internal sealed class SavedCharacter
     public bool HotbarCustomized { get; set; }
 
     public List<SavedItem> Items { get; set; } = new();
+    public Dictionary<uint, uint> CraftProgress { get; set; } = new();
+    public HashSet<uint> KnownRecipes { get; set; } = new();
+    public DateTimeOffset CraftReadyAt { get; set; }
+    public ulong NextItemSequence { get; set; }
     public bool StarterGearGranted { get; set; }
     public bool StarterPotionGranted { get; set; }
 
@@ -109,7 +113,6 @@ internal sealed class SavedItem
     public uint Hand { get; set; } = 1;
     public uint Equipped { get; set; }
     public uint CombatMode { get; set; }
-
     /// <summary>A readable name for chat and examination. Saved with the character.</summary>
     public string Name { get; set; } = "";
 
@@ -118,6 +121,12 @@ internal sealed class SavedItem
     /// vault glyphs' model, named for what they are, taken by the quest's giver when the quest is handed in.
     /// </summary>
     public uint Quest { get; set; }
+    public uint Quantity { get; set; } = 1;
+    public uint CraftedRecipe { get; set; }
+    public string CraftedBy { get; set; } = "";
+    public int CraftQuality { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public uint CraftTrait { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public uint CraftTraitAmount { get; set; }
 
     /// <summary>
     /// The item's own name string from the game data, variables included, so the client can build the real name.
@@ -164,6 +173,7 @@ internal sealed class SavedItem
     public void TakeDefinitionFrom(SavedItem template)
     {
         NativeName = template.NativeName; Icon = template.Icon;
+        CraftTrait = template.CraftTrait; CraftTraitAmount = template.CraftTraitAmount;
         Preferred = template.Preferred; Secondary = template.Secondary; CombatMode = template.CombatMode;
         Worn = template.Worn; Precluded = template.Precluded; UsableBy = template.UsableBy;
     }
@@ -262,6 +272,7 @@ internal sealed class CharacterStore
         character.ActiveHunts = new(); character.HuntCompletions = new();
         character.Hotbar = new(); character.HotbarCustomized = false;
         character.Items = new(); character.StarterGearGranted = false; character.StarterPotionGranted = false;
+        character.CraftProgress = new(); character.KnownRecipes = new(); character.CraftReadyAt = default;
         character.Kingdom = ""; character.Patron = 0;
         Save();
     }

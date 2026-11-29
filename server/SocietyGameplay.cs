@@ -96,12 +96,13 @@ internal sealed partial class GameServer
         { client.Send(Script2002.Chat("The offer is no longer possible: you must both still be here, and the item still in the pack.")); return; }
         // The item leaves one pack and a copy with a new identity enters the other (the receiver's game makes it its own).
         giver.Items.Remove(item);
-        giverClient.Send(DestroyObject(item.Id));
+        giverClient.Send(DestroyObject(item.Id, item.InstanceFor(giver)));
         giverClient.Send(Script2002.Initialize(giver));
         var received = new SavedItem
         {
             Id = NextCharacterItemId(character), Entity = item.Entity, Visual = item.Visual, Implement = item.Implement, Mask = item.Mask,
-            Hand = item.Hand, Name = item.Name, Quest = item.Quest // a traded quest item stays its quest's, never a glyph
+            Hand = item.Hand, Name = item.Name, Quest = item.Quest,
+            Quantity = item.Quantity, CraftedRecipe = item.CraftedRecipe, CraftedBy = item.CraftedBy, CraftQuality = item.CraftQuality
         };
         received.TakeDefinitionFrom(item);
         received.NativeName = item.NativeName;

@@ -49,7 +49,7 @@ internal static class DungeonPortals
                 {
                     halls = listed.EnumerateArray().Select(v => v.GetString() ?? "").Where(n => Towns.Any(t => t.Name.Equals(n, StringComparison.OrdinalIgnoreCase))).ToList();
                     foreach (var unknown in listed.EnumerateArray().Select(v => v.GetString() ?? "").Where(n => !Towns.Any(t => t.Name.Equals(n, StringComparison.OrdinalIgnoreCase))))
-                        Log.Warn($"Dungeons: no portal hall for '{unknown}': halls can stand beside Arwic or the Lugian halls.");
+                        Log.Warn($"Dungeons: no portal hall for '{unknown}': a hall can stand beside a town of events.json (Kingsland keeps one, beside the Lugian halls).");
                 }
                 if (root.TryGetProperty("levelMargin", out var m) && m.TryGetUInt32(out var parsed) && parsed <= 100) margin = parsed;
             }

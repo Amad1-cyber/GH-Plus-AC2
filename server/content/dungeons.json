@@ -1,7 +1,7 @@
 {
-  "about": "Kingsland's dungeon portals (MOD-AC2S). In the 2002 game files no portal leads from the surface into a dungeon, so Kingsland adds a portal hall beside each town with a portal to every dungeon, and an exit portal inside each dungeon back to the hall. Names by landblock (the dungeon's first four hex digits); a dungeon without a name here is named by its exit portal in the game data, else by the creature most of it holds. levelMargin: a portal asks for at least the dungeon's weakest creature level minus this.",
+  "about": "Kingsland's dungeon portals (MOD-AC2S). In the 2002 game files no portal leads from the surface into a dungeon, so Kingsland adds a portal hall beside a town (since 0.4.32 only beside the Lugian halls: Arwic stays as it was) with a portal to every dungeon, and an exit portal inside each dungeon back to the hall. Names by landblock (the dungeon's first four hex digits); a dungeon without a name here is named by its exit portal in the game data, else by the creature most of it holds. levelMargin: a portal asks for at least the dungeon's weakest creature level minus this.",
   "levelMargin": 3,
-  "halls": [ "Arwic", "the Lugian halls" ],
+  "halls": ["the Lugian halls"],
   "names": {
     "0x7CB9": "the Arwic Mines"
   }

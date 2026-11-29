@@ -50,7 +50,7 @@ internal sealed partial class GameServer
         client.NextPotionUse = Elapsed + HealthPotionCooldown;
         _characters.Save();
         client.Send(Script2002.ItemRemoved(item.Id));
-        client.Send(DestroyObject(item.Id));
+        client.Send(DestroyObject(item.Id, item.InstanceFor(character)));
         client.Send(Script2002.Initialize(character));
         Script2002.SendVitals(client, character);
         client.Send(Script2002.Chat($"You recover {recovered} health.", 8));

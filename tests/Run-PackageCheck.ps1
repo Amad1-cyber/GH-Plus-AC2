@@ -82,8 +82,9 @@ try {
            $stdout.Result -match 'World events: raids on [1-9]\d* town\(s\).*storyline: [1-9]\d* chapter\(s\)') 'it reads Kingsland and loads the packaged raids, bosses and storyline'
     Check ($stdout.Result -match '0 saved character\(s\)') 'it starts with no saved characters of its own'
     if ($hasNpcCatalog) {
-        $complete = $stdout.Result -match 'NPC coverage: (?<count>[1-9]\d*)/\k<count> definitions placed'
-        Check ($complete -and [int]$Matches['count'] -ge $worldContent.npcCatalog.Count) 'the unpacked server places every NPC definition in its catalog'
+        # Every definition is placed, or (since 0.4.32) deliberately left out: an installed object with no recorded place.
+        $complete = $stdout.Result -match 'NPC coverage: (?<placed>[1-9]\d*)/(?<all>[1-9]\d*) definitions placed;.*?(?<left>\d+) installed objects with no recorded place left out'
+        Check ($complete -and [int]$Matches['placed'] + [int]$Matches['left'] -eq [int]$Matches['all'] -and [int]$Matches['all'] -ge $worldContent.npcCatalog.Count) "the unpacked server accounts for every NPC definition in its catalog: placed, or an installed object with no recorded place left out ($(if ($complete) { "$($Matches['placed']) placed, $($Matches['left']) left out of $($Matches['all'])" } else { 'no coverage line' }))"
     }
 } finally {
     if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id; $server.WaitForExit() }

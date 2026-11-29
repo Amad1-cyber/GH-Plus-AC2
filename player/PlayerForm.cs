@@ -38,9 +38,22 @@ internal sealed class PlayerForm : Form
     private readonly Button _go = Primary("Play");
     private Process? _game;
 
-    public PlayerForm(PlayerVault? vault = null, string? world = null)
+    // Keeping up to date (Updater): a newer Player published at www.mod-ac2.net is downloaded at start, put in place once nothing
+    // is going on (no sign-in under way, the game not running, nothing typed) and started in place of this one.
+    private readonly bool _autoUpdate;
+    private readonly int? _updatedFrom;
+    private readonly string[] _restartArgs;
+    private string? _staged;
+    private Updater.Manifest? _published;
+    private bool _applied, _restarting;
+    private string UpdateFolder => Path.Combine(_vault.Folder, "updates");
+
+    public PlayerForm(PlayerVault? vault = null, string? world = null, bool autoUpdate = false, int? updatedFrom = null, string[]? restartArgs = null)
     {
         _vault = vault ?? new PlayerVault();
+        _autoUpdate = autoUpdate && Updater.Enabled;
+        _updatedFrom = updatedFrom;
+        _restartArgs = restartArgs ?? [];
         _worldLink = world is not null && PlayerVault.CheckLink(world, out _) is null ? world : TunnelLink.SiteLink;
         TunnelLink.TryParse(_worldLink, out var worldEndpoint, out _);
         _worldName.Text = worldEndpoint.IsLoopback ? $"A world on this PC ({worldEndpoint.Authority})" : $"Kingsland at {TunnelLink.SiteHost} · encrypted";
@@ -76,6 +89,108 @@ internal sealed class PlayerForm : Form
         ShowView(_vault.Current is { Sealed.Length: > 0 } && !moved ? View.Play : View.Setup);
         if (moved) Say($"Kingsland is now at {TunnelLink.SiteHost}: sign in once more with your password (your account is kept).");
         FormClosing += OnClosing;
+        if (_autoUpdate || _updatedFrom is not null)
+            Shown += async (_, _) =>
+            {
+                try { await KeepUpToDateAsync(); }
+                catch (Exception ex) { Note($"The update check stopped: {ex.Message}", true); } // never more than a note: the Player carries on
+            };
+    }
+
+    // ---------- keeping up to date ----------
+
+    private async Task KeepUpToDateAsync()
+    {
+        if (!Updater.Enabled) return;
+        if (_updatedFrom is { } previous)
+        {
+            Say($"{PlayerInfo.Name} updated itself to version {VersionText}, the newest published at {TunnelLink.SiteHost}.");
+            await Task.Run(() =>
+            {
+                try { using var old = Process.GetProcessById(previous); old.WaitForExit(15000); }
+                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { /* already gone */ }
+            });
+        }
+        var work = UpdateFolder;
+        await Task.Run(() => Updater.CleanUp(Updater.ProgramFolder, work));
+        if (!_autoUpdate) return;
+
+        Updater.Manifest? published;
+        try { published = await Updater.FetchAsync(CancellationToken.None); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
+        { Note($"Could not ask {TunnelLink.SiteHost} for a newer Player ({ex.Message}); trying again at the next start.", true); return; }
+        if (published is null) { Note($"{TunnelLink.SiteHost} gave no usable update information.", true); return; }
+        if (!Updater.IsNewer(published, Updater.Current)) { Note($"This is the newest Player published at {TunnelLink.SiteHost} ({published.Text}).", false); return; }
+
+        Say($"A newer Player is published at {TunnelLink.SiteHost}: version {published.Text}. Downloading it…");
+        try { _staged = await Updater.DownloadAsync(published, work, CancellationToken.None); _published = published; }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or InvalidDataException or UnauthorizedAccessException)
+        { Say($"The newer Player could not be taken: {ex.Message}. This one carries on and tries again at the next start.", bad: true); return; }
+        Note($"Version {published.Text} is downloaded and its SHA-256 and version are checked.", false);
+        if (Busy) Say($"Version {published.Text} is ready: it is put in place as soon as you are not playing or signing in (or when you close this window).");
+        while (Busy) await Task.Delay(1000);
+        if (IsDisposed || _applied || !ApplyUpdate()) return;
+        Restart();
+    }
+
+    /// <summary>Not to be interrupted: a sign-in under way, the game running through this window, or something typed.</summary>
+    private bool Busy => _game is { HasExited: false } || !_go.Enabled || !_create.Enabled || _bridge.Running ||
+                         _password.Text.Length > 0 || _password2.Text.Length > 0 || _pin.Text.Length > 0 || _pin2.Text.Length > 0 ||
+                         _playPin.Text.Length > 0 || _setup.Visible && !_account.ReadOnly && _account.Text.Length > 0;
+
+    /// <summary>The downloaded Player's files over this one's (all put back if any step fails).</summary>
+    private bool ApplyUpdate()
+    {
+        if (_staged is null || _applied) return false;
+        try
+        {
+            var files = Updater.Apply(_staged, Updater.ProgramFolder, UpdateFolder);
+            _applied = true;
+            Note($"Version {_published?.Text} is in place ({files} files).", false);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _staged = null;
+            Say($"Version {_published?.Text} could not be put in this folder ({ex.Message}); download it from {TunnelLink.SiteHost} instead.", bad: true);
+            return false;
+        }
+    }
+
+    /// <summary>Starts the new version (in this window's state, with this one's arguments) and closes this one.</summary>
+    private void Restart()
+    {
+        var start = new ProcessStartInfo(Path.Combine(Updater.ProgramFolder, Updater.ProgramFile))
+        {
+            UseShellExecute = true,
+            WorkingDirectory = Updater.ProgramFolder,
+            WindowStyle = WindowState == FormWindowState.Minimized ? ProcessWindowStyle.Minimized : ProcessWindowStyle.Normal,
+            Arguments = string.Join(" ", _restartArgs.Concat(["--updated", Environment.ProcessId.ToString()]).Select(QuoteArgument)),
+        };
+        try { Process.Start(start)?.Dispose(); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Say($"Updated to version {_published?.Text}: start {PlayerInfo.Name} again to use it ({ex.Message}).", bad: true);
+            return;
+        }
+        _restarting = true;
+        Close();
+    }
+
+    /// <summary>One argument for a Windows command line (the rules CommandLineToArgvW reads them by).</summary>
+    private static string QuoteArgument(string argument)
+    {
+        if (argument.Length > 0 && argument.IndexOfAny([' ', '\t', '\n', '\v', '"']) < 0) return argument;
+        var quoted = new System.Text.StringBuilder("\"");
+        for (var i = 0; i < argument.Length; i++)
+        {
+            var slashes = 0;
+            while (i < argument.Length && argument[i] == '\\') { slashes++; i++; }
+            if (i == argument.Length) { quoted.Append('\\', slashes * 2); break; }
+            if (argument[i] == '"') quoted.Append('\\', slashes * 2 + 1).Append('"');
+            else quoted.Append('\\', slashes).Append(argument[i]);
+        }
+        return quoted.Append('"').ToString();
     }
 
     /// <summary>Whether a saved sign-in's world (its host name) is this program's world.</summary>
@@ -269,10 +384,12 @@ internal sealed class PlayerForm : Form
 
     private void OnClosing(object? sender, FormClosingEventArgs e)
     {
-        if (_game is { HasExited: false } &&
+        if (!_restarting && _game is { HasExited: false } &&
             MessageBox.Show(this, "The game is still connected through this window. Close it and disconnect?", PlayerInfo.Name,
                 MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) { e.Cancel = true; return; }
         _bridge.Stop();
+        // A downloaded update not yet in place goes in now: the next start is the new version.
+        if (!_restarting && _staged is not null && !_applied) ApplyUpdate();
     }
 
     // ---------- messages ----------
