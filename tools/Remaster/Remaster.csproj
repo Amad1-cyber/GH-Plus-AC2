@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+    <Product>MOD-AC2S Remaster grade 1</Product><VersionPrefix>0.4.37</VersionPrefix>
+    <BuildNumber Condition="'$(BuildNumber)' == ''">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\..\build.number').Trim())</BuildNumber>
+    <FileVersion>$(VersionPrefix).$(BuildNumber)</FileVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../shared/MODAC2.WorldCraft.csproj" />
+    <ProjectReference Include="../../third_party/ac2re/src/AC2RE-master/src/AC2RE.Definitions/AC2RE.Definitions.csproj" />
+    <None Include="../../server/AC2RE-LICENSE.txt" Link="AC2RE-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="README.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -5,6 +5,8 @@ using System.Net;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using MODAC2.Online;
+using MODAC2.UI;
+using MODAC2.WorldCraft;
 
 namespace MODAC2;
 
@@ -82,6 +84,10 @@ internal sealed class MainForm : Form
     private Process? _server;
     private string _lastAdapterIp = "";
     private bool _busy;
+    private readonly EditorSequence _editorSequence = new();
+    private WorldEditorForm? _worldEditor;
+    private bool _editorPrompt;
+    private ConnectionProgressForm? _connectionProgress;
 
     public MainForm(bool autoPlay = false)
     {
@@ -135,6 +141,30 @@ internal sealed class MainForm : Form
     {
         base.OnHandleCreated(e);
         Chrome.ColorFrame(Handle);
+        EditorKeyboard.Register(Handle);
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == 0xFF && !_editorPrompt && EditorKeyboard.ReleasedKey(m.LParam, _gameDir.Text.Trim()) is { } key &&
+            _editorSequence.Press(key, Environment.TickCount64)) BeginInvoke(OpenWorldEditor);
+        base.WndProc(ref m);
+    }
+
+    internal void OpenWorldEditor()
+    {
+        if (_worldEditor is { IsDisposed: false }) { _worldEditor.Show(); _worldEditor.Activate(); return; }
+        _editorPrompt = true;
+        try
+        {
+            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+            if (!EditorKeyboard.Unlock(this)) return;
+            var server = Path.GetDirectoryName(Path.GetFullPath(_serverPath.Text.Length > 0 ? _serverPath.Text : Settings.BundledServerPath))!;
+            _worldEditor = new WorldEditorForm(server, _gameDir.Text.Trim()); _worldEditor.Show(this); _worldEditor.Activate();
+        }
+        catch (Exception e) when (e is IOException or ArgumentException or System.Text.Json.JsonException)
+        { MessageBox.Show(this, e.Message, "World Craft", MessageBoxButtons.OK, MessageBoxIcon.Information); }
+        finally { _editorPrompt = false; }
     }
 
     protected override async void OnShown(EventArgs e)
@@ -416,10 +446,13 @@ internal sealed class MainForm : Form
 
     private void RefreshGameStatus()
     {
-        var (ok, message) = GameInstall.Inspect(_gameDir.Text.Trim());
+        var game = _gameDir.Text.Trim();
+        var (ok, message) = GameInstall.Inspect(game);
+        var remastery = ok && File.Exists(Path.Combine(game, "remaster-grade1.json"));
+        if (remastery) message += "\nRemastery Grade 1 available: in-game Options > Client > Graphics Options > Remastery > High.";
         _gameStatus.Text = message;
         _gameStatus.ForeColor = ok ? Palette.Silver : Palette.Ember;
-        SetChip(_chipGame, ok ? "Game files ready" : "Game files missing", ok ? Palette.Gold : Palette.Ember);
+        SetChip(_chipGame, remastery ? "Remastery Grade 1 ready" : ok ? "Game files ready" : "Game files missing", ok ? Palette.Gold : Palette.Ember);
         RefreshWorldStatus();
     }
 
@@ -444,6 +477,10 @@ internal sealed class MainForm : Form
     /// </summary>
     private async Task EnsureWorldAsync()
     {
+        // A copy already under way (from Settings or Install world copy) holds the game's data files open for reading only,
+        // and the 2002 game will not start while it cannot also write them ("Can't open the data files"): wait for it.
+        if (_copyingWorld) Log("Waiting for the world copy to finish before the game starts...", LogKind.Dim);
+        while (_copyingWorld) await Task.Delay(250);
         var game = _gameDir.Text.Trim();
         var copy = WorldCopy.DefaultDirectory;
         if (_copyingWorld || !GameInstall.Inspect(game).Ok || WorldCopy.IsComplete(game, copy)) return;
@@ -574,16 +611,26 @@ internal sealed class MainForm : Form
     {
         if (_busy) return;
         SetBusy(true);
+        _connectionProgress?.Close();
+        _connectionProgress = new("Client files", "Server startup", "Authentication", "Client data exchange", "Character list");
+        _connectionProgress.Show(this);
         try
         {
-            if (!CheckReadyToPlay()) return;
-            if (!await EnsureServerAsync()) return;
+            _connectionProgress.Set("Client files", 1, "Checking native archives");
+            if (!CheckReadyToPlay()) { _connectionProgress.Fail("Check the selected game/server folders."); return; }
+            var game = _gameDir.Text.Trim();
+            await Task.Run(() => ClientArchiveCheck.Verify(game, (percent, detail) => _connectionProgress.Set("Client files", percent, detail)));
+            _connectionProgress.Set("Server startup", 1, "Preparing the local world");
+            if (!await EnsureServerAsync()) { _connectionProgress.Fail("The world did not become ready. See Activity."); return; }
+            _connectionProgress.Set("Server startup", 100, "Server is listening");
+            _connectionProgress.Set("Authentication", 1, "Waiting for the game's login handshake");
             Log("Server is ready. Launching the game...", LogKind.Good);
-            LaunchGameAt("127.0.0.1", (int)_port.Value);
+            if (!LaunchGameAt("127.0.0.1", (int)_port.Value)) _connectionProgress.Fail("The game could not start. See Activity.");
         }
         catch (Exception ex)
         {
             Log("Could not start playing: " + ex.Message, LogKind.Bad);
+            _connectionProgress.Fail(ex.Message);
         }
         finally
         {
@@ -838,6 +885,20 @@ internal sealed class MainForm : Form
             return false;
         }
         if (!TryClientArguments(host, port, out var arguments)) return false;
+        // The 2002 game opens its data files for writing and quits with "Can't open the data files" when another program
+        // holds them (the world copy being made from them, World Craft applying climate, a sync tool): say so instead.
+        if (_copyingWorld)
+        {
+            Log("The world copy is still being made from the game folder, and the game cannot open its data files until it is " +
+                "done. Press Play: it waits for the copy, then starts the game.", LogKind.Bad);
+            return false;
+        }
+        if (GameFilesInUse(dir) is { } busy)
+        {
+            Log($"The game's {busy} is in use by another program, so the game could not open it. Close World Craft or any tool " +
+                "using the game folder (a OneDrive sync of a large file can also hold it for a while), then try again.", LogKind.Bad);
+            return false;
+        }
 
         try
         {
@@ -855,6 +916,24 @@ internal sealed class MainForm : Form
     }
 
     private void LaunchGame() => LaunchGameAt(_host.Text.Trim(), (int)_port.Value);
+
+    /// <summary>
+    /// The first of the game's data files another program holds without letting others write it, or null. A folder under
+    /// Program Files refuses writing to everyone (the 2002 game writes Windows' VirtualStore copies there instead), so only a
+    /// sharing conflict counts, never a refused permission.
+    /// </summary>
+    internal static string? GameFilesInUse(string folder)
+    {
+        foreach (var name in new[] { "portal.dat", "cell_1.dat", "cell_2.dat", "local_English.dat" })
+        {
+            var path = Path.Combine(folder, name);
+            if (!File.Exists(path)) continue;
+            try { using var probe = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite); }
+            catch (UnauthorizedAccessException) { }
+            catch (IOException) { return name; }
+        }
+        return null;
+    }
 
     private void CopyCommand()
     {
@@ -1135,6 +1214,14 @@ internal sealed class MainForm : Form
 
     private void Log(string message, LogKind kind = LogKind.Info, DateTime? occurredAt = null)
     {
+        _connectionProgress?.ObserveBridge(message);
+        var account = _account.Text.Trim();
+        if (message.Contains($"'{account}' completed the handshake."))
+        { _connectionProgress?.Set("Authentication", 100, "Login handshake accepted"); _connectionProgress?.Set("Client data exchange", 1, "Waiting for client data versions"); }
+        if (message.Contains($"'{account}' sent CLIDAT_INTERROGATION_RESPONSE_EVENT"))
+        { _connectionProgress?.Set("Client data exchange", 100, "Client data versions received"); _connectionProgress?.Set("Character list", 1, "Loading saved characters"); }
+        if (message.Contains($"Sent '{account}'") && message.Contains("character(s)")) _connectionProgress?.Set("Character list", 100, "Character screen delivered to the game");
+        if (kind == LogKind.Bad) _connectionProgress?.Fail(message);
         var at = occurredAt ?? DateTime.Now;
         if (kind == LogKind.Bad) ShowActivity(true);
         if (!_log.IsHandleCreated)

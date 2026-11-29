@@ -52,12 +52,13 @@ internal static class BridgeAuth
         var buffer = new byte[512];
         try
         {
-            var result = await socket.ReceiveAsync(buffer, limit.Token);
+            var result = await TunnelFrames.ReceiveAsync(socket, buffer, limit.Token);
             if (result.MessageType == WebSocketMessageType.Close || !result.EndOfMessage || result.Count < 2 || buffer[0] != Channel) return null;
             return (buffer[1], buffer[2..result.Count]);
         }
         catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { return null; }
         catch (WebSocketException) { return null; }
+        catch (InvalidDataException) { return null; }
     }
 
     /// <summary>The account a game login packet names, or null when the datagram is not a login packet that can be read.</summary>
@@ -66,7 +67,8 @@ internal static class BridgeAuth
         if (datagram.Length < 20 || (BitConverter.ToUInt32(datagram[4..]) & (uint)NetPacket.Flag.LOGON) == 0) return null;
         try
         {
-            using var reader = new AC2Reader(new MemoryStream(datagram.ToArray()));
+            PacketFraming.Validate(datagram);
+            using var reader = new PacketReader(new MemoryStream(datagram.ToArray()));
             var packet = new NetPacket(reader);
             // The same reading of the name as the server's own login handling.
             return packet.logonHeader is { } logon

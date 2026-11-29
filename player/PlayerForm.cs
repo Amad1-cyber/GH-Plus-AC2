@@ -3,6 +3,8 @@ using System.Drawing;
 using System.Reflection;
 using System.Windows.Forms;
 using MODAC2.Online;
+using MODAC2.UI;
+using MODAC2.WorldCraft;
 
 namespace MODAC2.Player;
 
@@ -37,6 +39,7 @@ internal sealed class PlayerForm : Form
     private readonly TextBox _playPin = Field(secret: true);
     private readonly Button _go = Primary("Play");
     private Process? _game;
+    private ConnectionProgressForm? _connectionProgress;
 
     // Keeping up to date (Updater): a newer Player published at www.mod-ac2.net is downloaded at start, put in place once nothing
     // is going on (no sign-in under way, the game not running, nothing typed) and started in place of this one.
@@ -51,6 +54,16 @@ internal sealed class PlayerForm : Form
     public PlayerForm(PlayerVault? vault = null, string? world = null, bool autoUpdate = false, int? updatedFrom = null, string[]? restartArgs = null)
     {
         _vault = vault ?? new PlayerVault();
+        _bridge.Disconnected += reason =>
+        {
+            if (IsDisposed || Disposing || !IsHandleCreated) return;
+            BeginInvoke(() =>
+            {
+                if (IsDisposed || Disposing) return;
+                WindowState = FormWindowState.Normal;
+                Say(reason + " Close the disconnected game, then press Play to sign in again.", bad: true);
+            });
+        };
         _autoUpdate = autoUpdate && Updater.Enabled;
         _updatedFrom = updatedFrom;
         _restartArgs = restartArgs ?? [];
@@ -325,22 +338,35 @@ internal sealed class PlayerForm : Form
     {
         if (!_go.Enabled || _vault.Current is not { } profile) return;
         if (_game is { HasExited: false }) { Say("The game is already running."); return; }
-        if (GameClient.Check(profile.GameFolder) is { } missing) { Say(missing + " Use Game folder… below.", bad: true); return; }
+        _connectionProgress?.Close();
+        _connectionProgress = new("Client files", "Local PIN", "Encrypted connection", "Account authentication", "Game startup");
+        _connectionProgress.Show(this); _connectionProgress.Set("Client files", 1, "Checking native client data");
+        if (GameClient.Check(profile.GameFolder) is { } missing) { _connectionProgress.Fail(missing); Say(missing + " Use Game folder… below.", bad: true); return; }
+        try { await Task.Run(() => ClientArchiveCheck.Verify(profile.GameFolder, (percent, detail) => _connectionProgress.Set("Client files", percent, detail))); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _connectionProgress.Fail(ex.Message); Say(ex.Message, bad: true); return; }
         PlayerVault.Secret secret;
+        _connectionProgress.Set("Local PIN", 1, "Unlocking the saved sign-in");
         try { secret = _vault.Unlock(_playPin.Text); }
         catch (Exception ex) when (ex is PlayerVault.WrongPinException or PlayerVault.LockedException)
         {
             _playPin.Text = "";
+            _connectionProgress.Fail(ex.Message);
             Say(ex.Message, bad: true);
             if (_vault.Current is { Sealed.Length: 0 }) ShowView(View.Setup);
             return;
         }
         _playPin.Text = "";
+        _connectionProgress.Set("Local PIN", 100, "Saved sign-in unlocked");
+        _connectionProgress.Set("Encrypted connection", 1, "Connecting to the world");
         _go.Enabled = false; Say($"Signing in to {profile.World} as {profile.Account}…");
         try
         {
-            if (await _bridge.ConnectAsync(secret, profile.Account, 9010, Note, CancellationToken.None) is { } failure) { Say(failure, bad: true); return; }
+            if (await _bridge.ConnectAsync(secret, profile.Account, 9010, Note, CancellationToken.None) is { } failure) { _connectionProgress.Fail(failure); Say(failure, bad: true); return; }
+            _connectionProgress.Set("Encrypted connection", 100, "World bridge ready");
+            _connectionProgress.Set("Account authentication", 100, "Sign-in accepted by the world");
+            _connectionProgress.Set("Game startup", 1, "Starting the client process");
             _game = GameClient.Start(profile.GameFolder, _bridge.Port, profile.Account);
+            _connectionProgress.Set("Game startup", 100, "Game process started");
             _game.EnableRaisingEvents = true;
             _game.Exited += (_, _) => BeginInvoke(() =>
             {
@@ -354,6 +380,7 @@ internal sealed class PlayerForm : Form
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or IOException)
         {
             _bridge.Stop(); _go.Enabled = true;
+            _connectionProgress.Fail(ex.Message);
             Say("Could not start the game: " + ex.Message, bad: true);
         }
         finally { if (_game is not { HasExited: false }) _go.Enabled = true; }
@@ -404,7 +431,9 @@ internal sealed class PlayerForm : Form
     /// <summary>A line for the Details box (also from the bridge's thread).</summary>
     private void Note(string text, bool warning)
     {
+        if (IsDisposed || Disposing) return;
         if (InvokeRequired) { BeginInvoke(() => Note(text, warning)); return; }
+        _connectionProgress?.ObserveBridge(text);
         _log.AppendText($"{DateTime.Now:HH:mm:ss} {(warning ? "! " : "")}{text}{Environment.NewLine}");
     }
 

@@ -1,6 +1,8 @@
 # Asheron's Call 2: Fallen Kings — every feature, and where Kingsland stands
 
-Release **0.4.34 (build 54)**, 2026-11-28. This is your feature list, item by item. It is updated with every build, together
+Release **0.4.38 (build 58)**, 2026-11-29. The World Craft editor, corrected native skill/journal fields, in-game Remastery option, 2x texture levels and remaining checks
+are in [DEVELOPMENT-CHECKLIST.md](DEVELOPMENT-CHECKLIST.md). The inventory counts below retain the 0.4.34 baseline until
+the real-game retests are completed. This is your feature list, item by item. It is updated with every build, together
 with [COMPLETION-CHECKLIST.md](COMPLETION-CHECKLIST.md) (what to do next) and [CHECKLIST.md](CHECKLIST.md) (engineering detail).
 
 | Mark | Meaning |
@@ -26,6 +28,9 @@ The order of work is at the end.
 
 **Summary (275 entries, counted from this file: 257 list entries and the 18 professions in the table):** ✅ 42 seen working ·
 🧪 128 replay only · ◐ 41 partly · ⛔ 2 broken · 🎮 28 done by the game itself · ⬜ 27 not done yet · ✖ 7 not in the 2002 game.
+(0.4.38: portals named for where they lead; a tidier quest journal; the Remastery copy may use 4 GB (grade 2: both crashes
+of the 0.4.37 session were memory); the launcher waits for its world copy before starting the game; sign-ins limited per
+address. Improvements to existing entries; the counts keep the 0.4.34 baseline.)
 (0.4.34: your requests: several quests from one person, one per double-click (up to 12 at once, `@quests abandon`);
 Asheron's Call 2's own quests, 45 of the 2002 data's 114 playable in their own words; loot of use, 3,992 kinds of graded
 weapons, armour, shields and jewelry. Three entries added 🧪; randomly generated equipment ⬜ → ◐.)

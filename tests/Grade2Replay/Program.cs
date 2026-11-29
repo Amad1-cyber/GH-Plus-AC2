@@ -1,0 +1,186 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using AC2RE.Definitions;
+using GameplayReplay;
+using MODAC2.Server;
+
+var failures = 0;
+void Check(bool ok, string text) { Console.WriteLine($"{(ok ? "PASS" : "FAIL")}  {text}"); if (!ok) failures++; }
+await TunnelFrameChecks.Run(Check);
+var hostileList = new byte[24];
+BitConverter.GetBytes((uint)NetPacket.Flag.NAK).CopyTo(hostileList, 4);
+BitConverter.GetBytes((ushort)4).CopyTo(hostileList, 16);
+BitConverter.GetBytes(1_000_000_000u).CopyTo(hostileList, 20);
+try { PacketFraming.Validate(hostileList); Check(false, "hostile acknowledgement list rejected"); }
+catch (InvalidDataException) { Check(true, "hostile acknowledgement counts are rejected before the packet parser allocates memory"); }
+using (var bounded = new PacketReader(new MemoryStream(new byte[4])))
+{
+    try { bounded.ReadBytes(1_000_000_000); Check(false, "hostile byte-array length rejected"); }
+    catch (InvalidDataException) { Check(true, "packet byte-array allocations cannot exceed the actual datagram"); }
+}
+var window = new ReceiveWindow();
+window.Receive(2); window.Receive(4);
+Check(window.Contiguous == 2 && window.Missing().SequenceEqual(new uint[] { 3 }), "a gap is requested and never acknowledged past");
+window.Receive(3);
+Check(window.Contiguous == 4 && window.Missing().Count == 0 && !window.Receive(3), "late delivery closes the gap; duplicate packets cannot repeat actions");
+Check(!window.Receive(uint.MaxValue) && window.Contiguous == 4, "an out-of-window sequence cannot expand receive memory or jump the acknowledgement");
+var queue = new BlobQueue();
+NetBlobFrag Fragment(ulong sequence, ushort index = 0, ushort count = 1) => new() {
+    blobId = new(NetBlobId.Flag.NONE, OrderingType.UNORDERED, 0, sequence), fragIndex = index, fragCount = count,
+    queueId = NetQueue.EVENT, payload = [(byte)sequence] };
+queue.Add(Fragment(1)); queue.Add(Fragment(1));
+Check(!queue.TryDequeue(out _), "complete messages wait for a missing predecessor");
+queue.Add(Fragment(0));
+Check(queue.TryDequeue(out var zero) && zero.payload[0] == 0 && queue.TryDequeue(out var one) && one.payload[0] == 1 && !queue.TryDequeue(out _),
+    "reordered messages are delivered once, in order");
+try { queue.Add(Fragment(2, 5, 2)); Check(false, "invalid fragment index rejected"); }
+catch (InvalidDataException) { Check(true, "invalid fragment index rejected before assembly"); }
+queue.Add(Fragment(2, 0, 2));
+try { queue.Add(Fragment(2, 1, 3)); Check(false, "conflicting fragments rejected"); }
+catch (InvalidDataException) { Check(true, "a fragment cannot change a message's declared count"); }
+var hero = new SavedCharacter { Level = 10 };
+var enemy = new WorldActor { Type = 0x1004F, Level = 10, At = new(0x75B90031, 10, 10, 10, 0), SpawnAt = new(0x75B90031, 10, 10, 10, 0), Homesick = 8 };
+var chance = CombatRules.PlayerHitChance(hero, enemy);
+hero.Skills[7] = 20;
+Check(CombatRules.PlayerHitChance(hero, enemy) > chance, "raising the matching attack rating improves hit chance at the same player level");
+Check(CombatRules.PlayerHitChance(hero, enemy, 12, 13) == chance, "raising melee rating does not improve missile hit chance");
+enemy.At = enemy.At with { X = 25 };
+Check(CreatureAggression.BeyondLeash(enemy) && !CreatureAggression.AtHome(enemy), "leash and home checks use the creature's spawn position");
+
+using (var receiving = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
+using (var sending = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
+{
+    receiving.Bind(new IPEndPoint(IPAddress.Loopback, 0)); receiving.ReceiveTimeout = 2000;
+    var c = new Connection(1, 1, "test", (IPEndPoint)receiving.LocalEndPoint!); c.Connect();
+    c.Send(Script2002.Chat("reliable-original")); c.Flush(sending, 100, .1f);
+    var buffer = new byte[2048]; int length = receiving.Receive(buffer);
+    var original = buffer[..length]; var sequence = BitConverter.ToUInt32(original);
+    c.Flush(sending, 103, 3);
+    length = receiving.Receive(buffer);
+    Check(BitConverter.ToUInt32(buffer) == sequence && (BitConverter.ToUInt32(buffer, 4) & 1) != 0,
+        "unacknowledged server traffic is resent after a timeout, retaining its packet sequence");
+    c.Acknowledge(sequence); c.Flush(sending, 106, 6);
+    var retransmitted = false;
+    while (receiving.Available > 0) { receiving.Receive(buffer); retransmitted |= BitConverter.ToUInt32(buffer) == sequence && (BitConverter.ToUInt32(buffer, 4) & 1) != 0; }
+    Check(!retransmitted, "acknowledging a packet ends its scheduled retransmissions");
+}
+if (args.Length < 2) { Console.WriteLine("Supply <server.exe> <game directory> for game-data and integration checks."); return failures == 0 ? 0 : 1; }
+var game = args[1];
+var world = WorldPopulation.Load(game);
+foreach (var e in new uint[] { 0x470012FD, 0x4700131B })
+    foreach (var n in world.Actors.Values.Where(a => a.Entity == e).Take(2)) Console.WriteLine($"Game-report NPC: {n.Name}, {n.At}");
+Check(world.Skills.ContainsKey(10), "the reported Raise request names a real native skill");
+using (var bytes = new MemoryStream())
+{
+    using (var writer = new AC2Writer(bytes)) QuestJournalWire.Write(writer, new SavedQuestJournal {
+        Id = 42, Title = "Legacy quest", Text = "Still underway", Status = 0x10000001, Phase = 2 });
+    using var reader = new AC2Reader(new MemoryStream(bytes.ToArray()));
+    reader.ReadUInt32(); _ = new StringInfo(reader); reader.ReadUInt32();
+    var status = reader.ReadUInt32(); var phase = reader.ReadUInt32();
+    // Installed client 6330 at 0x59DE50 uses equality, not a high-bit mask.
+    Check(status == 0x10000000 && phase == 2,
+        "legacy quest status is normalized to the client's exact Underway value; phase stays separate");
+}
+var scratch = Path.Combine(Path.GetTempPath(), "modac2-grade2-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(scratch);
+var file = Path.Combine(scratch, "characters.json");
+hero = new SavedCharacter { Id = new InstanceId(InstanceId.IdType.Player, 1).id, Account = ReplayClient.Account, Name = "Grade Walker",
+    Species = SpeciesType.Human, Sex = SexType.Male, Class = ClassType.Warrior, Implement = 2, Level = 20, Health = 500, MaxHealth = 620,
+    Vigor = 670, MaxVigor = 670, Experience = PlayerProgression.ForNumber(20).Experience, AvailableExperience = 10000, SkillCredits = 20,
+    Skills = new() { [10] = 1, [0xB0] = 1, [0xCF] = 1, [0x60] = 1, [0x343] = 1, [0x55] = 1 } };
+File.WriteAllText(file, JsonSerializer.Serialize(new[] { hero }));
+var saveStore = new CharacterStore(file);
+saveStore.All.Single().Gold = 111; saveStore.Save();
+using (var lockedTemporary = new FileStream(file + ".tmp", FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+{
+    saveStore.All.Single().Gold = 222;
+    try { saveStore.Save(); Check(false, "a locked temporary save leaves the last durable character file intact"); }
+    catch (IOException) { Check(JsonSerializer.Deserialize<List<SavedCharacter>>(File.ReadAllText(file))!.Single().Gold == 111,
+        "a locked temporary save leaves the last durable character file intact"); }
+}
+saveStore.Save();
+Check(JsonSerializer.Deserialize<List<SavedCharacter>>(File.ReadAllText(file))!.Single().Gold == 222,
+    "the save succeeds after the temporary lock is released");
+using var server = new Process { StartInfo = new ProcessStartInfo(Path.GetFullPath(args[0])) {
+    UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true } };
+var port = args.Length > 2 ? int.Parse(args[2]) : 29910;
+foreach (var a in new[] { "--bind", "127.0.0.1", "--port", port.ToString(), "--dats", game, "--data", file, "--dev", "--movecheck", "log", "--live-now", "2026-12-05 12:00" }) server.StartInfo.ArgumentList.Add(a);
+server.Start(); var stdout = server.StandardOutput.ReadToEndAsync(); var stderr = server.StandardError.ReadToEndAsync();
+try
+{
+    var limit = DateTime.UtcNow.AddSeconds(25);
+    while (!server.HasExited && !System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveUdpListeners().Any(e => e.Port == port + 1) && DateTime.UtcNow < limit) Thread.Sleep(100);
+    using var client = new ReplayClient(port);
+    Check(client.Connect() is null && client.EnterWorld(new InstanceId(hero.Id)), "an existing saved character enters the upgraded server");
+    client.SceneRenderingComplete(); client.Collect(1);
+    bool Said(string s) => Wire.Chats(client.Inbox).Any(t => t.Contains(s, StringComparison.OrdinalIgnoreCase));
+    void Say(string s) { client.Drain(); client.Script(Wire.SayRequest, Wire.Text(s)); }
+    SavedCharacter Saved() => JsonSerializer.Deserialize<List<SavedCharacter>>(File.ReadAllText(file))!.Single();
+    client.Drain(); client.Script(Wire.RaiseRequest, Wire.Integer(10));
+    Check(client.WaitFor(() => Said("is now rank 2"), 3) && Saved().Skills[10] == 2 && Saved().AvailableExperience < 10000,
+        "the exact real-game Raise request spends XP and saves the new skill rank");
+    Check(Wire.Calls(client.Inbox).Any(c => c.Function == 0x82140011), "a skill raise sends the native incremental UI refresh");
+    var info = Wire.Calls(client.Inbox).Last(c => c.Function == 0x82140011 && c.Args.Length >= 68 && BitConverter.ToUInt32(c.Args, 64) == 10);
+    var allocated = Saved().SkillExperience[10];
+    Check(allocated != Saved().Skills[10] && BitConverter.ToUInt32(info.Args, 36) == allocated,
+        "native SkillInfo field 2 carries allocated XP, from which the client calculates rank and the next Raise cost");
+    client.DropNextMessageDatagram = true;
+    client.Drain(); client.Script(Wire.SayRequest, Wire.Text("@skills"));
+    client.Script(Wire.SayRequest, Wire.Text("@journal"));
+    Check(client.WaitFor(() => Said("Your skills") && Said("Quest journal"), 5), "a dropped incoming action is NACKed, recovered, and followed by the queued action");
+    bool RechargeInfo() => Wire.Calls(client.Inbox).Any(c => c.Function == 0x82140011 && c.Args.Length >= 68 &&
+        BitConverter.ToUInt32(c.Args, 64) == 0x55 && (BitConverter.ToUInt32(c.Args, 40) & 32) != 0 &&
+        BitConverter.ToDouble(c.Args, 28) >= 0);
+    client.Drain(); client.Script(Wire.UseSkillRequest, Wire.UseSkill(1, 0x55, hero.Id));
+    Check(client.WaitFor(RechargeInfo, 3), "a successful skill sends native recharge time and the last-used flag");
+    Say($"@glyph {world.Glyphs.Vaults[0].Key}");
+    Check(client.WaitFor(() => Wire.Calls(client.Inbox).Any(c => c.Function == Wire.InitializeCall) && RechargeInfo(), 3),
+        "an inventory refresh restores active recharge metadata after replacing the repository");
+    Say("@goto Thorsten Cragstone");
+    Check(client.WaitFor(() => Said("You travel to"), 4), "the test finds the reported NPC interaction path");
+    var travel = Wire.Chats(client.Inbox).FirstOrDefault(t => t.Contains("You travel to")) ?? "";
+    var match = Regex.Match(travel, @"object 0x([0-9A-F]{16})");
+    var npc = match.Success ? Convert.ToUInt64(match.Groups[1].Value, 16) : 0;
+    client.Collect(5.2); client.Drain(); client.Script(Wire.UseRequest, Wire.UseObject(npc, hero.Id));
+    Check(client.WaitFor(() => Said("Quest accepted: Mandibles"), 3), "double-clicking a nearby person grants their quest and responds");
+    client.Collect(.3);
+    Check(Said("@reply") && Wire.Calls(client.Inbox).Count(c => c.Function == Wire.UsedCall) == 1,
+        "NPC interaction offers numbered choices and releases the pending use exactly once");
+    var update = Wire.Calls(client.Inbox).LastOrDefault(c => c.Function == 0x82130024);
+    var journalOk = false;
+    if (update.Args is { Length: > 32 } a)
+    {
+        using var r = new AC2Reader(new MemoryStream(a));
+        journalOk = r.ReadUInt32() == 1 && r.ReadUInt32() == 0;
+        foreach (var word in new uint[] { 5, 1, 1, 0x44000100, 0, 0xFFFF00A0 }) journalOk &= r.ReadUInt32() == word;
+        var qid = r.ReadUInt32(); var title = new StringInfo(r).literalValue;
+        r.ReadUInt32(); var status = r.ReadUInt32(); r.ReadUInt32(); var text = new StringInfo(r).literalValue;
+        r.ReadDouble(); r.ReadDouble(); r.ReadUInt32(); r.ReadDouble(); r.ReadDouble();
+        journalOk &= r.ReadUInt32() == 0 && r.ReadUInt32() == 1 && r.ReadUInt32() == 0x10000000 && r.BaseStream.Position == a.Length &&
+            title == "Mandibles for the Mason" && status == 0x10000000 && text!.Contains("0/4") && Saved().QuestJournal.ContainsKey(qid);
+    }
+    Check(journalOk, "quest acceptance uses the independently decoded 6330 journal format and persists its progress");
+    Say("@reply 1"); Check(client.WaitFor(() => Said("Thorsten"), 3), "numbered conversation replies remain usable after the double-click");
+    // 0.4.38 ("unclutter the journal"): one short line per quest, the giver by name and town instead of cell and coordinates.
+    Say("@journal"); Check(client.WaitFor(() => Said("0/4") && Said("(Thorsten Cragstone") && !Said("Giver: "), 3),
+        "the journal shows objective progress and who gave it, in one short line");
+    Say("@quests abandon Mandibles for the Mason");
+    Check(client.WaitFor(() => Said("You give up"), 3) && Saved().ActiveHunts.Count == 0 && Saved().QuestJournal.Count == 0 &&
+        Wire.Calls(client.Inbox).Any(c => c.Function == 0x82130024), "abandoning removes the native and persisted journal entries together");
+    using var malformed = new UdpClient(); malformed.Send(new byte[20], 20, new IPEndPoint(IPAddress.Loopback, port + 1));
+    Say("@skills"); Check(client.WaitFor(() => Said("Your skills"), 3) && !server.HasExited, "malformed datagrams do not stop another player's session");
+    ScriptLibrary.Audit(client.Transcript, game, Check);
+    client.Logoff();
+}
+finally
+{
+    server.StandardInput.WriteLine("stop"); server.StandardInput.Flush();
+    if (!server.WaitForExit(10000)) server.Kill(true);
+    File.WriteAllText(Path.Combine(scratch, "server.log"), stdout.Result + stderr.Result);
+    Console.WriteLine($"Evidence: {scratch}");
+}
+Console.WriteLine(failures == 0 ? "ALL PASSED" : $"{failures} FAILED");
+return failures == 0 ? 0 : 1;

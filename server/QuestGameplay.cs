@@ -48,6 +48,7 @@ internal sealed partial class GameServer
                 return true;
             }
             character.ActiveHunts[next.Id] = new ActiveHunt { StartedAt = now };
+            UpdateJournal(client, next, 0x10000000);
             _characters.Save();
             client.Send(Script2002.Chat($"{(next.Kind == QuestGoal.Kill ? "Hunt" : "Quest")} accepted: {next.Title}. {next.Text}", 8));
             // (Counted again: a chain's next quest has just opened.)
@@ -80,6 +81,8 @@ internal sealed partial class GameServer
             var active = _world?.Population.HuntQuests.FirstOrDefault(quest => quest.Id == id);
             if (active is not null && (active.LimitSeconds == 0 || now - progress.StartedAt < TimeSpan.FromSeconds(active.LimitSeconds))) continue;
             character.ActiveHunts.Remove(id);
+            character.QuestJournal.Remove(id);
+            if (active is not null) UpdateJournal(client, active, 0x40000000);
             _characters.Save();
             if (active is not null) client.Send(Script2002.Chat($"The time for {active.Title} has expired."));
         }
@@ -101,6 +104,7 @@ internal sealed partial class GameServer
         if (quest.Kind == QuestGoal.Collect) TakeQuestItems(client, character, quest);
         character.ActiveHunts.Remove(quest.Id);
         character.HuntCompletions[quest.Id] = now;
+        UpdateJournal(client, quest, 0x30000000);
         var experience = HuntReward(quest, character);
         AwardExperience(client, character, experience);
         var given = reward is not null ? GiveItem(client, character, reward) : null;
@@ -162,12 +166,14 @@ internal sealed partial class GameServer
             {
                 case QuestGoal.Kill when progress.Kills < quest.Goal && quest.Targets.Contains(creature.Entity):
                     progress.Kills++;
+                    UpdateJournal(client, quest);
                     client.Send(Script2002.Chat($"{quest.Title}: {progress.Kills}/{quest.Goal} creatures defeated.", 8));
                     _characters.Save();
                     break;
                 case QuestGoal.Warden when progress.Kills < quest.Goal &&
                                            creature.WardenOf?.Equals(quest.Dungeon, StringComparison.OrdinalIgnoreCase) == true:
                     progress.Kills = quest.Goal;
+                    UpdateJournal(client, quest);
                     client.Send(Script2002.Chat($"{quest.Title}: the warden of {quest.Dungeon} is defeated. Return to the one who sent you.", 8));
                     _characters.Save();
                     break;
@@ -233,6 +239,8 @@ internal sealed partial class GameServer
     /// </summary>
     private bool HandleQuestCommand(Connection client, string text)
     {
+        if (text.Trim().Equals("@journal", StringComparison.OrdinalIgnoreCase) && client.Playing is not null)
+        { TellJournal(client); return true; }
         // @quests retail [WORD]: Asheron's Call 2's own quests in play (RetailQuestGameplay.cs) and who offers each.
         var command = text.Trim();
         if (command.StartsWith("@quests retail", StringComparison.OrdinalIgnoreCase) && client.Playing is not null && _world is not null)
@@ -266,6 +274,7 @@ internal sealed partial class GameServer
                 return true;
             }
             quitter.ActiveHunts.Remove(matching[0].Id);
+            UpdateJournal(client, matching[0], 0x50000000);
             _characters.Save();
             client.Send(Script2002.Chat($"You give up {matching[0].Title}. Whoever gave it to you can give it again.", 8));
             return true;
@@ -283,8 +292,8 @@ internal sealed partial class GameServer
             if (_world.Population.HuntQuests.FirstOrDefault(q => q.Id == id) is not { } quest) continue;
             var giver = _world.Population.Actors.Values.FirstOrDefault(a => a.IsNpc && WorldPopulation.NpcIdentity(a) == quest.Npc);
             var done = Progress(character, quest, progress);
-            client.Send(Script2002.Chat($"{quest.Title}: {Objective(quest, done)}" + (done >= quest.Goal ? $". Return to {giver?.Name ?? "the one who sent you"}." : ".") +
-                                        $" ({quest.Text})", 8));
+            // One short line per quest (0.4.38, "unclutter the journal"): the full text is in the game's Quest window.
+            client.Send(Script2002.Chat($"{quest.Title}: {Objective(quest, done)}" + (done >= quest.Goal ? $". Return to {giver?.Name ?? "the one who sent you"}." : "."), 8));
         }
         return true;
     }

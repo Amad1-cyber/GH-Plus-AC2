@@ -17,6 +17,8 @@ internal sealed class Connection
     private readonly Dictionary<OrderingType, ushort> _orderingStamps = new();
     private readonly Queue<NetBlobFrag> _outgoingFrags = new();
     private readonly Dictionary<uint, NetPacket> _sent = new();
+    private readonly Dictionary<uint, float> _sentAt = new();
+    private float _nextResendCheck, _nextNackTime;
 
     private ISAAC? _outgoingIsaac;
     private uint _packetSeq;
@@ -44,11 +46,14 @@ internal sealed class Connection
     public uint OutgoingSeed { get; }
     public uint IncomingSeed { get; }
     public bool Connected { get; private set; }
-    public uint HighestReceivedSeq { get; set; }
+    public ReceiveWindow Received { get; } = new();
+    public uint HighestReceivedSeq => Received.Contiguous;
     public float LastHeard { get; set; }
     public float? EchoLocalTime { get; set; }
     public float EchoServerTime { get; set; }
     public BlobQueue Incoming { get; } = new();
+    public int OutstandingPackets => _sent.Count;
+    public int MissingPackets => Received.Missing().Count;
 
     /// <summary>The character this client is playing, while in the world.</summary>
     public SavedCharacter? Playing { get; set; }
@@ -104,6 +109,7 @@ internal sealed class Connection
     public float ExperienceAgainAt { get; set; }
     public uint CombatMode { get; set; } = 0x40000001;
     public Dictionary<ulong, int> NpcTopicIndex { get; } = new();
+    public ulong ConversationNpc { get; set; }
     /// <summary>When each NPC last greeted this player, and when the next greeting may come (see GameServer.GreetNearby).</summary>
     public Dictionary<ulong, float> GreetedBy { get; } = new();
     public float NextGreeting { get; set; }
@@ -122,7 +128,6 @@ internal sealed class Connection
         Connected = true;
         _outgoingIsaac = new ISAAC(OutgoingSeed);
         _packetSeq = 1;
-        HighestReceivedSeq = 1;
     }
 
     /// <summary>Ordered messages restart their numbering when a character enters the world.</summary>
@@ -155,6 +160,17 @@ internal sealed class Connection
 
     public void Flush(Socket socket, double serverTime, float elapsed)
     {
+        if (Connected && elapsed >= _nextResendCheck)
+        {
+            _nextResendCheck = elapsed + 0.5f;
+            foreach (var seq in _sent.Keys.Where(s => elapsed - _sentAt.GetValueOrDefault(s) >= 2).Take(16).ToArray())
+            { Resend(socket, seq); _sentAt[seq] = elapsed; }
+        }
+        if (Connected && elapsed >= _nextNackTime && Received.Missing() is { Count: > 0 } missing)
+        {
+            _nextNackTime = elapsed + 0.5f;
+            SendPacket(socket, serverTime, elapsed, new NetPacket { nacksHeader = missing });
+        }
         while (Connected && (EchoLocalTime is not null || elapsed > _nextAckTime ||
                              elapsed > _nextTimeSyncTime || _outgoingFrags.Count > 0))
         {
@@ -171,7 +187,9 @@ internal sealed class Connection
         if (Connected)
         {
             packet.flags |= NetPacket.Flag.ENCRYPTED_CHECKSUM;
-            var remaining = NetPacket.MAX_SIZE - 20;
+            // Reserve optional headers already carried by a NACK/disconnect packet before packing fragments.
+            var remaining = NetPacket.MAX_SIZE - 20 - (packet.nacksHeader is { } nacks ? 4 + nacks.Count * 4 : 0)
+                - (packet.disconnectErrorHeader is not null ? 8 : 0);
 
             if (_outgoingFrags.Count > 0)
             {
@@ -197,7 +215,7 @@ internal sealed class Connection
             }
             if (remaining > 8 && EchoLocalTime is { } localTime)
             {
-                packet.echoResponseHeader = new() { localTime = localTime, holdingTime = EchoServerTime - elapsed };
+                packet.echoResponseHeader = new() { localTime = localTime, holdingTime = Math.Max(0, elapsed - EchoServerTime) };
                 EchoLocalTime = null;
             }
 
@@ -211,17 +229,21 @@ internal sealed class Connection
         if (packet.seq == 0)
             packet.seq = _packetSeq;
         if (packet.flags.HasFlag(NetPacket.Flag.ENCRYPTED_CHECKSUM))
+        {
+            if (_sent.Count >= 8192) throw new InvalidDataException("Client is not acknowledging reliable traffic.");
             _sent[packet.seq] = packet;
+            _sentAt[packet.seq] = elapsed;
+        }
 
         Write(socket, packet);
     }
 
     public void Acknowledge(uint seq)
     {
-        for (var i = _highestAckedSeq + 1; i <= seq && seq <= _packetSeq; i++)
-            _sent.Remove(i);
-        if (seq <= _packetSeq)
-            _highestAckedSeq = Math.Max(_highestAckedSeq, seq);
+        if (seq > _packetSeq || seq <= _highestAckedSeq) return;
+        foreach (var key in _sent.Keys.Where(s => s <= seq).ToArray())
+        { _sent.Remove(key); _sentAt.Remove(key); }
+        _highestAckedSeq = seq;
     }
 
     public void Resend(Socket socket, uint seq)

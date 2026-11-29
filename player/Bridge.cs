@@ -25,6 +25,8 @@ namespace MODAC2.Player
     {
         private CancellationTokenSource? _stop;
         private Task<int>? _running;
+        private Action<string, bool>? _watch;
+        public event Action<string>? Disconnected;
 
         public int Port { get; private set; }
         public bool Running => _running is { IsCompleted: false };
@@ -45,20 +47,25 @@ namespace MODAC2.Player
                 if (line.Contains(TunnelLink.JoinedText)) outcome.TrySetResult(null);
                 else if (warning) lastWarning = line;
             }
-            Log.Written += Watch;
+            _watch = Watch;
+            Log.Written += _watch;
             try
             {
                 _stop = new CancellationTokenSource();
                 var client = new TunnelClient(endpoint, token, Port, account, secret.Password);
                 var stop = _stop.Token;
                 _running = Task.Run(() => client.RunAsync(stop));
-                _ = _running.ContinueWith(_ => outcome.TrySetResult(lastWarning ?? "The connection to the world ended."), TaskScheduler.Default);
+                _ = _running.ContinueWith(_ =>
+                {
+                    var reason = lastWarning ?? "The connection to the world ended.";
+                    if (!outcome.TrySetResult(reason) && !stop.IsCancellationRequested) Disconnected?.Invoke(reason);
+                }, TaskScheduler.Default);
                 var finished = await Task.WhenAny(outcome.Task, Task.Delay(TimeSpan.FromSeconds(30), cancel));
                 if (finished != outcome.Task) { Stop(); return cancel.IsCancellationRequested ? "Cancelled." : "The world did not answer in time."; }
                 if (outcome.Task.Result is { } failure) { Stop(); return failure; }
                 return null;
             }
-            finally { Log.Written -= Watch; }
+            catch { Stop(); throw; }
         }
 
         public void Stop()
@@ -67,6 +74,7 @@ namespace MODAC2.Player
             try { _running?.Wait(TimeSpan.FromSeconds(5)); } catch (AggregateException) { }
             _stop?.Dispose();
             _stop = null; _running = null;
+            if (_watch is not null) { Log.Written -= _watch; _watch = null; }
         }
 
         public void Dispose() => Stop();

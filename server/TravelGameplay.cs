@@ -81,7 +81,10 @@ internal sealed partial class GameServer
         if (_world is null || !_world.Population.Actors.TryGetValue(id, out var actor) || !client.Visible.Contains(id))
         { client.Send(Script2002.Chat("That world object is not available.")); return; }
         if (character.Health == 0) { client.Send(Script2002.Chat("You cannot use world objects while dead.")); return; }
-        if (WorldPopulation.Distance(Position(character), actor.At) > 4) { client.Send(Script2002.Chat("Move closer to use that object.")); return; }
+        if (WorldPopulation.Distance(Position(character), actor.At) > (actor.IsNpc ? 8 : 4))
+        { client.Send(Script2002.Chat(actor.IsNpc
+            ? $"Move closer (within 8 metres) to talk to {actor.Name}; you are {WorldPopulation.Distance(Position(character), actor.At):0} metres away."
+            : "Move closer to use that object.", 8)); return; }
         if (client.WorldUseReadyAt > Elapsed)
         {
             // The game sends one use per double-click; a second one on the corpse whose window was just sent gets that
@@ -129,6 +132,7 @@ internal sealed partial class GameServer
         else if (actor.IsNpc)
         {
             Select(client, actor.Id);
+            client.ConversationNpc = actor.Id;
             var questHandled = UseHuntNpc(client, actor);
             var shopOpened = !questHandled && OpenNpcShop(client, actor);
             if (!questHandled && !shopOpened && actor.Topics.Count > 0)
@@ -149,7 +153,7 @@ internal sealed partial class GameServer
             }
             else if (!questHandled && !shopOpened)
                 client.Send(Script2002.Chat($"{actor.Name}: Welcome to Kingsland. Use @topics to ask about adventuring, travel, skills and the world.", 8));
-            client.Send(Script2002.Chat("Ask more: @topics lists subjects; @ask SUBJECT asks this NPC. @talk repeats the conversation.", 8));
+            TellConversationChoices(client, actor);
             client.WorldUseReadyAt = Elapsed + 0.25f;
         }
     }

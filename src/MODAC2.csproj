@@ -15,7 +15,7 @@
 
     <!-- Version is edited here (MOD-AC2S Player reads it from here too). The build count lives in ..\build.number and is
          advanced by build.cmd. -->
-    <VersionPrefix>0.4.34</VersionPrefix>
+    <VersionPrefix>0.4.38</VersionPrefix>
     <BuildNumber Condition="'$(BuildNumber)' == ''">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\build.number').Trim())</BuildNumber>
     <FileVersion>$(VersionPrefix).$(BuildNumber)</FileVersion>
     <InformationalVersion>$(VersionPrefix)+build.$(BuildNumber)</InformationalVersion>
@@ -23,6 +23,9 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="WorldCraftTests" />
+    <ProjectReference Include="..\shared\MODAC2.WorldCraft.csproj" />
+    <Compile Include="..\ui\ConnectionProgressForm.cs" Link="ConnectionProgressForm.cs" />
     <EmbeddedResource Include="Assets\launcher-artwork.png" LogicalName="MODAC2.LauncherArtwork.png" />
     <!-- The join-link format is shared with the server so the two can never disagree. -->
     <Compile Include="..\server\Tunnel\TunnelLink.cs" Link="TunnelLink.cs" />

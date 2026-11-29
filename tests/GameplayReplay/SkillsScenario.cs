@@ -21,6 +21,8 @@ internal static class SkillsScenario
 
         // ---- what the installed data says ------------------------------------------------------------
         var (skills, tables) = Load(worldPath, gameDirectory);
+        Wire.RankFromAllocatedExperience = (id, xp) => skills.TryGetValue(id, out var s) && tables.TryGetValue(s.Curve, out var curve)
+            ? curve.RankFor(xp, s.Cap) : 1;
         Check(skills.Count > 800 && tables.Count == 12, $"the game data defines {skills.Count} skills and {tables.Count} advancement tables");
         bool EasyHumanSkill(SkillDefinition s) =>
             s.Species is 0 or 1 && s.Untrainable && !s.NotTrainableByPlayer && !s.CannotRaise && s.Level == 2 && s.Credits == 1 &&
@@ -86,7 +88,7 @@ internal static class SkillsScenario
 
         // ---- requirements are checked ----------------------------------------------------------------------
         var m = Ask(Wire.TrainRequest, Wire.Integer(a.Id));
-        Check(Said(m, "needs level 2") && Book(m).Ranks.Count == 0, $"a level 1 character cannot train a level 2 skill ({Heard(m)})");
+        Check(Said(m, "needs level 2") && !Book(m).Ranks.ContainsKey(a.Id), $"a level 1 character cannot train a level 2 skill ({Heard(m)})");
 
         // ---- experience, levels and credits -----------------------------------------------------------------
         m = Ask(Wire.SayRequest, Wire.Text("@xp 100"));
@@ -117,6 +119,8 @@ internal static class SkillsScenario
         Check(Said(m, $"{aName} is now rank 2") && Book(m).Ranks.GetValueOrDefault(a.Id) == 2 && viaChat.Available == available - firstRaise && viaChat.Total == total,
             $"@raise {aName} raises it to rank 2 for the table's {firstRaise} experience, like the Skills window's Raise ({Heard(m)})");
         available -= firstRaise;
+        Check(Book(m).AllocatedExperience.GetValueOrDefault(a.Id) == firstRaise,
+            "the full skill repository sends invested XP rather than rank in SkillInfo field 2");
 
         // ---- raising: each rank costs what the advancement table says ---------------------------------------
         ulong spent = firstRaise; uint rank = 2; var raised = 1;
@@ -129,7 +133,8 @@ internal static class SkillsScenario
             book = Book(m);
             var after = Experience(m, (total, available));
             var expectedAvailable = available - cost.Value;
-            costsMatch &= Said(m, "is now rank") && book.Ranks.GetValueOrDefault(a.Id) == rank + 1 && after.Available == expectedAvailable && after.Total == total;
+            costsMatch &= Said(m, "is now rank") && book.Ranks.GetValueOrDefault(a.Id) == rank + 1 &&
+                book.AllocatedExperience.GetValueOrDefault(a.Id) == spent + cost.Value && after.Available == expectedAvailable && after.Total == total;
             if (!costsMatch) { Note($"raise {raised + 1}: {Heard(m)}; rank {book.Ranks.GetValueOrDefault(a.Id)} (wanted {rank + 1}), available {after.Available} (wanted {expectedAvailable}), total {after.Total} (wanted {total})"); break; }
             spent += cost.Value; available = expectedAvailable; rank++; raised++;
         }
@@ -138,7 +143,8 @@ internal static class SkillsScenario
 
         var next = table.CostToRaise(spent, a.Cap)!.Value;
         m = Ask(Wire.RaiseRequest, Wire.Integer(a.Id));
-        Check(Said(m, $"costs {next} experience") && Book(m).Ranks.Count == 0 && !Wire.ExperienceValues(m).Any(), $"a raise you cannot afford is refused and costs nothing ({Heard(m)})");
+        Check(Said(m, $"costs {next} experience") && Book(m).Ranks.GetValueOrDefault(a.Id) == rank &&
+            Experience(m, (total, available)) == (total, available), $"a raise you cannot afford refreshes the unchanged rank and XP ({Heard(m)})");
         m = Ask(Wire.RaiseRequest, Wire.Integer(0xB0));
         Check(Said(m, "cannot be raised"), $"a skill that cannot be raised is refused ({Heard(m)})");
         m = Ask(Wire.RaiseRequest, Wire.Integer(b.Id));
@@ -167,7 +173,7 @@ internal static class SkillsScenario
         m = Ask(Wire.TrainRequest, Wire.Integer(b.Id));
         Check(Said(m, "You have trained") && Book(m).Ranks.ContainsKey(b.Id), $"another skill can be trained meanwhile ({Heard(m)})");
         m = Ask(Wire.UntrainRequest, Wire.Integer(b.Id));
-        Check(Said(m, "only one skill") && Book(m).Ranks.Count == 0, $"only one skill can be untrained at a time ({Heard(m)})");
+        Check(Said(m, "only one skill") && Book(m).UntrainingSkill == a.Id && Book(m).Ranks.ContainsKey(b.Id), $"only one skill can be untrained at a time ({Heard(m)})");
 
         const uint partial = 30;
         m = Ask(Wire.SayRequest, Wire.Text($"@xp {partial}"));
@@ -231,13 +237,13 @@ internal static class SkillsScenario
             m = Ask(Wire.UntrainRequest, Wire.Integer(parent.Id));
             Check(Book(m).UntrainingSkill == parent.Id, "the raised parent starts untraining");
             m = Ask(Wire.TrainRequest, Wire.Integer(child.Id));
-            Check(Said(m, "being untrained") && Book(m).Ranks.Count == 0,
+            Check(Said(m, "being untrained") && !Book(m).Ranks.ContainsKey(child.Id) && Book(m).UntrainingSkill == parent.Id,
                 "a child cannot be trained while its prerequisite is being untrained");
             Ask(Wire.CancelUntrainRequest, []);
             m = Ask(Wire.TrainRequest, Wire.Integer(child.Id));
             Check(Said(m, "You have trained") && Book(m).Ranks.ContainsKey(child.Id), $"then the child can ({Heard(m)})");
             m = Ask(Wire.UntrainRequest, Wire.Integer(parent.Id));
-            Check(Said(m, "depends on") && Book(m).Ranks.Count == 0, $"a skill another trained skill depends on cannot be untrained ({Heard(m)})");
+            Check(Said(m, "depends on") && Book(m).Ranks.ContainsKey(parent.Id) && Book(m).Ranks.ContainsKey(child.Id), $"a skill another trained skill depends on cannot be untrained ({Heard(m)})");
             m = Ask(Wire.UntrainRequest, Wire.Integer(child.Id));
             Check(Said(m, "is untrained"), "the child is untrained first");
             m = Ask(Wire.UntrainRequest, Wire.Integer(parent.Id));

@@ -259,6 +259,9 @@ internal sealed partial class GameServer
             var packSlot = request.MoveData is null ? character.Items.Count(candidate => candidate.Equipped == 0)
                 : (int)Math.Min(request.TargetSlot, (uint)character.Items.Count(candidate => candidate.Equipped == 0));
             character.Items.Add(owned);
+            if (owned.Quest != 0 && character.ActiveHunts.ContainsKey(owned.Quest) &&
+                _world?.Population.HuntQuests.FirstOrDefault(q => q.Id == owned.Quest) is { } collectQuest)
+                UpdateJournal(client, collectQuest);
             if (request.MoveData is not null) PutInBag(character, owned, packSlot);
             _characters.Save();
             reward.Items.Remove(item);

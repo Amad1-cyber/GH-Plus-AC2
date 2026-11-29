@@ -55,10 +55,15 @@ internal sealed partial class GameServer
             0x8214000C => RaiseSkill(character, skill),
             _ => ("Unsupported skill request.", null)
         };
-        if (error is not null) { client.Send(Script2002.Chat(error)); return; }
+        if (error is not null)
+        {
+            // A rejection must also release the panel's pending update and restore its authoritative XP/rank.
+            SendSkills(client); Script2002.SendExperience(client, character);
+            client.Send(Script2002.Chat(error, 8)); return;
+        }
         RefreshProfession(character);
         _characters.Save();
-        client.Send(Script2002.Skills(character));
+        SendSkills(client);
         Script2002.SendExperience(client, character);
         if (info is not null) client.Send(Script2002.Chat(info, 8));
     }
@@ -136,7 +141,7 @@ internal sealed partial class GameServer
         var name = SkillName(character.UntrainingSkill);
         character.UntrainingSkill = 0;
         _characters.Save();
-        client.Send(Script2002.Skills(character));
+        SendSkills(client);
         client.Send(Script2002.Chat($"You stop untraining {name}. Experience already paid back stays with you.", 8));
     }
 
@@ -167,7 +172,7 @@ internal sealed partial class GameServer
         }
         else SetSpent(character, skill, spent);
         RefreshProfession(character);
-        client.Send(Script2002.Skills(character));
+        SendSkills(client);
         return paid;
     }
 }

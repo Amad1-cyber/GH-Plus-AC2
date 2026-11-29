@@ -15,7 +15,8 @@ internal static class CombatRules
         character.Skills.GetValueOrDefault(11u) * 6.4;
 
     private static double PlayerRating(SavedCharacter character, uint skill) => SkillEffect.Modify(character.Effects, 0x800000 | skill,
-        Math.Max(1, character.Level) * 8.0 + Mastery(character) + character.ProfessionMastery * 2.4);
+        Math.Max(1, character.Level) * 8.0 + character.Skills.GetValueOrDefault(skill) * 4.0 +
+        Mastery(character) + character.ProfessionMastery * 2.4);
     private static double CreatureRating(WorldActor actor, uint skill) =>
         SkillEffect.Modify(actor.Effects, 0x800000 | skill, Math.Max(1, actor.Level) * 8.0);
 

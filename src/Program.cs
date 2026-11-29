@@ -58,6 +58,14 @@ internal static class Program
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
 
+        var editorSnapshot = Array.FindIndex(args, a => a == "--editor-snapshot");
+        if (editorSnapshot >= 0 && editorSnapshot + 1 < args.Length)
+        {
+            var settings = Settings.Load();
+            using var editor = new WorldEditorForm(Path.GetDirectoryName(settings.ServerPath)!, settings.GameDir);
+            editor.Snapshot(args[editorSnapshot + 1]); return 0;
+        }
+
         var snapshot = Array.FindIndex(args, a => a.Equals("--snapshot", StringComparison.OrdinalIgnoreCase));
         if (snapshot >= 0 && snapshot + 1 < args.Length)
         {
@@ -69,7 +77,9 @@ internal static class Program
             return _problems > 0 ? 3 : 0;
         }
 
-        Application.Run(new MainForm(autoPlay: args.Contains("--play", StringComparer.OrdinalIgnoreCase)));
+        using var main = new MainForm(autoPlay: args.Contains("--play", StringComparer.OrdinalIgnoreCase));
+        if (args.Contains("--editor", StringComparer.OrdinalIgnoreCase)) main.Shown += (_, _) => main.OpenWorldEditor();
+        Application.Run(main);
         return 0;
     }
 

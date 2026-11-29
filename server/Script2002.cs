@@ -99,20 +99,25 @@ internal static class Script2002
             Object(0x233, Int(character.SkillCredits), Int(untrainingXp), Int(untraining), Ref(2), Int(0)),
             Native(0x11, table.ToArray())
         };
-        foreach (var (id, rank) in skills)
-            objects.Add(Object(0x231, (0, 0xC3), (0xBFF00000, 0xCD), Int(rank), Int(1),
+        // 6330 SkillInfo word 2 is allocated XP, NOT rank. SkillSystem::1D prints its getter followed by " xp ".
+        foreach (var (id, _) in skills)
+            objects.Add(Object(0x231, (0, 0xC3), (0xBFF00000, 0xCD), Int((uint)Math.Min(uint.MaxValue, character.SkillExperience.GetValueOrDefault(id))), Int(1),
                 (0, 0xC3), (0xBFF00000, 0xCD), Int(0), Int(0), Int(0), Int(id)));
         Graph(data, objects.ToArray());
     }
 
-    internal static RawMessage Skills(SavedCharacter character) =>
-        Call(0x8214000E, Build(data => WriteSkills(data, character)));
+    internal static RawMessage Skills(SavedCharacter character)
+    {
+        character.SkillDisplayNeedsRefresh = true;
+        return Call(0x8214000E, Build(data => WriteSkills(data, character)));
+    }
 
     internal static RawMessage Initialize(SavedCharacter character) => Call(0x82120027, Build(data =>
     {
+        character.SkillDisplayNeedsRefresh = true;
         Integer(data, character.Gold);
         Graph(data, Object(0x1A4, Int(0), Ref(2)), Native(0x11, 0));
-        Graph(data, Native(0xA1, 0));
+        QuestJournalWire.List(data, character);
         Graph(data, Native(0x9B, OptionsWords(character)));
         WriteSkills(data, character);
         Graph(data, Object(0x14F, Ref(Null), Ref(Null), Int(2), Ref(Null), Ref(Null),

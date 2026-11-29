@@ -9,10 +9,17 @@ internal sealed class BlobQueue
 {
     private readonly Dictionary<NetBlobId, NetBlob> _partial = new();
     private readonly PriorityQueue<NetBlob, ulong> _complete = new();
-    private uint _nextSeq;
+    private ulong _nextSeq;
+    private readonly HashSet<ulong> _queued = new();
+    private const int MaxBuffered = 256, MaxFragments = 256;
 
     public void Add(NetBlobFrag frag)
     {
+        var sequence = frag.blobId.sequenceId;
+        if (sequence < _nextSeq || _queued.Contains(sequence)) return;
+        if (sequence - _nextSeq > 4096 || frag.fragCount is 0 or > MaxFragments ||
+            frag.fragIndex >= frag.fragCount || frag.payload.Length > NetBlobFrag.MAX_SIZE)
+            throw new InvalidDataException("Invalid or out-of-window message fragment.");
         if (frag.fragCount == 1)
         {
             Finish(new NetBlob(frag));
@@ -20,9 +27,16 @@ internal sealed class BlobQueue
         }
 
         if (_partial.TryGetValue(frag.blobId, out var blob))
+        {
+            if (blob.fragCount != frag.fragCount || blob.queueId != frag.queueId)
+                throw new InvalidDataException("Conflicting message fragments.");
             blob.addFragment(frag);
+        }
         else
+        {
+            if (_partial.Count + _complete.Count >= MaxBuffered) throw new InvalidDataException("Too many pending messages.");
             _partial[frag.blobId] = blob = new NetBlob(frag);
+        }
 
         if (blob.payload is not null)
         {
@@ -31,7 +45,12 @@ internal sealed class BlobQueue
         }
     }
 
-    private void Finish(NetBlob blob) => _complete.Enqueue(blob, blob.blobId.sequenceId);
+    private void Finish(NetBlob blob)
+    {
+        if (_complete.Count >= MaxBuffered) throw new InvalidDataException("Too many queued messages.");
+        _queued.Add(blob.blobId.sequenceId);
+        _complete.Enqueue(blob, blob.blobId.sequenceId);
+    }
 
     public bool TryDequeue([NotNullWhen(true)] out NetBlob? result)
     {
@@ -39,6 +58,7 @@ internal sealed class BlobQueue
         {
             if (next.blobId.sequenceId > _nextSeq) break;
             _complete.Dequeue();
+            _queued.Remove(next.blobId.sequenceId);
             if (next.blobId.sequenceId < _nextSeq) continue; // duplicate
             _nextSeq++;
             result = next;

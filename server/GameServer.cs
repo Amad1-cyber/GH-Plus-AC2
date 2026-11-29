@@ -24,6 +24,7 @@ internal sealed partial class GameServer : IDisposable
     private ushort _nextId;
     private bool _positionsChanged;
     private float _nextPositionSave;
+    private float _nextSaveWarning;
 
     private const float PositionSaveSeconds = 5;
 
@@ -34,7 +35,7 @@ internal sealed partial class GameServer : IDisposable
     public bool RefuseFastMoves { get; init; } = true;
 
     /// <summary>The world clock at this server's start: how far into its day the world was (see <see cref="WorldClock"/>).</summary>
-    private readonly double _clockStart = WorldClock.StartAt(DateTimeOffset.UtcNow);
+    private double _clockStart = WorldClock.StartAt(DateTimeOffset.UtcNow);
 
     /// <summary>The server time the game is sent (each packet's time sync, and times in messages): the world clock.</summary>
     private double WireTime => _clockStart + _clock.Elapsed.TotalSeconds;
@@ -57,11 +58,13 @@ internal sealed partial class GameServer : IDisposable
         ActivateNpcs();
         ActivateLiveWorld(); // the content updates' quests, equipment and balancing (LiveWorldGameplay.cs)
         ApplyRetailQuests(); // Asheron's Call 2's own quests, from the installed data (RetailQuestGameplay.cs)
+        NamePortals(); // every recorded portal named for where it leads (PortalNames.cs)
         // Kingsland's armour rule (content/combat.json), read now so the start-up log says what is in force.
         _ = Armour;
         // Each dungeon's warden (its strongest creature, made an Elder one).
         CrownDungeonBosses();
         RestoreGroundItems();
+        ActivateWorldCraft();
         Log.Info($"World clock: {WorldClock.Describe(WireTime)}. Day and night carry on across restarts (the hour follows the real clock).");
     }
 
@@ -85,7 +88,17 @@ internal sealed partial class GameServer : IDisposable
 
         while (!cancel.IsCancellationRequested)
         {
-            lock (_gate) Tick();
+            lock (_gate)
+            {
+                try { Tick(); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // A temporarily locked/full save volume must not terminate every player's server thread.
+                    _positionsChanged = true;
+                    if (Elapsed >= _nextSaveWarning)
+                    { _nextSaveWarning = Elapsed + 5; Log.Warn($"World tick could not save; retrying: {ex.Message}"); }
+                }
+            }
             Thread.Sleep(50);
         }
     }
@@ -129,7 +142,8 @@ internal sealed partial class GameServer : IDisposable
 
     private void Handle(byte[] buffer, int length, IPEndPoint from, int localPort)
     {
-        using var reader = new AC2Reader(new MemoryStream(buffer, 0, length));
+        PacketFraming.Validate(buffer.AsSpan(0, length));
+        using var reader = new PacketReader(new MemoryStream(buffer, 0, length));
         var packet = new NetPacket(reader);
 
         if (_verbose)
@@ -189,6 +203,9 @@ internal sealed partial class GameServer : IDisposable
 
     private void HandleData(Connection client, NetPacket packet, IPEndPoint from)
     {
+        // A failed handshake cannot retarget an existing session. Once connected the peer keeps its UDP endpoint.
+        if (client.Connected && !client.Endpoint.Equals(from)) return;
+        if (!client.Connected && (!packet.flags.HasFlag(NetPacket.Flag.CONNECT_ACK) || packet.connectAckHeader != client.Cookie)) return;
         client.Endpoint = from;
         client.LastHeard = Elapsed;
 
@@ -216,6 +233,7 @@ internal sealed partial class GameServer : IDisposable
             }
             Log.Info($"'{client.Account}' completed the handshake.");
             client.Connect();
+            client.Received.Receive(packet.seq);
             client.Send(new WorldNameMsg { worldName = new(_worldName) });
             client.Send(new CliDatInterrogationMsg
             {
@@ -232,8 +250,7 @@ internal sealed partial class GameServer : IDisposable
             client.EchoServerTime = Elapsed;
         }
 
-        if (packet.seq > client.HighestReceivedSeq)
-            client.HighestReceivedSeq = packet.seq;
+        if (!client.Connected || !client.Received.Receive(packet.seq)) return;
         foreach (var frag in packet.frags)
             client.Incoming.Add(frag);
     }
@@ -241,6 +258,7 @@ internal sealed partial class GameServer : IDisposable
     private void Tick()
     {
         var elapsed = Elapsed;
+        TickWorldCraft(elapsed);
         TickGameplay(elapsed);
 
         // A backup copy of the saved characters now and then, made here because this is the thread that saves them
@@ -291,6 +309,7 @@ internal sealed partial class GameServer : IDisposable
             {
                 // One client's bad message or a failed save must not stop the server for the others.
                 Log.Warn($"Error while serving '{client.Account}': {ex.GetType().Name}: {ex.Message}");
+                if (ex is InvalidDataException && ex.Message.Contains("acknowledging reliable traffic")) Remove(client);
             }
         }
     }
@@ -396,6 +415,8 @@ internal sealed partial class GameServer : IDisposable
                     RefreshScene(client);
                     BroadcastLevel(client); // the level, once the game has the object (also after portal travel), to all who see it
                     Script2002.SendExperience(client, shown); // and the experience after it, so the bar is drawn against it
+                    SendSkills(client);
+                    RestoreJournal(client);
                     Log.Info($"{shown.Name} is in the world: the client finished drawing the scene.");
                     // Kingsland's storyline chapter, and any raid or roaming boss under way.
                     TellStory(client);
@@ -433,10 +454,13 @@ internal sealed partial class GameServer : IDisposable
             return;
         }
 
-        var at = character!.Position ?? Appearance.Find(character.Species, character.Sex)!.Start;
+        var at = character!.Position ?? CraftStart(character);
+        character.Position ??= at;
         var starters = Script2002.StarterSkills(character.Species);
         foreach (var skill in starters) character.Skills.TryAdd(skill, 1);
         character.Skills.TryAdd(0x343, 1);
+        foreach (var skill in KnownSkills(character))
+            character.SkillExperience.TryAdd(skill.Id, SpentOn(character, skill));
         RefreshProfession(character);
         if (!character.StarterGearGranted && _world!.Population.Weapons.TryGetValue(character.Species, out var weapons))
         {
@@ -456,6 +480,7 @@ internal sealed partial class GameServer : IDisposable
             character.StarterPotionGranted = true;
         }
         HydrateItems(character);
+        PruneJournal(character, DateTimeOffset.UtcNow); // finished quests leave the journal (QuestJournal.cs)
         character.Instance++;
         if (character.Instance == 0) character.Instance = 1;
         _characters.Save();

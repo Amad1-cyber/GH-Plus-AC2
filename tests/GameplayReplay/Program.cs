@@ -5,8 +5,15 @@ if (args.Length < 3 || !int.TryParse(args[1], out var port))
     return Usage();
 var worldPath = args[2];
 var dataPath = args.Length > 3 ? args[3] : null;
+if (args[0] is "skills" or "skills-resume" && args.Length > 4)
+{
+    var (definitions, tables) = SkillsScenario.Load(worldPath, args[4]);
+    Wire.RankFromAllocatedExperience = (id, xp) => definitions.TryGetValue(id, out var skill) && tables.TryGetValue(skill.Curve, out var table)
+        ? table.RankFor(xp, skill.Cap) : 1;
+}
 return args[0] switch
 {
+    "soak" => SoakScenario.Run(port, dataPath ?? throw new ArgumentException("Soak requires characters.json"), args.Length > 4 ? double.Parse(args[4], System.Globalization.CultureInfo.InvariantCulture) : 14400),
     "combat" => CombatScenario.Run(port, worldPath, dataPath, gameDirectory: args.Length > 4 ? args[4] : null),
     "loot-use" => CombatScenario.Run(port, worldPath, dataPath, useLootItems: true, gameDirectory: args.Length > 4 ? args[4] : null),
     "multiplayer" => MultiplayerScenario.Run(port, worldPath),

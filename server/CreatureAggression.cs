@@ -41,4 +41,6 @@ internal static class CreatureAggression
     /// <summary>Whether the creature has been drawn further from its spawn point than its profile allows.</summary>
     public static bool BeyondLeash(WorldActor creature) =>
         creature.Homesick > 0 && WorldPopulation.Distance(creature.At, creature.SpawnAt) > creature.Homesick;
+
+    public static bool AtHome(WorldActor creature) => WorldPopulation.Distance(creature.At, creature.SpawnAt) <= 0.5f;
 }

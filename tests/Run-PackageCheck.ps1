@@ -26,6 +26,9 @@ Set-Content (Join-Path $fake 'MOD-AC2S.exe.old') 'set aside'
 Set-Content (Join-Path $fake 'server\accounts.json') '{"privateaccount":{"Salt":"c2FsdA=="}}'
 Set-Content (Join-Path $fake 'server\admins.json') '["PrivateAdmin"]'
 Set-Content (Join-Path $fake 'server\bans.json') '{"privatepest":{"Reason":"spam"}}'
+New-Item -ItemType Directory -Force -Path (Join-Path $fake 'server\editor-runtime'), (Join-Path $fake 'server\content\craft-backups') | Out-Null
+Set-Content (Join-Path $fake 'server\editor-runtime\players.json') '[{"Name":"PrivateEditorPlayer"}]'
+Set-Content (Join-Path $fake 'server\content\craft-backups\world-craft-private.json') '{"Private":"old authored world"}'
 
 $out = & (Join-Path $project 'tools\Make-Package.ps1') -DistDir $fake -OutputDir (Join-Path $WorkDir 'release')
 $zip = ($out | Where-Object { $_ -like 'PACKAGE=*' }) -replace '^PACKAGE=', ''
@@ -40,7 +43,7 @@ Check ($files -contains 'MOD-AC2S.exe' -and $files -contains 'server\MODAC2.Serv
        $files -contains 'server\content\world.json' -and $files -contains 'server\content\events.json') 'it holds the launcher, the server, the world content and the events/storyline file'
 Check ($files -contains 'PLAYER-GUIDE.md' -and $files -contains 'README.md') 'it holds the player guide and the README'
 Check ($files -contains 'server\AC2RE-LICENSE.txt' -and $files -contains 'server\PYREALIUM-LICENSE.txt') 'it holds the third-party licences'
-$leaks = $files | Where-Object { $_ -match 'settings\.json$|characters|server\.log|backups|\.old$|\.pdb$|accounts\.json|admins\.json|bans\.json' }
+$leaks = $files | Where-Object { $_ -match 'settings\.json$|characters|server\.log|backups|editor-runtime|\.old$|\.pdb$|accounts\.json|admins\.json|bans\.json' }
 Check (@($leaks).Count -eq 0) "it holds none of this PC's files: settings, saved characters, backups, logs, set-aside copies, symbols, passwords, admins, bans ($(@($leaks) -join ', '))"
 $text = Get-ChildItem $unpacked -Recurse -File -Include *.json, *.md, *.txt | ForEach-Object { Get-Content $_.FullName -Raw }
 Check (-not ($text -match '10\.0\.0\.99|"Private"|privateaccount|PrivateAdmin|privatepest')) "no personal value appears in any packaged text file"

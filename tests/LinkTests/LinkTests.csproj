@@ -13,6 +13,7 @@
     <Compile Include="..\..\server\MovementTracker.cs" Link="MovementTracker.cs" />
     <Compile Include="..\..\server\WorldClock.cs" Link="WorldClock.cs" />
     <Compile Include="..\..\server\Tunnel\AccountPasswords.cs" Link="AccountPasswords.cs" />
+    <Compile Include="..\..\server\Tunnel\AddressGuard.cs" Link="AddressGuard.cs" />
     <Compile Include="..\..\server\Bans.cs" Link="Bans.cs" />
     <Compile Include="..\..\server\AdminRule.cs" Link="AdminRule.cs" />
     <Compile Include="..\..\server\PvpRules.cs" Link="PvpRules.cs" />

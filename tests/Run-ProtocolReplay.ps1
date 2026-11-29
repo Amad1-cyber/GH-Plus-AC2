@@ -3,7 +3,8 @@ param(
     [int]$Port = 29240,
     [switch]$SkipLauncherCheck,
     [switch]$GameplayOnly,
-    [string]$StartPhase = 'keep'
+    [string]$StartPhase = 'keep',
+    [string[]]$OnlyPhases = @()
 )
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
@@ -19,13 +20,15 @@ $server = $null
 $phases = @('keep', 'names', 'resume', 'gameplay', 'loot-use', 'skills', 'skills-resume', 'hotbar', 'multiplayer', 'equipment', 'travel', 'creature', 'aggression', 'places', 'npcs', 'npc-life', 'chat-npcs', 'dungeons', 'events', 'movement', 'penalties', 'effects', 'social', 'society', 'kin-loot', 'live', 'quests', 'pvp', 'admin', 'recall-save', 'recall-resume')
 $startIndex = [Array]::IndexOf($phases, $StartPhase)
 if ($startIndex -lt 0) { throw "Unknown starting phase '$StartPhase'." }
+foreach ($requested in $OnlyPhases) { if ($phases -notcontains $requested) { throw "Unknown phase '$requested'." } }
+$selectedPhases = @($phases[$startIndex..($phases.Count - 1)] | Where-Object { $OnlyPhases.Count -eq 0 -or $OnlyPhases -contains $_ })
 # Windows PowerShell 5.1 writes a UTF-8 byte-order mark into a redirected child's stdin as soon as the child starts
 # when the console is in code page 65001. The server would then read "<BOM>stop" instead of "stop" and never
 # shut down, so the child gets BOM-free UTF-8 for the duration of the test.
 $savedInputEncoding = [Console]::InputEncoding
 try { [Console]::InputEncoding = New-Object Text.UTF8Encoding($false) } catch { }
 try {
-foreach ($phase in $phases[$startIndex..($phases.Count - 1)]) {
+foreach ($phase in $selectedPhases) {
   $stdout = $null
   $stderr = $null
   if ($phase -eq 'names') {
@@ -120,6 +123,10 @@ foreach ($phase in $phases[$startIndex..($phases.Count - 1)]) {
     if ($stderr) { [IO.File]::WriteAllText("$evidence\$phase-server.err", $stderr.Result) }
     if ($server) { $server.Dispose() }
   }
+}
+if ($OnlyPhases.Count -gt 0) {
+    Write-Output "Selected replay phases passed: $($selectedPhases -join ', '). Evidence: $evidence"
+    return
 }
 # Every server start backs up the saved characters when they changed; the phases above changed them many times.
 $backups = @(Get-ChildItem (Join-Path $evidence 'backups') -Filter 'characters-*.json' -ErrorAction SilentlyContinue)

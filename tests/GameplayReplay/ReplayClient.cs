@@ -42,6 +42,11 @@ internal sealed class ReplayClient : IDisposable
     private readonly Dictionary<NetBlobId, NetBlob> _partial = new();
     private ushort _netId;
     private uint _seq, _blobSeq;
+    private uint _serverAck = 1;
+    private readonly HashSet<uint> _serverAhead = new();
+    private readonly HashSet<ulong> _seenBlobs = new();
+    private readonly Dictionary<uint, byte[]> _sentPackets = new();
+    public bool DropNextMessageDatagram { get; set; }
 
     /// <summary>Messages received and not yet consumed.</summary>
     public List<byte[]> Inbox { get; } = new();
@@ -85,7 +90,10 @@ internal sealed class ReplayClient : IDisposable
         using var w = new BinaryWriter(ms);
         w.Write(++_seq); w.Write((uint)flags); w.Write(0u); w.Write(_netId); w.Write((ushort)0); w.Write((ushort)body.Length); w.Write((ushort)1);
         w.Write(body);
-        _socket.Send(ms.ToArray(), (int)ms.Length, _gameEnd);
+        var bytes = ms.ToArray();
+        _sentPackets[_seq] = bytes;
+        if (flags.HasFlag(NetPacket.Flag.FRAGMENTS) && DropNextMessageDatagram) { DropNextMessageDatagram = false; return; }
+        _socket.Send(bytes, bytes.Length, _gameEnd);
     }
 
     public void SendMessage(byte[] payload, NetQueue queue)
@@ -105,6 +113,17 @@ internal sealed class ReplayClient : IDisposable
     {
         var p = Receive();
         if (p is null) return;
+        if (p.nacksHeader is { } missing)
+            foreach (var sequence in missing)
+                if (_sentPackets.TryGetValue(sequence, out var again)) _socket.Send(again, again.Length, _gameEnd);
+        if (p.flags.HasFlag(NetPacket.Flag.PAK))
+            foreach (var sequence in _sentPackets.Keys.Where(s => s <= p.ackHeader).ToArray()) _sentPackets.Remove(sequence);
+        if (p.flags.HasFlag(NetPacket.Flag.ENCRYPTED_CHECKSUM))
+        {
+            if (p.seq > _serverAck) _serverAhead.Add(p.seq);
+            while (_serverAhead.Remove(_serverAck + 1)) _serverAck++;
+            SendPacket(NetPacket.Flag.PAK, BitConverter.GetBytes(_serverAck));
+        }
         if (p.flags.HasFlag(NetPacket.Flag.LOGOFF) || p.disconnectErrorHeader is not null) Disconnected = true;
         if (p.flags.HasFlag(NetPacket.Flag.TIME_SYNC)) ServerTime = (p.timeSyncHeader, DateTime.UtcNow);
         foreach (var frag in p.frags)
@@ -116,7 +135,7 @@ internal sealed class ReplayClient : IDisposable
                 if (_partial.TryGetValue(frag.blobId, out var b)) b.addFragment(frag); else _partial[frag.blobId] = b = new NetBlob(frag);
                 if (b.payload is not null) { payload = b.payload; _partial.Remove(frag.blobId); }
             }
-            if (payload is null) continue;
+            if (payload is null || !_seenBlobs.Add(frag.blobId.id)) continue;
             NoteStamps(payload);
             Inbox.Add(payload);
             Transcript.Add(payload);

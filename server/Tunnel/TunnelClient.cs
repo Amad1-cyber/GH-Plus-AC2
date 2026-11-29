@@ -40,6 +40,7 @@ internal sealed class TunnelClient(Uri endpoint, string token, int localPort, st
             try
             {
                 await socket.ConnectAsync(endpoint, cancel);
+                Log.Info("[progress:transport] Encrypted world connection established.");
             }
             catch (OperationCanceledException) { return 0; }
             catch (Exception ex) when (ex is WebSocketException or HttpRequestException)
@@ -52,7 +53,7 @@ internal sealed class TunnelClient(Uri endpoint, string token, int localPort, st
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancel);
             var buffer = new byte[TunnelLink.MaxDatagram + 1];
             // The first read is not cancelled when the greeting is late (that would end the connection); it is handed on.
-            Task<WebSocketReceiveResult>? pending = socket.ReceiveAsync(new ArraySegment<byte>(buffer), linked.Token);
+            Task<WebSocketReceiveResult>? pending = TunnelFrames.ReceiveAsync(socket, buffer, linked.Token);
             if (await Task.WhenAny(pending, Task.Delay(HelloWait, cancel)) == pending)
             {
                 var first = await pending;
@@ -100,7 +101,7 @@ internal sealed class TunnelClient(Uri endpoint, string token, int localPort, st
             {
                 while (socket.State == WebSocketState.Open)
                 {
-                    var result = waiting is not null ? await waiting : await socket.ReceiveAsync(new ArraySegment<byte>(buffer), linked.Token);
+                    var result = waiting is not null ? await waiting : await TunnelFrames.ReceiveAsync(socket, buffer, linked.Token);
                     waiting = null;
                     if (result.MessageType == WebSocketMessageType.Close) break;
                     if (!result.EndOfMessage || result.Count < 2 || buffer[0] > 1 || peers[buffer[0]] is not { } peer) continue;
@@ -132,6 +133,7 @@ internal sealed class TunnelClient(Uri endpoint, string token, int localPort, st
         if (challenge is not { Kind: BridgeAuth.Challenge } c || c.Body.Length != 1 + 4 + AccountPasswords.SaltBytes + AccountPasswords.NonceBytes)
             return "The host did not answer the sign-in.";
         var known = c.Body[0] == 1;
+        Log.Info("[progress:challenge] Account challenge received.");
         var iterations = BitConverter.ToInt32(c.Body, 1);
         if (iterations is < 10_000 or > 10_000_000) return "The host asked for an unusable password check.";
         var salt = c.Body[5..(5 + AccountPasswords.SaltBytes)];
@@ -144,9 +146,11 @@ internal sealed class TunnelClient(Uri endpoint, string token, int localPort, st
                 return $"Choose a password of {AccountPasswords.MinLength} to {AccountPasswords.MaxLength} characters for account '{account}'.";
             await BridgeAuth.SendAsync(socket, BridgeAuth.Claim, AccountPasswords.StoredKeyOf(AccountPasswords.ClientKey(password, salt, iterations)), cancel);
         }
+        Log.Info("[progress:proof] Account proof sent.");
         if (await BridgeAuth.ReceiveAsync(socket, cancel) is not { Kind: BridgeAuth.Result } result) return "The host did not answer the sign-in.";
         if (result.Body.Length == 0 || result.Body[0] != BridgeAuth.SignedIn) return Said(result.Body);
         Log.Info(Encoding.UTF8.GetString(result.Body, 1, result.Body.Length - 1));
+        Log.Info("[progress:authenticated] World accepted the sign-in.");
         return null;
     }
 

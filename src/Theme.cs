@@ -213,8 +213,19 @@ internal sealed class HeaderBanner : Control
         using var title = new Font("Segoe UI Semibold", 23F);
         using var subtitle = new Font("Segoe UI", 9F);
         TextRenderer.DrawText(g, AppInfo.Name, title, new Point(left, 10), Palette.Gold, TextFormatFlags.NoPadding);
-        TextRenderer.DrawText(g, "Asheron's Call 2: Fallen Kings", subtitle, new Point(left, 51), Palette.Silver,
+        TextRenderer.DrawText(g, "Asheron's Call 2: Fallen Kings", subtitle, new Point(left, 49), Palette.Silver,
             TextFormatFlags.NoPadding);
+        // The world's name and its makers' initials under the game's title (your request, 0.4.38).
+        using (var world = new Font("Segoe UI Semibold", 9F))
+        {
+            const string place = "Kingsland";
+            TextRenderer.DrawText(g, place, world, new Point(left, 65), Palette.Gold, TextFormatFlags.NoPadding);
+#if !OPEN_EDITION
+            // Initials stay out of the public open edition (no personal details in anything public).
+            var placeWidth = TextRenderer.MeasureText(g, place, world, Size.Empty, TextFormatFlags.NoPadding).Width;
+            TextRenderer.DrawText(g, "·  O.C / A.S", subtitle, new Point(left + placeWidth + 7, 65), Palette.Silver, TextFormatFlags.NoPadding);
+#endif
+        }
 
         // The version number and the build count, where they cannot be missed.
         using (var stamp = new Font("Segoe UI Semibold", 11F))

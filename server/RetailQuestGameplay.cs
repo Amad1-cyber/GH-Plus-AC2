@@ -97,6 +97,7 @@ internal sealed partial class GameServer
             if (_world?.Population.HuntQuests.FirstOrDefault(q => q.Id == id) is not { Kind: QuestGoal.Vault } quest ||
                 progress.Kills >= quest.Goal || !quest.Dungeon.Equals(glyph, StringComparison.OrdinalIgnoreCase)) continue;
             progress.Kills = quest.Goal;
+            UpdateJournal(client, quest);
             client.Send(Script2002.Chat($"{quest.Title}: the vault is open. Return to the one who sent you.", 8));
             _characters.Save();
         }

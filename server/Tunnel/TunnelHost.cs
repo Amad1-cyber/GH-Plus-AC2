@@ -36,6 +36,7 @@ internal sealed class TunnelHost(int httpPort, string token, IPAddress serverAdd
     private readonly byte[] _token = Encoding.UTF8.GetBytes(token);
     private readonly string _data = Path.GetFullPath(dataPath.Length > 0 ? dataPath : Path.Combine(AppContext.BaseDirectory, "characters.json"));
     private readonly Dictionary<string, (int Failures, DateTime Until)> _failures = new(StringComparer.OrdinalIgnoreCase);
+    private readonly AddressGuard _addresses = new(); // failed sign-ins and new accounts per visitor address (AddressGuard.cs)
     private int _sessions;
 
     private string Folder => Path.GetDirectoryName(_data)!;
@@ -95,9 +96,18 @@ internal sealed class TunnelHost(int httpPort, string token, IPAddress serverAdd
                 .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             var chosen = offered.FirstOrDefault(p => p.StartsWith(TunnelLink.SubprotocolPrefix, StringComparison.Ordinal) &&
                                                      TokenMatches(p[TunnelLink.SubprotocolPrefix.Length..]));
-            var from = request.Headers["CF-Connecting-IP"] ?? "an unknown address";
+            var address = request.Headers["CF-Connecting-IP"];
+            var from = address ?? "an unknown address";
+            if (_addresses.Blocked(address, DateTime.UtcNow) is { } wait)
+            {
+                context.Response.StatusCode = 429;
+                context.Response.Close();
+                Log.Warn($"Refused a tunnel connection from {from}: too many failed sign-ins from that address ({wait} minute(s) to wait).");
+                return;
+            }
             if (chosen is null)
             {
+                _addresses.Failed(address, DateTime.UtcNow);
                 context.Response.StatusCode = 403;
                 context.Response.Close();
                 Log.Warn($"Refused a tunnel connection from {from}: the join token was wrong or missing.");
@@ -115,7 +125,7 @@ internal sealed class TunnelHost(int httpPort, string token, IPAddress serverAdd
 
             var accepted = await context.AcceptWebSocketAsync(chosen, TimeSpan.FromSeconds(20));
             var socket = accepted.WebSocket;
-            var account = await SignInAsync(socket, from, cancel);
+            var account = await SignInAsync(socket, from, cancel, address);
             if (account is null)
             {
                 if (socket.State == WebSocketState.Open)
@@ -176,7 +186,7 @@ internal sealed class TunnelHost(int httpPort, string token, IPAddress serverAdd
     // ---- sign-in --------------------------------------------------------------------------------------------------------
 
     /// <summary>The account that signed in, "" when passwords are off, or null when the visitor was refused.</summary>
-    private async Task<string?> SignInAsync(WebSocket socket, string from, CancellationToken cancel)
+    private async Task<string?> SignInAsync(WebSocket socket, string from, CancellationToken cancel, string? address = null)
     {
         await BridgeAuth.SendAsync(socket, BridgeAuth.Hello, [passwords ? BridgeAuth.PasswordsRequired : (byte)0], cancel);
         if (!passwords) return "";
@@ -193,7 +203,10 @@ internal sealed class TunnelHost(int httpPort, string token, IPAddress serverAdd
             return await Refuse("This world asks for a password.", "it did not sign in (joining needs MOD-AC2S 0.4.22 or later).");
         var account = Encoding.UTF8.GetString(named.Body).Trim();
         if (!AccountPattern.IsMatch(account))
+        {
+            _addresses.Failed(address, DateTime.UtcNow);
             return await Refuse("That account name cannot be used here (1 to 32 letters, digits, dot, dash or underscore).", "an unusable account name.");
+        }
         if (LockedOut(account) is { } minutes)
             return await Refuse($"Too many wrong passwords for account '{account}'. Try again in {minutes} minute(s).", $"account '{account}' is locked after wrong passwords.");
         var bans = new BanList(Path.Combine(Folder, "bans.json")).Read();
@@ -223,6 +236,7 @@ internal sealed class TunnelHost(int httpPort, string token, IPAddress serverAdd
                 !AccountPasswords.Verify(Convert.FromBase64String(entry!.StoredKey), account, nonce, proof.Body))
             {
                 Failed(account);
+                _addresses.Failed(address, DateTime.UtcNow);
                 return await Refuse($"Wrong password for account '{account}'.", $"a wrong password for account '{account}'.");
             }
             Succeeded(account);
@@ -232,6 +246,9 @@ internal sealed class TunnelHost(int httpPort, string token, IPAddress serverAdd
         }
         if (answer is not { Kind: BridgeAuth.Claim } claim || claim.Body.Length != AccountPasswords.KeyBytes)
             return await Refuse("The password could not be set.", $"no password was chosen for account '{account}'.");
+        if (!_addresses.MayClaim(address, DateTime.UtcNow))
+            return await Refuse("Too many new accounts from your connection in the last hour. Try again later.",
+                                $"a new account '{account}' was refused: {AddressGuard.MaxClaims} new accounts from that address within the hour.");
         bool stored;
         try { stored = store.Claim(account, salt, iterations, claim.Body, e => MayChoose(account, e), DateTimeOffset.Now); }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
@@ -239,6 +256,7 @@ internal sealed class TunnelHost(int httpPort, string token, IPAddress serverAdd
         if (!stored)
             return await Refuse($"A password was just set for account '{account}' by someone else. Join again with that password.",
                                 $"account '{account}' was claimed meanwhile.");
+        _addresses.Claimed(address, DateTime.UtcNow);
         await BridgeAuth.SendResultAsync(socket, true, $"Your password is set for account '{account}' on this world. Use it whenever you join.", cancel);
         Log.Info($"'{account}' {BridgeAuth.SignedInText} from {from} and chose its password.");
         return account;
@@ -327,7 +345,7 @@ internal sealed class TunnelHost(int httpPort, string token, IPAddress serverAdd
             var buffer = new byte[TunnelLink.MaxDatagram + 1];
             while (socket.State == WebSocketState.Open)
             {
-                var result = await socket.ReceiveAsync(buffer, linked.Token);
+                var result = await TunnelFrames.ReceiveAsync(socket, buffer, linked.Token);
                 if (result.MessageType == WebSocketMessageType.Close) break;
                 if (!result.EndOfMessage || result.Count < 2 || buffer[0] > 1) continue; // not one of ours: drop it
                 if (!Allowed(buffer.AsSpan(1, result.Count - 1))) continue;

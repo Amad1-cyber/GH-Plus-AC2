@@ -30,6 +30,7 @@ Get-ChildItem $root -Recurse -File | ForEach-Object {
     $skip = $personal -contains $_.Name -or
             $_.Name -like 'server.log*' -or $_.Extension -in @('.old', '.pdb', '.part', '.tmp') -or
             $relative -match '(^|\\)backups(\\|$)' -or $relative -match '(^|\\)snapshots(\\|$)' -or
+            $relative -match '(^|\\)(editor-runtime|craft-backups)(\\|$)' -or
             $relative -match '^player\\'  # MOD-AC2S Player has its own package (tools\Make-PlayerPackage.ps1)
     if (-not $skip) {
         $target = Join-Path $stage $relative
@@ -38,7 +39,7 @@ Get-ChildItem $root -Recurse -File | ForEach-Object {
         $script:copied++
     }
 }
-foreach ($doc in 'PLAYER-GUIDE.md', 'README.md') {
+foreach ($doc in 'PLAYER-GUIDE.md', 'README.md', 'DEVELOPMENT-CHECKLIST.md', 'WORLD-EDITOR.md') {
     $source = Join-Path $project $doc
     if (Test-Path $source) { Copy-Item $source $stage; $copied++ }
 }

@@ -498,5 +498,30 @@ Check(MODAC2.Server.AdminRule.MayActAsHost(true, System.Net.IPAddress.Loopback) 
         "a hunt for missing creatures gets the nearest kind within five levels, else the closest in level, never one indoors");
 }
 
+// Sign-in limits per visitor address (0.4.38, "improve security on the app").
+{
+    var guard = new MODAC2.Server.AddressGuard();
+    var t0 = new DateTime(2026, 11, 29, 1, 0, 0, DateTimeKind.Utc);
+    for (var i = 0; i < MODAC2.Server.AddressGuard.MaxFailures - 1; i++) guard.Failed("203.0.113.7", t0.AddSeconds(i));
+    Check(guard.Blocked("203.0.113.7", t0.AddSeconds(30)) is null, "nine failed sign-ins from one address do not block it yet");
+    guard.Failed("203.0.113.7", t0.AddSeconds(40));
+    Check(guard.Blocked("203.0.113.7", t0.AddSeconds(41)) == 15 && guard.Blocked("198.51.100.2", t0.AddSeconds(41)) is null,
+        "the tenth within ten minutes blocks that address for 15 minutes, and no other");
+    Check(guard.Blocked("203.0.113.7", t0.AddSeconds(40) + MODAC2.Server.AddressGuard.Block) is null, "the block ends after 15 minutes");
+    var slow = new MODAC2.Server.AddressGuard();
+    for (var i = 0; i < 30; i++) slow.Failed("198.51.100.9", t0.AddMinutes(i * 2));
+    Check(slow.Blocked("198.51.100.9", t0.AddMinutes(61)) is null, "occasional failures spread over an hour never block (only ten within ten minutes do)");
+    var claims = new MODAC2.Server.AddressGuard();
+    for (var i = 0; i < MODAC2.Server.AddressGuard.MaxClaims; i++) { Check(claims.MayClaim("192.0.2.4", t0.AddMinutes(i)), $"new account {i + 1} from one address is allowed"); claims.Claimed("192.0.2.4", t0.AddMinutes(i)); }
+    Check(!claims.MayClaim("192.0.2.4", t0.AddMinutes(10)) && claims.MayClaim("192.0.2.4", t0.AddMinutes(70)),
+        "a sixth new account within the hour is refused, and allowed again once the hour has passed");
+    Check(guard.Blocked(null, t0) is null && claims.MayClaim(null, t0.AddMinutes(10)) && claims.MayClaim("", t0.AddMinutes(10)),
+        "a connection without Cloudflare's address is never limited here (it cannot lock everyone else out)");
+    var many = new MODAC2.Server.AddressGuard();
+    for (var i = 0; i < MODAC2.Server.AddressGuard.MaxAddresses + 500; i++) many.Failed($"10.0.{i / 256}.{i % 256}", t0.AddSeconds(i));
+    Check(many.Count <= MODAC2.Server.AddressGuard.MaxAddresses && many.Count > 0,
+        $"memory stays bounded: of {MODAC2.Server.AddressGuard.MaxAddresses + 500} addresses, {many.Count} are remembered");
+}
+
 Console.WriteLine(failures == 0 ? "ALL PASSED" : $"{failures} FAILED");
 return failures;

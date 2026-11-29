@@ -1,5 +1,5 @@
 @echo off
-rem Builds MOD-AC2S into dist\, its server into dist\server\ and MOD-AC2S Player into dist\player\. The build count
+rem Builds MOD-AC2S into dist\, its server into dist\server\, Player into dist\player\ and the optional tool into dist\remaster\. The build count
 rem advances when all succeed.
 rem MOD-AC2S can stay open: files in use are renamed aside (see tools\Free-Dist.ps1) and the running copy carries on.
 setlocal
@@ -13,6 +13,9 @@ dotnet publish src\MODAC2.csproj -c Release -o dist -p:BuildNumber=%BUILD% --nol
 if errorlevel 1 goto failed
 rem MOD-AC2S Player: the program players download (no server, no hosting); its own package is made below.
 dotnet publish player\MODAC2.Player.csproj -c Release -o dist\player -p:BuildNumber=%BUILD% --nologo
+if errorlevel 1 goto failed
+rem The optional local remaster tool; generated game assets stay outside dist and release packages.
+dotnet publish tools\Remaster\Remaster.csproj -c Release -o dist\remaster -p:BuildNumber=%BUILD% --nologo
 if errorlevel 1 goto failed
 rem Builds before 0.4.0 named the launcher MODAC2.exe. Remove those leftovers so only MOD-AC2S.exe remains.
 for %%F in (MODAC2.exe MODAC2.dll MODAC2.pdb MODAC2.deps.json MODAC2.runtimeconfig.json) do if exist "dist\%%F" del /q "dist\%%F"

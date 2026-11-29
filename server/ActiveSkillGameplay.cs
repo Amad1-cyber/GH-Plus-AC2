@@ -28,6 +28,9 @@ internal sealed partial class GameServer
             ? Math.Max(0, (readyAt - DateTimeOffset.UtcNow).TotalSeconds)
             : 0;
 
-    private static void StartSkillCooldown(SavedCharacter character, SkillDefinition skill) =>
+    private void StartSkillCooldown(SavedCharacter character, SkillDefinition skill)
+    {
         character.SkillCooldowns[skill.Id] = DateTimeOffset.UtcNow.AddSeconds(skill.Reset);
+        if (_clients.Values.FirstOrDefault(c => c.Playing == character) is { } client) SendSkillInfo(client, skill.Id);
+    }
 }

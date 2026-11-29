@@ -158,7 +158,9 @@ internal static partial class Wire
     public static byte[] UseSkill(uint request, uint skill, ulong target) => Integer(request).Concat(Integer(skill)).Concat(Identity(target)).ToArray();
 
     /// <summary>The skill repository the server sends: skill credits, the skill being untrained and what is left to earn, and the ranks.</summary>
-    public readonly record struct SkillBook(uint Credits, uint UntrainingXp, uint UntrainingSkill, Dictionary<uint, uint> Ranks, bool WellFormed);
+    public readonly record struct SkillBook(uint Credits, uint UntrainingXp, uint UntrainingSkill, Dictionary<uint, uint> Ranks, bool WellFormed)
+    { public Dictionary<uint, uint> AllocatedExperience { get; init; } = new(); }
+    public static Func<uint, uint, uint> RankFromAllocatedExperience { get; set; } = (_, _) => 1;
 
     /// <summary>
     /// Every skill repository the server sent, in order: the ones in the skills call itself, and the one inside the
@@ -210,15 +212,17 @@ internal static partial class Wire
             if (Word() != 0) return bad;
             Align();
             var ranks = new Dictionary<uint, uint>();
+            var allocated = new Dictionary<uint, uint>();
             for (var i = 0; i < count - 2; i++)
             {
                 if (Word() != 0x44000100 || Word() != 0 || Word() != 0x02310000 || Word() != 10) return bad;
                 var fields = Enumerable.Range(0, 10).Select(_ => Word()).ToArray();
                 at += 10; Align();
-                ranks[fields[9]] = fields[2];
+                allocated[fields[9]] = fields[2];
+                ranks[fields[9]] = RankFromAllocatedExperience(fields[9], fields[2]);
             }
             var listed = table.Select(t => t.Skill).Order().SequenceEqual(ranks.Keys.Order());
-            return new SkillBook(repository[0], repository[1], repository[2], ranks, listed && (!exact || at == a.Length));
+            return new SkillBook(repository[0], repository[1], repository[2], ranks, listed && (!exact || at == a.Length)) { AllocatedExperience = allocated };
         }
         catch (Exception) { return bad; }
     }

@@ -59,7 +59,9 @@ internal sealed class SavedCharacter
     /// <summary>The skill being untrained, or 0. Experience earned meanwhile is paid back from the skill's spent experience.</summary>
     public uint UntrainingSkill { get; set; }
     public Dictionary<uint, DateTimeOffset> SkillCooldowns { get; set; } = new();
+    [System.Text.Json.Serialization.JsonIgnore] public bool SkillDisplayNeedsRefresh { get; set; }
     public Dictionary<uint, ActiveHunt> ActiveHunts { get; set; } = new();
+    public Dictionary<uint, SavedQuestJournal> QuestJournal { get; set; } = new();
     public Dictionary<uint, DateTimeOffset> HuntCompletions { get; set; } = new();
     public Placement? Binding { get; set; }
 
@@ -289,6 +291,7 @@ internal sealed class CharacterStore
         character.Level = fresh.Level; character.Gold = 0;
         character.Experience = 0; character.AvailableExperience = 0; character.SkillCredits = fresh.SkillCredits;
         character.Skills = new(); character.SkillExperience = new(); character.UntrainingSkill = 0; character.SkillCooldowns = new();
+        character.QuestJournal.Clear();
         character.Effects.Clear(); character.ProfessionMastery = 0;
         character.ActiveHunts = new(); character.HuntCompletions = new();
         character.Hotbar = new(); character.HotbarCustomized = false;
@@ -314,7 +317,11 @@ internal sealed class CharacterStore
     public void Save()
     {
         var temporary = _path + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(_characters, new JsonSerializerOptions { WriteIndented = true }));
+        using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            JsonSerializer.Serialize(stream, _characters, new JsonSerializerOptions { WriteIndented = true });
+            stream.Flush(flushToDisk: true);
+        }
         File.Move(temporary, _path, overwrite: true);
     }
 }

@@ -73,12 +73,13 @@ Type these in the game's chat box:
 | `@quests` | The quests you are on (up to 12), how far along each is, and who to return to |
 | `@quests abandon NAME` | Gives up a quest you are on; its giver can give it again (since 0.4.34) |
 | `@quests retail [WORD]` | Asheron's Call 2's own quests in Kingsland and who gives each (since 0.4.34) |
+| `@journal` | One short line per quest you are on: progress, time left and who gave it (the game's Quest window has the full text) |
 | `@pvp` | Where players may fight each other (towns are safe; kingdom against kingdom in the Crownless Field) and where you stand |
 | `@territories` | Which kingdom holds the contested territories, and who is taking one |
 | `@host COMMAND` | Admin accounts only: the host's commands (`@host players`, `@host broadcast MESSAGE`, `@host teleport NAME to PLACE`, `@host kick NAME`, `@host ban NAME`...; `@host` lists them). Through the online world or on the host's PC |
 | `@npcs` | Lists up to six nearby NPCs, with distances and directions |
 | `@npcs NAME` | Finds NPCs whose names contain NAME, including those in other areas |
-| `@dungeons` | Lists the dungeons that suit your level and where their portals stand; `@dungeons NAME` searches them all |
+| `@dungeons` | Lists the dungeons that suit your level and where their portals stand; `@dungeons NAME` searches them all. Every portal's name says where it leads (since 0.4.38) |
 | `@shop` | Shows what the vendor you last double-clicked sells, with prices (`@shop 2` for the next page) |
 | `@buy N` | Buys item number N from that vendor |
 | `@equipstyle` | Says how the server answers an equip. `D` is the default (the game moves the items itself); `A` brings back 0.4.15's way if D misbehaves; `B` and `C` are older test variants |

@@ -117,7 +117,7 @@ internal sealed partial class GameServer
         if (paid > 0)
         {
             _characters.Save();
-            client.Send(Script2002.Skills(character));
+            SendSkills(client);
             Script2002.SendExperience(client, character);
             client.Send(Script2002.Chat($"{skill.Name} is now rank {character.Skills[skill.Id]} (from {before}; {paid} experience spent, {character.AvailableExperience} left)." +
                 (stop is not null ? $" {stop}" : ""), 8));

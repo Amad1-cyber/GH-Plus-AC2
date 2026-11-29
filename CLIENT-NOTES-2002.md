@@ -409,3 +409,48 @@ the three continents and all 18 professions. So these systems existed in this cl
 recipes may be recoverable from the data. It has no lodestones, spellbinding, hero system or player-killer rules: those are
 later additions this client cannot show. (A plain byte search of the .dat files finds none of these words, not even "Arwic":
 the text has to be decoded.)
+
+## Grade 2 protocol continuation (0.4.35, build 55)
+
+The 0.4.34 log at 23:07:32–34 contains six actual Raise requests, `0x8214000C`, argument
+`010000000A000000` (integer skill 10). The earlier statement that the window never sent Raise applies to the earlier
+sessions. The saved character already held the raised rank. `WM_Skill::UpdateInfo`, `0x82140011`, calls `CAgent::2`, which
+updates the native character/examination UI; this update is now sent alongside the full repository, including last-used
+time and flag 0x20 for recharging skills. Inventory initialization also gets this metadata refreshed.
+
+The actual 6330 quest layout was read from `ac2client.exe`: native 0xA0 factory constructor `0x59DEF0`, vtable `0x95E088`,
+stream method `0x59E000`. Its wire order is quest ID, name StringInfo, icon DID, status, phase, journal StringInfo,
+two doubles (bestowal/done), expiry word, remaining-time double, retry-time double. It has **two StringInfos** and none of
+the later description/challenge-level/maxed/FX fields. Native 0xA1 is the list of those entries. `0x82130024` takes error
+integer, native 0xA0 graph, update-type integer; its handler reaches `CQuestSystem::5` and the native quest UI. The client's
+quest-update script also requests its own quest effects. Real-client rendering and sound remain to be confirmed.
+
+`Grade2Replay` reads this exact wire sequence back independently, checks the final argument boundary and saved journal,
+and exercises acceptance/removal. The existing quest scenario covers collection, bosses, kingdom gates, multiple quests,
+abandonment, and a retail hunt. See `DEVELOPMENT-CHECKLIST.md` for the distinction between packet checks and game checks.
+
+Transport continuation: cumulative ACKs now stop at a receive gap; NACKs request the missing sequence, and outgoing packets
+are resent on a timer with their original sequence/ISAAC value. The two replay clients now acknowledge and deduplicate
+traffic too. This is necessary once retransmission exists: treating every retry as a new character-list reply caused the
+older protocol replay to consume stale replies. The loopback bridge and Player checks pass after the replay correction.
+
+## Native UI contract corrections (0.4.36, build 56)
+
+The follow-up real-game report showed that the previous tests accepted two incorrect field values.
+SkillInfo package 0x231 field 2 is **allocated experience**, not rank. Its getter (function 0x1D) is used by
+SkillSystem package 0x234's diagnostic text followed by the literal ` xp `. The installed advancement table calculates
+the displayed rank and the next Raise price. Both the full repository and 0x82140011 incremental info now send saved
+SkillExperience. Older rank-only saves receive their table-derived investment before the login profile is serialized.
+The replay decoder now calculates rank from XP and also asserts the raw investment independently of rank.
+
+Native gmQuestInfo at **0x59DE50** compares status by equality with 0x10000000, 0x20000000 and 0x30000000.
+The previous 0x10000001 could trigger acceptance effects while failing the journal's Underway filter.
+The active status is now exactly 0x10000000; phase is its separate word. Output masks legacy saved status low bits,
+including initial profiles. A regression constructs a legacy 0x10000001 entry and checks status and phase separately.
+These native contracts are confirmed from the installed client; on-screen behavior still requires an actual session.
+
+The native English graphics table **0x250007C6** names Texture Detail at string **0xFD1738CF**, with its tooltip at
+**0xA08A4689**. The generated client changes these to Remastery and the Grade 1 tooltip. The control remains the native
+texture-detail selector: new highest colour surface levels are 2x the first available originals, and lower levels retain
+their exact original bytes. Some retail chains reserve their first slot for an absent highres.dat; the builder fills
+that slot. Other chains receive an extra first level. This changes no executable, native control code or model geometry.

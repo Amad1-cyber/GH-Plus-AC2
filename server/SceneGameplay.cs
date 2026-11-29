@@ -6,7 +6,7 @@ internal sealed partial class GameServer
 {
     private float _nextRegeneration;
     private float _nextBackup; // 0 until the first tick: the start-up copy is made by Program before the server runs
-    private Placement Position(SavedCharacter character) => character.Position ?? Appearance.Find(character.Species, character.Sex)!.Start;
+    private Placement Position(SavedCharacter character) => character.Position ?? CraftStart(character);
 
     private void RefreshScene(Connection client)
     {
@@ -405,8 +405,16 @@ internal sealed partial class GameServer
     private void TickGameplay(float elapsed)
     {
         if (_world is null) return;
+        if (elapsed >= _nextQuestExpiry)
+        {
+            _nextQuestExpiry = elapsed + 5;
+            foreach (var c in _clients.Values.Where(c => c.SceneReady && c.Playing is not null))
+                ExpireQuests(c, c.Playing!, DateTimeOffset.UtcNow);
+        }
         foreach (var client in _clients.Values.Where(c => c.Playing is not null && c.SceneReady))
         {
+            // Inventory initialization and level rewards also replace the repository; restore live UI/recharge metadata.
+            if (client.Playing!.SkillDisplayNeedsRefresh) SendSkills(client);
             if (elapsed >= client.NextScene) RefreshScene(client);
             if (client.Attacking && elapsed >= client.NextAttack) Attack(client);
             if (client.ExperienceAgainAt > 0 && elapsed >= client.ExperienceAgainAt)
@@ -459,6 +467,14 @@ internal sealed partial class GameServer
                 // Home may be in another cell than where the chase ended (outdoors, routinely).
                 if (WorldPopulation.Distance(actor.At, actor.SpawnAt) > 0.5f &&
                     MoveCreature(actor, actor.SpawnAt, 0.75f)) actor.NextAttack = elapsed + 0.5f;
+                if (CreatureAggression.AtHome(actor) && (actor.Health != actor.Maximum || actor.Effects.Count > 0 || actor.Mode != PeaceMode))
+                {
+                    actor.Health = actor.Maximum; actor.Effects.Clear(); actor.StunnedUntil = 0;
+                    SendCreatureHealth(actor);
+                    actor.Mode = PeaceMode;
+                    Broadcast(actor, new RawMessage(0x10082, OrderingType.VISUAL_ORDERED, Script2002.Build(w =>
+                    { w.Write(actor.Id); w.Write(actor.Instance); w.Write(++actor.VisualStamp); w.Write(actor.Mode); })));
+                }
                 continue;
             }
             if (elapsed < actor.NextAttack) continue;
@@ -466,6 +482,11 @@ internal sealed partial class GameServer
             if (target?.Playing is not { } character || character.Health == 0)
             { actor.Attacker = 0; continue; }
             var distance = WorldPopulation.Distance(Position(character), actor.At);
+            // The leash applies at every distance: standing beside a pursuer outside its home cannot pin it there.
+            if (CreatureAggression.BeyondLeash(actor) || distance > 25 ||
+                DungeonCells.SameDungeon(actor.At.Cell, Position(character).Cell) &&
+                !_world.Population.Dungeons.Sees(actor.At.Cell, Position(character).Cell))
+            { actor.Attacker = 0; actor.NextAggroCheck = elapsed + 3; continue; }
             if (distance > 4)
             {
                 // Out of reach: too far, past its leash, or somewhere it cannot walk to (indoors from outdoors, another
@@ -510,12 +531,13 @@ internal sealed partial class GameServer
         if (elapsed >= _nextRegeneration)
         {
             _nextRegeneration = elapsed + 2;
-            foreach (var client in _clients.Values.Where(c => c.Playing is { Health: > 0 }))
+            foreach (var client in _clients.Values.Where(c => c.SceneReady && c.Playing is { Health: > 0 }))
             {
                 var character = client.Playing!;
+                var inCombat = client.Attacking || _world.Population.Actors.Values.Any(a => a.IsCreature && a.Health > 0 && a.Attacker == character.Id);
                 var health = character.Health; var vigor = character.Vigor;
-                character.Vigor = Math.Min(character.VigorCap, character.Vigor + (uint)SkillEffect.Modify(character.Effects, client.Attacking ? 0x3010Cu : 0x30107u, 5));
-                if (!client.Attacking) character.Health = Math.Min(character.HealthCap, character.Health + (uint)SkillEffect.Modify(character.Effects, 0x30106, 2));
+                character.Vigor = Math.Min(character.VigorCap, character.Vigor + (uint)SkillEffect.Modify(character.Effects, inCombat ? 0x3010Cu : 0x30107u, 5));
+                if (!inCombat) character.Health = Math.Min(character.HealthCap, character.Health + (uint)SkillEffect.Modify(character.Effects, 0x30106, 2));
                 if (health != character.Health || vigor != character.Vigor) { Script2002.SendVitals(client, character); _positionsChanged = true; }
             }
         }

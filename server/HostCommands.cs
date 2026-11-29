@@ -7,7 +7,7 @@ namespace MODAC2.Server;
 internal sealed partial class GameServer
 {
     public const string HostHelp =
-        "Host commands: players; broadcast MESSAGE; sendhome CHARACTER; kick CHARACTER; " +
+        "Host commands: status; players; broadcast MESSAGE; sendhome CHARACTER; kick CHARACTER; " +
         "teleport CHARACTER to PLACE (another character, a town, a dungeon, or home) or teleport CHARACTER CELL X Y Z; " +
         "ban NAME [because REASON]; unban NAME; bans; reset CHARACTER confirm; password reset NAME; " +
         "admin ACCOUNT, unadmin ACCOUNT, admins (accounts with these commands in game chat as @host); stop.";
@@ -38,6 +38,11 @@ internal sealed partial class GameServer
             switch (parts[0].ToLowerInvariant())
             {
                 case "help" when argument.Length == 0: Log.Info(HostHelp); return;
+                case "status" when argument.Length == 0:
+                    Log.Info($"Host: development grade 2; {_clients.Count} connection(s), {_clients.Values.Count(c => c.SceneReady)} in the world; " +
+                        $"{_clients.Values.Sum(c => c.OutstandingPackets)} packet(s) awaiting acknowledgement, {_clients.Values.Sum(c => c.MissingPackets)} receive gap(s). " +
+                        "Player/skills, enemies/combat, quests and networking: grade 2. Graphics: optional grade 1 texture pass.");
+                    return;
                 case "players" when argument.Length == 0: ListPlayers(); return;
                 case "bans" when argument.Length == 0: ListBans(); return;
                 case "broadcast" when argument.Length > 0:

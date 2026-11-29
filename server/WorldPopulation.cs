@@ -9,6 +9,12 @@ namespace MODAC2.Server;
 
 internal sealed class WorldActor
 {
+    internal WorldActor CraftCopy()
+    {
+        var copy = (WorldActor)MemberwiseClone();
+        copy.Orientation = (float[])Orientation.Clone(); copy.Effects = new();
+        copy.Topics = new(Topics); copy.StoreOffers = new(StoreOffers); return copy;
+    }
     public ulong Id;
     public uint Entity, Visual, Type;
     public Placement At = null!;

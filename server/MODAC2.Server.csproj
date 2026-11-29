@@ -10,7 +10,7 @@
     <Product>MOD-AC2S server</Product>
     <AssemblyTitle>MOD-AC2S server</AssemblyTitle>
     <Description>The MOD-AC2S game server for Asheron's Call 2: Fallen Kings, with the online-world bridge</Description>
-    <VersionPrefix>0.4.34</VersionPrefix>
+    <VersionPrefix>0.4.38</VersionPrefix>
     <BuildNumber Condition="'$(BuildNumber)' == ''">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\build.number').Trim())</BuildNumber>
     <FileVersion>$(VersionPrefix).$(BuildNumber)</FileVersion>
     <InformationalVersion>$(VersionPrefix)+build.$(BuildNumber)</InformationalVersion>
@@ -19,6 +19,8 @@
 
   <!-- Packet and message definitions from AC2RE (MIT, see AC2RE-LICENSE.txt). -->
   <ItemGroup>
+    <InternalsVisibleTo Include="WorldCraftTests" />
+    <ProjectReference Include="..\shared\MODAC2.WorldCraft.csproj" />
     <ProjectReference Include="..\third_party\ac2re\src\AC2RE-master\src\AC2RE.Definitions\AC2RE.Definitions.csproj" />
     <ProjectReference Include="..\third_party\ac2re\src\AC2RE-master\src\AC2RE.Utils\AC2RE.Utils.csproj" />
   </ItemGroup>
@@ -28,6 +30,7 @@
     <InternalsVisibleTo Include="GlyphReplay" />
     <InternalsVisibleTo Include="CraftingReplay" />
     <InternalsVisibleTo Include="AdvancedReplay" />
+    <InternalsVisibleTo Include="Grade2Replay" />
     <None Include="AC2RE-LICENSE.txt;PYREALIUM-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Update="content\world.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="content\events.json" CopyToOutputDirectory="PreserveNewest" />

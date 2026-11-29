@@ -17,6 +17,10 @@ var logonEnd = new IPEndPoint(IPAddress.Loopback, port);
 var gameEnd = new IPEndPoint(IPAddress.Loopback, port + 1);
 ushort netId = 0;
 uint seq = 0, blobSeq = 0;
+uint serverAck = 1;
+var serverAhead = new HashSet<uint>();
+var seenBlobs = new HashSet<ulong>();
+var sentPackets = new Dictionary<uint, byte[]>();
 var failures = 0;
 var partial = new Dictionary<NetBlobId, NetBlob>();
 var inbox = new List<byte[]>();
@@ -41,7 +45,8 @@ void Send(NetPacket.Flag flags, byte[] body)
     using var w = new BinaryWriter(ms);
     w.Write(++seq); w.Write((uint)flags); w.Write(0u); w.Write(netId); w.Write((ushort)0); w.Write((ushort)body.Length); w.Write((ushort)1);
     w.Write(body);
-    socket.Send(ms.ToArray(), (int)ms.Length, gameEnd);
+    var bytes = ms.ToArray(); sentPackets[seq] = bytes;
+    socket.Send(bytes, bytes.Length, gameEnd);
 }
 
 void SendMessage(byte[] payload, NetQueue queue)
@@ -63,11 +68,23 @@ void Collect(double seconds)
     {
         var p = Receive();
         if (p is null) continue;
+        if (p.nacksHeader is { } missing)
+            foreach (var number in missing)
+                if (sentPackets.TryGetValue(number, out var again)) socket.Send(again, again.Length, gameEnd);
+        if (p.flags.HasFlag(NetPacket.Flag.PAK))
+            foreach (var number in sentPackets.Keys.Where(n => n <= p.ackHeader).ToArray()) sentPackets.Remove(number);
+        if (p.flags.HasFlag(NetPacket.Flag.ENCRYPTED_CHECKSUM))
+        {
+            if (p.seq > serverAck) serverAhead.Add(p.seq);
+            while (serverAhead.Remove(serverAck + 1)) serverAck++;
+            Send(NetPacket.Flag.PAK, BitConverter.GetBytes(serverAck));
+        }
         foreach (var frag in p.frags)
         {
-            if (frag.fragCount == 1) { inbox.Add(new NetBlob(frag).payload); continue; }
+            if (seenBlobs.Contains(frag.blobId.id)) continue;
+            if (frag.fragCount == 1) { inbox.Add(new NetBlob(frag).payload); seenBlobs.Add(frag.blobId.id); continue; }
             if (partial.TryGetValue(frag.blobId, out var b)) b.addFragment(frag); else partial[frag.blobId] = b = new NetBlob(frag);
-            if (b.payload is not null) { inbox.Add(b.payload); partial.Remove(frag.blobId); }
+            if (b.payload is not null) { inbox.Add(b.payload); seenBlobs.Add(frag.blobId.id); partial.Remove(frag.blobId); }
         }
     }
 }

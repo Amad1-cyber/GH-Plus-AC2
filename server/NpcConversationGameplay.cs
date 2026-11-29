@@ -38,7 +38,7 @@ internal sealed partial class GameServer
     private bool HandleConversationCommand(Connection client, string text)
     {
         var parts = text.Trim().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (parts.Length == 0 || parts[0].ToLowerInvariant() is not ("@talk" or "@topics" or "@ask")) return false;
+        if (parts.Length == 0 || parts[0].ToLowerInvariant() is not ("@talk" or "@topics" or "@ask" or "@reply")) return false;
         if (_world is null || client.Playing is not { } character) return true;
         var action = parts[0].ToLowerInvariant();
         var argument = parts.Length > 1 ? parts[1] : "";
@@ -52,16 +52,28 @@ internal sealed partial class GameServer
             { client.Send(Script2002.Chat("More than one nearby NPC matches. Select one or use its full name.", 8)); return true; }
             npc = matches.MinBy(a => WorldPopulation.Distance(Position(character), a.At));
         }
-        else npc = _world.Population.Actors.GetValueOrDefault(client.Target);
+        else npc = _world.Population.Actors.GetValueOrDefault(action == "@reply" ? client.ConversationNpc : client.Target);
         if (npc is not { IsNpc: true } || !client.Visible.Contains(npc.Id) || WorldPopulation.Distance(Position(character), npc.At) > 8)
         { client.Send(Script2002.Chat("Select an NPC within 8 metres, or use @talk NAME nearby. @npcs helps you find one.", 8)); return true; }
         if (character.Health == 0)
         { client.Send(Script2002.Chat("Use Resurrect before talking to people.", 8)); return true; }
         Select(client, npc.Id);
+        client.ConversationNpc = npc.Id;
+        if (action == "@reply")
+        {
+            switch (argument)
+            {
+                case "1": argument = "about"; break;
+                case "2": UseHuntNpc(client, npc); TellJournal(client); return true;
+                case "3": if (!OpenNpcShop(client, npc)) client.Send(Script2002.Chat($"{npc.Name}: I have no shop.", 8)); return true;
+                case "4": argument = "story"; break;
+                case "5": TellTrainable(client, character); TellSkills(client, character, ""); return true;
+                case "6": client.ConversationNpc = 0; client.Send(Script2002.Chat($"{npc.Name}: Farewell, {character.Name}.", 8)); return true;
+                default: TellConversationChoices(client, npc); return true;
+            }
+        }
         if (action == "@talk")
         {
-            if (WorldPopulation.Distance(Position(character), npc.At) > 4)
-            { client.Send(Script2002.Chat("Move within 4 metres to talk.", 8)); return true; }
             UseWorldObject(client, npc.Id);
             return true;
         }
@@ -93,4 +105,7 @@ internal sealed partial class GameServer
         client.Send(Script2002.Chat($"{npc.Name}: {answer}", 8));
         return true;
     }
+
+    private void TellConversationChoices(Connection client, WorldActor npc) => client.Send(Script2002.Chat(
+        $"{npc.Name} — @reply 1: About; 2: Quests; 3: Shop; 4: Story; 5: Skills; 6: Goodbye. @topics lists more questions.", 8));
 }
