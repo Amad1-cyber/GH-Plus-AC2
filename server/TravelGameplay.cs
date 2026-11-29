@@ -93,6 +93,9 @@ internal sealed partial class GameServer
     {
         var character = client.Playing!;
         if (PickupGroundItem(client, id)) return;
+        // One's own corpse is only shown after Resurrect (DeathDropsGameplay): a dead owner reaching for it is told why.
+        if (character.Health == 0 && _deathCorpses.TryGetValue(id, out var owner) && owner.Id == character.Id)
+        { client.Send(Script2002.Chat("You must be alive to recover your corpse. Use Resurrect, then return to it.")); return; }
         if (_world is null || !_world.Population.Actors.TryGetValue(id, out var actor) || !client.Visible.Contains(id))
         { client.Send(Script2002.Chat("That world object is not available.")); return; }
         if (_deathCorpses.ContainsKey(id)) { OpenCorpse(client, actor); return; }

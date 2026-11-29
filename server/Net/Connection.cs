@@ -71,6 +71,13 @@ internal sealed class Connection
     public bool SceneReady { get; set; }
     /// <summary>This character's friends were told it came online (its first arrival); they are told again when it leaves.</summary>
     public bool AnnouncedToFriends { get; set; }
+    /// <summary>
+    /// A death's inventory changes the player's own game hears of only after Resurrect (DeathDropsGameplay.FlushDeathChanges):
+    /// the objects it loses, the items to send again, and whether to refresh the pack.
+    /// </summary>
+    public List<(ulong Id, ushort Instance)> PendingDeathRemovals { get; } = new();
+    public List<ulong> PendingDeathItems { get; } = new();
+    public bool PendingDeathInitialize { get; set; }
     /// <summary>The fellowship the player belongs to (session state shared by its members), or null.</summary>
     public FellowshipGroup? Fellowship { get; set; }
     public string? FellowshipName => Fellowship?.Name;

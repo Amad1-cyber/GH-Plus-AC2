@@ -552,6 +552,8 @@ internal sealed partial class GameServer : IDisposable
         if (client.FellowshipName is not null) LeaveFellowship(client);
         if (client.AnnouncedToFriends) AnnounceToFriends(client, character, false);
         client.AnnouncedToFriends = false;
+        // A death's changes still waiting for Resurrect are in the saved state already; the next login sends it whole.
+        client.PendingDeathRemovals.Clear(); client.PendingDeathItems.Clear(); client.PendingDeathInitialize = false;
         client.Effects.Clear();
         client.Playing = null;
         client.SceneReady = false;

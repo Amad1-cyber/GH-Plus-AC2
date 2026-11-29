@@ -14,7 +14,7 @@
       "creatures": [
         { "kind": "Cutter Beetle", "count": 6, "near": "Arwic", "metres": 75, "toward": "south", "spread": 14 },
         { "kind": "Bold Vermin Pilferer", "count": 6, "near": "the Lugian halls", "metres": 75, "toward": "east", "spread": 14 },
-        { "kind": "Drudge Outcast", "count": 3, "near": "Arwic", "metres": 140, "toward": "north-west", "spread": 8, "level": 2 }
+        { "kind": "Drudge Outcast", "count": 3, "near": "Arwic", "metres": 140, "toward": "north-west", "spread": 8, "level": 1 }
       ],
       "people": [
         { "name": "Mijeeko", "near": "the Arwic Explorer's slope", "metres": 2.5, "toward": "east", "species": "Human", "sex": "male",

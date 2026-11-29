@@ -60,11 +60,12 @@ internal sealed partial class GameServer
             if (sigil.Quantity > 1) sigil.Quantity--;
             else character.Items.Remove(sigil);
             _characters.Save();
-            client.Send(Script2002.ItemRemoved(sigil.Id));
-            client.Send(DestroyObject(sigil.Id, sigil.InstanceFor(character)));
+            // The game hears of the change after Resurrect (FlushDeathChanges): changing its inventory while it plays the death
+            // and holds the interface lock left it frozen after resurrection (0.4.48, your "after death, the player is froze").
+            client.PendingDeathRemovals.Add((sigil.Id, sigil.InstanceFor(character)));
             if (character.Items.Contains(sigil))
-            { sigil.Instance = sigil.InstanceFor(character) == ushort.MaxValue ? (ushort)1 : (ushort)(sigil.InstanceFor(character) + 1); client.Send(Script2002.Item(character, sigil)); }
-            client.Send(Script2002.Initialize(character));
+            { sigil.Instance = sigil.InstanceFor(character) == ushort.MaxValue ? (ushort)1 : (ushort)(sigil.InstanceFor(character) + 1); client.PendingDeathItems.Add(sigil.Id); }
+            client.PendingDeathInitialize = true;
             client.Send(Script2002.Chat("A Death Sigil was consumed. Your equipment and vitae are protected.", 8));
             return true;
         }
@@ -83,15 +84,36 @@ internal sealed partial class GameServer
         _characters.Save(); // removal and recoverable items share the same durable transaction
         foreach (var item in worn)
         {
-            client.Send(Script2002.ItemRemoved(item.Id));
-            client.Send(DestroyObject(item.Id, item.InstanceFor(character)));
+            // Others see the gear leave at once; the dying player's own game only after Resurrect (FlushDeathChanges), since
+            // destroying the weapon in its hand and resetting its inventory mid-death left the game frozen after resurrection.
+            client.PendingDeathRemovals.Add((item.Id, item.InstanceFor(character)));
             foreach (var peer in _clients.Values.Where(p => p != client && p.Visible.Remove(item.Id))) peer.Send(DestroyObject(item.Id, item.InstanceFor(character)));
         }
-        client.Send(Script2002.Initialize(character));
+        client.PendingDeathInitialize = true;
         PlaceDeathCorpse(character, corpse);
-        foreach (var peer in _clients.Values.Where(p => p.SceneReady)) RefreshScene(peer);
+        foreach (var peer in _clients.Values.Where(p => p.SceneReady && p != client)) RefreshScene(peer);
         client.Send(Script2002.Chat($"Your {worn.Length} worn item(s) remain in your corpse. Return after resurrection to recover them. Your backpack and pyreal are kept.", 8));
         return false;
+    }
+
+    /// <summary>
+    /// After Resurrect (alive, unlocked, moved): the inventory changes of the death reach the player's own game: the dropped
+    /// gear or the consumed sigil leave it, the pack is refreshed, and the corpse is shown where they fell.
+    /// </summary>
+    private void FlushDeathChanges(Connection client, SavedCharacter character)
+    {
+        if (client.PendingDeathRemovals.Count == 0 && client.PendingDeathItems.Count == 0 && !client.PendingDeathInitialize) return;
+        foreach (var (id, instance) in client.PendingDeathRemovals)
+        {
+            client.Send(Script2002.ItemRemoved(id));
+            client.Send(DestroyObject(id, instance));
+            client.Visible.Remove(id);
+        }
+        foreach (var id in client.PendingDeathItems)
+            if (character.Items.FirstOrDefault(i => i.Id == id) is { } item) client.Send(Script2002.Item(character, item));
+        if (client.PendingDeathInitialize) client.Send(Script2002.Initialize(character));
+        client.PendingDeathRemovals.Clear(); client.PendingDeathItems.Clear(); client.PendingDeathInitialize = false;
+        RefreshScene(client);
     }
 
     private void FinishDeathCorpse(ulong id)

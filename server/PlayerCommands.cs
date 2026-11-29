@@ -36,6 +36,8 @@ internal sealed partial class GameServer
         var destination = character.Binding ?? Appearance.Find(character.Species, character.Sex)!.Start;
         Relocate(client, destination);
         client.Send(Script2002.LockPlayer(false));
+        // Only now, alive and free to move, does the game hear of the death's inventory changes (DeathDropsGameplay).
+        FlushDeathChanges(client, character);
         Log.Info($"{character.Name} was resurrected at cell 0x{destination.Cell:X8} ({(character.Binding is null ? "starting place" : "bound lifestone")}).");
     }
 

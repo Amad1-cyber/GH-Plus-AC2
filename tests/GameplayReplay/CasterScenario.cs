@@ -57,6 +57,11 @@ internal static class CasterScenario
         var closest = Wire.PositionsOf(log, mystic).Select(p => MathF.Abs(p.X - awayX)).DefaultIfEmpty(9f).Min();
         Check(closest > 6, $"it keeps its distance instead of walking up to strike (closest {closest:0.0} m)");
         Check(!chats.Any(t => t.StartsWith("Drudge Mystic hits you")), "its blows are spells, not melee hits");
+        // 0.4.48: each spell is a story (Physics__DoStory 0x100A8) from the mystic naming its spell's skill (0x60, the basic
+        // magic bolt), from which the game draws the spell's own effect, not just a line of text.
+        Check(log.Any(m => m.Length >= 48 && BitConverter.ToUInt32(m, 0) == 0x100A8 && BitConverter.ToUInt64(m, 4) == mystic &&
+                           Enumerable.Range(0, (m.Length - 4) / 4).Any(i => BitConverter.ToUInt32(m, 4 + i * 4) == 0x60)),
+            "the mystic's spell is sent as a story naming its spell, so the game draws its effect");
 
         c.Drain(); c.LeaveWorld(); c.Collect(0.5); c.Drain();
         c.DeleteCharacter(id); c.Collect(0.5);

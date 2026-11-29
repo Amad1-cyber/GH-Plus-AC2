@@ -3,7 +3,11 @@ using System.Text.Json;
 namespace MODAC2.Server;
 
 /// <summary>A way of fighting from a distance (content/creature-roles.json).</summary>
-internal sealed record CreatureRole(string Kind, string[] Words, float Range, double Armour, string Hit, string Miss);
+internal sealed record CreatureRole(string Kind, string[] Words, float Range, double Armour, string Hit, string Miss, string Skill = "")
+{
+    /// <summary>The skill whose visual effect the game draws for this role's attack ("0x60": a basic magic bolt); 0 for none.</summary>
+    public uint SkillId => uint.TryParse(Skill.Replace("0x", "", StringComparison.OrdinalIgnoreCase), System.Globalization.NumberStyles.HexNumber, null, out var id) ? id : 0;
+}
 
 /// <summary>
 /// Creatures that fight from a distance (0.4.47, the 1.0.00 list's "ranged and magic creature AI"). The 2002 data does not

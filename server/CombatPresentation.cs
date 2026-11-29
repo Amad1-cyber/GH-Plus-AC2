@@ -138,6 +138,33 @@ internal sealed partial class GameServer
             if (skill != 0) w.Write(skill);
             w.Write(0u);
         }));
+    /// <summary>
+    /// A caster's spell (0.4.48, your "fix spells to show an effect of 3d animation"): its casting motion where its model
+    /// has one, and a story from it to its target naming the spell's skill, from which the game draws the skill's own visual
+    /// effects (as it does for a player's active skill). The same story layout as <see cref="AttackStory"/>.
+    /// </summary>
+    private void CreatureCast(WorldActor actor, ulong target, uint skill)
+    {
+        var animation = _world!.Population.Animations;
+        uint[] motions = [0x410000B0, 0x41000077, 0x41000089];
+        var behavior = motions.FirstOrDefault(b => animation.Supports(actor.Visual, MonsterMode, b));
+        if (behavior == 0) return;
+        if (actor.Mode != MonsterMode)
+        {
+            actor.Mode = MonsterMode;
+            Broadcast(actor, new RawMessage(0x10082, OrderingType.VISUAL_ORDERED, Script2002.Build(w =>
+            { w.Write(actor.Id); w.Write(actor.Instance); w.Write(++actor.VisualStamp); w.Write(actor.Mode); })));
+        }
+        Broadcast(actor, new RawMessage(0x100A8, OrderingType.VISUAL_ORDERED, Script2002.Build(w =>
+        {
+            w.Write(actor.Id); w.Write(actor.Instance); w.Write(++actor.VisualStamp);
+            w.Write(skill == 0 ? 0x26u : 0x16u); w.Write(actor.Id);
+            w.Write(0x2601u); w.Write(behavior); w.Write(target); w.Write(1u); w.Write(0u);
+            if (skill != 0) w.Write(skill);
+            w.Write(0u);
+        })));
+    }
+
     private void CreatureSwing(WorldActor actor, ulong target)
     {
         var animation = _world!.Population.Animations;

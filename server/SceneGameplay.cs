@@ -243,7 +243,10 @@ internal sealed partial class GameServer
         // Attacking ends the arrival grace: it shields someone still arriving, not someone already fighting.
         client.ProtectedUntil = Math.Min(client.ProtectedUntil, Elapsed);
         if (client.CombatMode != mode) SetPlayerMode(client, mode);
-        BroadcastPlayer(client, AttackStory(character, ++client.BehaviorStamp, behavior, actor.Id, skill));
+        // A basic attack in magic mode names its basic spell (the species' basic magic skill), so the game draws the spell's
+        // own visual effect, not the casting motion alone (0.4.48, your "fix spells to show an effect of 3d animation").
+        var story = skill == 0 && mode == 0x41000011 && definition is not null ? basic : skill;
+        BroadcastPlayer(client, AttackStory(character, ++client.BehaviorStamp, behavior, actor.Id, story));
         var ratings = CombatRatings(mode);
         if (!CombatRules.PlayerHits(character, actor, ratings.Attack, ratings.Defense))
         {
@@ -530,7 +533,8 @@ internal sealed partial class GameServer
             if (!_world.Population.Surfaces.OutdoorSight(actor.At, Position(character)))
             { actor.NextAttack = elapsed + 1; continue; }
             actor.NextAttack = elapsed + 2;
-            if (role is null) CreatureSwing(actor, character.Id); // a spell from afar is not drawn as a melee swing
+            // A melee creature swings; a caster casts, with its spell's visual effect (CreatureCast).
+            if (role is null) CreatureSwing(actor, character.Id); else CreatureCast(actor, character.Id, role.SkillId);
             if (!CombatRules.CreatureHits(actor, character))
             {
                 target.Send(Script2002.Chat(role is null ? $"{actor.Name} misses you." : $"{actor.Name}{role.Miss}.", 2));
