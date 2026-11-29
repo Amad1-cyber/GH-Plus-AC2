@@ -221,9 +221,9 @@ internal sealed class HeaderBanner : Control
             const string place = "Kingsland";
             TextRenderer.DrawText(g, place, world, new Point(left, 65), Palette.Gold, TextFormatFlags.NoPadding);
 #if !OPEN_EDITION
-            // Initials stay out of the public open edition (no personal details in anything public).
+            // Initials stay out of the public open edition (no personal details in anything public): Makers.cs is not exported.
             var placeWidth = TextRenderer.MeasureText(g, place, world, Size.Empty, TextFormatFlags.NoPadding).Width;
-            TextRenderer.DrawText(g, "·  O.C / A.S", subtitle, new Point(left + placeWidth + 7, 65), Palette.Silver, TextFormatFlags.NoPadding);
+            TextRenderer.DrawText(g, "·  " + Makers.Initials, subtitle, new Point(left + placeWidth + 7, 65), Palette.Silver, TextFormatFlags.NoPadding);
 #endif
         }
 
