@@ -15,7 +15,7 @@
 
     <!-- Version is edited here (MOD-AC2S Player reads it from here too). The build count lives in ..\build.number and is
          advanced by build.cmd. -->
-    <VersionPrefix>0.4.49</VersionPrefix>
+    <VersionPrefix>0.4.50</VersionPrefix>
     <BuildNumber Condition="'$(BuildNumber)' == ''">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\build.number').Trim())</BuildNumber>
     <FileVersion>$(VersionPrefix).$(BuildNumber)</FileVersion>
     <InformationalVersion>$(VersionPrefix)+build.$(BuildNumber)</InformationalVersion>

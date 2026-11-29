@@ -118,6 +118,19 @@ internal static class DungeonPortals
             population.Add(exit);
             dungeons.Add(new Dungeon(block, name, low, typical, high, creatures.Count, inside, entrances, exit));
         }
+        // Recorded exits whose destination the captures lack (0.4.50, found by the world audit: "Quick Exit to Lost Wish",
+        // "Quick Exit to the Esper Reaches", "Exit from Fiery Crypt"): they lead out to the portal hall as the dungeon's own exit
+        // does, the hall beside the traveller's town (their own dungeon's exit when it has one, else any dungeon's).
+        // Only recorded exits ("… Exit …"): vault entrances stand in one-room buildings too, and the vaults give them their own
+        // destinations later (VaultGlyphs).
+        foreach (var stray in population.Actors.Values.Where(a => a.IsPortal && a.Destination is null && a.HallExits is null && OutdoorGrid.IsIndoor(a.At.Cell) &&
+                     a.RequiredGlyph is null && a.Name.Contains("Exit", StringComparison.OrdinalIgnoreCase)).ToList())
+        {
+            var exit = dungeons.FirstOrDefault(d => d.Landblock == stray.At.Cell >> 16)?.Exit ?? dungeons.FirstOrDefault()?.Exit;
+            if (exit is null) break;
+            stray.Destination = exit.Destination; stray.HallExits = exit.HallExits;
+            if (stray.Description.Length == 0) stray.Description = "Leads out, back to the portal hall.";
+        }
         return dungeons;
     }
 

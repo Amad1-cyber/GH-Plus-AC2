@@ -10,7 +10,7 @@ internal sealed partial class GameServer
         "Host commands: status; players; broadcast MESSAGE; sendhome CHARACTER; kick CHARACTER; " +
         "teleport CHARACTER to PLACE (another character, a town, a dungeon, or home) or teleport CHARACTER CELL X Y Z; " +
         "ban NAME [because REASON]; unban NAME; bans; reset CHARACTER confirm; password reset NAME; " +
-        "admin ACCOUNT, unadmin ACCOUNT, admins (accounts with these commands in game chat as @host); stop.";
+        "admin ACCOUNT, unadmin ACCOUNT, admins (accounts with these commands in game chat as @host); audit (writes world-audit-DATE.md); stop.";
 
     /// <summary>An account name the launcher would accept; a ban may name one that has no characters.</summary>
     private static readonly Regex AccountPattern = new(@"^[A-Za-z0-9_.\-]{1,32}$", RegexOptions.CultureInvariant);
@@ -47,6 +47,10 @@ internal sealed partial class GameServer
                         "Player/skills, enemies/combat, quests and networking: grade 2. Graphics: optional grade 1 texture pass.");
                     return;
                 case "players" when argument.Length == 0: ListPlayers(); return;
+                case "audit" when argument.Length == 0:
+                    try { Log.Info(WriteWorldAudit()); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Info("Host: the world audit could not be written: " + ex.Message); }
+                    return;
                 case "bans" when argument.Length == 0: ListBans(); return;
                 case "broadcast" when argument.Length > 0:
                     var everyone = _clients.Values.Where(c => c.Playing is not null).ToList();

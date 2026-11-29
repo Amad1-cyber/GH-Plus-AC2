@@ -49,6 +49,9 @@ internal static class HostToolsScenario
             Check(WaitLog("Host commands: status; players;"), "the host can read the command list (since 0.4.35 it starts with status)");
             Command("status");
             Check(WaitLog("Host: up ") && WaitLog(" free; development grade 2;"), "status reports the uptime and the room left for the saves (0.4.44)");
+            Command("audit");
+            Check(WaitLog("Host: world audit written to world-audit-") && Directory.GetFiles(Path.GetDirectoryName(Path.GetFullPath(dataPath))!, "world-audit-*.md").Length > 0,
+                "audit writes the world audit report beside the saves (0.4.50)");
             Command("players");
             Check(WaitLog("Host: 0 character(s) online."), "players reports an empty world");
             using var a = new ReplayClient(port);

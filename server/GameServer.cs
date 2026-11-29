@@ -64,6 +64,8 @@ internal sealed partial class GameServer : IDisposable
         ActivateCourierQuests(); // Kingsland's authored delivery chain, after the installed NPCs and items are available.
         ActivateIncursions();
         NamePortals(); // every recorded portal named for where it leads (PortalNames.cs)
+        // The same object placed twice on one spot (found by the world audit, WorldAudit.cs): the later copy is left out.
+        if (RemoveStackedTwins() is var twins and > 0) Log.Info($"Stacked twins: {twins} object(s) placed twice on the same spot left out.");
         // Kingsland's armour rule (content/combat.json), read now so the start-up log says what is in force.
         _ = Armour;
         // Each dungeon's warden (its strongest creature, made an Elder one).

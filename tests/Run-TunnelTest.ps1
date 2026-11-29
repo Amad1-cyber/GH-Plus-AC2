@@ -121,6 +121,13 @@ try {
     $malformed = Join-Refused "--join not-a-link" '' ($JoinPort + 20)
     Check ($malformed.Code -eq 2) 'a malformed join link is rejected'
 
+    # The Kingsland edition joins only www.mod-ac2.net (or this PC for tests); GH+ AC2 joins any host's encrypted link.
+    $openEdition = (Get-Content (Join-Path $project 'Directory.Build.props') -Raw) -match '>Open</Edition>'
+    if (-not $openEdition -and -not $live) {
+        $foreign = Join-Refused "--join wss://example.com/b#$token" '' ($JoinPort + 30)
+        Check ($foreign.Code -eq 2 -and @($foreign.Lines | Where-Object { $_ -match 'joins only Kingsland' }).Count -gt 0) 'the Kingsland bridge refuses any world but www.mod-ac2.net'
+    }
+
     # Without a password, the host's greeting is answered with nothing and the visitor learns why.
     $none = Join-Refused "--join $link" '' ($JoinPort + 30)
     Check ($none.Code -eq 3 -and @($none.Lines | Where-Object { $_ -match 'asks for a password' }).Count -gt 0) 'a visitor without a password is told the world asks for one'
