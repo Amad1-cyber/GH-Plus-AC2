@@ -15,7 +15,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Replay build failed.' }
 & dotnet build (Join-Path $PSScriptRoot 'GameplayReplay\GameplayReplay.csproj') -c Release -o "$evidence\gameplay" --nologo -v quiet
 if ($LASTEXITCODE -ne 0) { throw 'Gameplay replay build failed.' }
 $server = $null
-$phases = @('keep', 'names', 'resume', 'gameplay', 'loot-use', 'skills', 'skills-resume', 'hotbar', 'multiplayer', 'equipment', 'travel', 'creature', 'aggression', 'places', 'npcs', 'npc-life', 'chat-npcs', 'dungeons', 'events', 'movement', 'penalties', 'effects', 'social', 'society', 'kin-loot', 'live', 'admin', 'recall-save', 'recall-resume')
+$phases = @('keep', 'names', 'resume', 'gameplay', 'loot-use', 'skills', 'skills-resume', 'hotbar', 'multiplayer', 'equipment', 'travel', 'creature', 'aggression', 'places', 'npcs', 'npc-life', 'chat-npcs', 'dungeons', 'events', 'movement', 'penalties', 'effects', 'social', 'society', 'kin-loot', 'live', 'quests', 'pvp', 'admin', 'recall-save', 'recall-resume')
 $startIndex = [Array]::IndexOf($phases, $StartPhase)
 if ($startIndex -lt 0) { throw "Unknown starting phase '$StartPhase'." }
 # Windows PowerShell 5.1 writes a UTF-8 byte-order mark into a redirected child's stdin as soon as the child starts
@@ -44,7 +44,7 @@ foreach ($phase in $phases[$startIndex..($phases.Count - 1)]) {
     $moveCheck = if ($phase -eq 'movement') { '' } else { ' --movecheck log' }
     # The live world (content/updates.json) follows the date: every phase runs on a fixed one, before the first update, so its
     # results do not change with the calendar; 'live' runs on 5 December 2026 (update 1 in force, the Double Experience Weekend on).
-    $liveNow = if ($phase -eq 'live') { ' --live-now "2026-12-05 12:00"' } else { ' --live-now "2026-11-01 12:00"' }
+    $liveNow = if ($phase -in 'live', 'quests') { ' --live-now "2026-12-05 12:00"' } else { ' --live-now "2026-11-01 12:00"' }
     $info.Arguments = "--bind 127.0.0.1 --port $Port --dats `"$GameDirectory`" --data `"$evidence\characters.json`" --dev$moveCheck$liveNow"
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
@@ -63,7 +63,7 @@ foreach ($phase in $phases[$startIndex..($phases.Count - 1)]) {
         $ready = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveUdpListeners().Port -contains ($Port + 1)
     } until ($ready -or [DateTime]::UtcNow -gt $deadline)
     if (-not $ready) { throw 'Test server did not start in time.' }
-    if ($phase -in @('names', 'gameplay', 'loot-use', 'skills', 'skills-resume', 'hotbar', 'multiplayer', 'equipment', 'travel', 'creature', 'aggression', 'places', 'npcs', 'npc-life', 'chat-npcs', 'dungeons', 'events', 'movement', 'penalties', 'effects', 'social', 'society', 'kin-loot', 'live', 'admin', 'recall-save', 'recall-resume')) {
+    if ($phase -in @('names', 'gameplay', 'loot-use', 'skills', 'skills-resume', 'hotbar', 'multiplayer', 'equipment', 'travel', 'creature', 'aggression', 'places', 'npcs', 'npc-life', 'chat-npcs', 'dungeons', 'events', 'movement', 'penalties', 'effects', 'social', 'society', 'kin-loot', 'live', 'quests', 'pvp', 'admin', 'recall-save', 'recall-resume')) {
       # 'names': a character with stale item names must have them repaired on entry.
       # 'gameplay': combat, experience, corpse loot and regeneration against creatures from the packaged world content.
       # 'loot-use': repeat the corpse pickup checks through the real client's double-click/use path.
@@ -89,6 +89,10 @@ foreach ($phase in $phases[$startIndex..($phases.Count - 1)]) {
       # 'kin-loot': a creature of a kind the captures never saw drop anything drops from its kin's table (@hunt kin).
       # 'live': the live world on 5 December 2026: update 1 told on entry and by @update, update 2 not yet, @events, and a kill
       #         worth twice the experience in the Double Experience Weekend.
+      # 'quests': update 1's quests on 5 December 2026: a collect quest (mandibles from beetles' corpses, a reward item), a storyline
+      #           warden quest (the Sunken Cellars' warden), a kingdom quest (refused until pledged), @quests.
+      # 'pvp': Kingsland's PvP rules (content/pvp.json): refused in a town's safe zone, kingdom against kingdom in the Crownless
+      #        Field (a kill costs no vitae and is announced), not within one kingdom, and the field taken by the kingdom holding it.
       # 'admin': an account in admins.json uses the host's commands from chat (@host); before and after, it is refused.
       # 'society': trading (@give/@take, @pay), allegiance (@swear/@patron, pass-up, @a, @break) and the kingdoms (@pledge, @k).
       # 'movement': the movement check refuses (walking passes, a self-made 140 m jump is put back, a server-made move passes),

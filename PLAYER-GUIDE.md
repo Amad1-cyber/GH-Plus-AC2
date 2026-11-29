@@ -62,6 +62,9 @@ Type these in the game's chat box:
 | `@news` | The storyline chapter, any raid or roaming boss under way, and when the next ones are due |
 | `@update` | What Kingsland's latest monthly update brought (new camps, dungeons, quests, equipment, balancing) and when the next one comes |
 | `@events` | Community events on now (more experience or loot, a boss) and the ones coming |
+| `@quests` | The quest you are on, how far along you are, and who to return to |
+| `@pvp` | Where players may fight each other (towns are safe; kingdom against kingdom in the Crownless Field) and where you stand |
+| `@territories` | Which kingdom holds the contested territories, and who is taking one |
 | `@host COMMAND` | Admin accounts only: the host's commands (`@host players`, `@host broadcast MESSAGE`, `@host teleport NAME to PLACE`, `@host kick NAME`, `@host ban NAME`...; `@host` lists them). Through the online world or on the host's PC |
 | `@npcs` | Lists up to six nearby NPCs, with distances and directions |
 | `@npcs NAME` | Finds NPCs whose names contain NAME, including those in other areas |
@@ -189,6 +192,13 @@ Kingsland has events of its own (the 2002 game files have none). Everyone in the
   75 m south of Arwic, Bold Vermin Pilferers 75 m east of the Lugian halls, the Sunken Cellars (a portal in the portal
   halls), Teltawa's hunts *Beetles at the Door* and *Into the Sunken Cellars*, Hard Leather Boots and Studded Gauntlets at
   Harald the Trader, Broadswords from Thornling Rogues. Update 2, *Embers in the Deep*, comes on 28 December.
+- **Quests (0.4.30):** people with work greet you; double-click one to take a quest (one at a time), again to ask how far
+  along you are or to hand it in. Some ask you to defeat creatures, some to bring items the creatures leave on their corpses
+  for you (take them from the corpse's loot window), some to defeat a dungeon's warden; some pay with an item. Storyline quests
+  come with their chapter, kingdom quests only to those pledged to a kingdom. `@quests` says where you are.
+- **Fights between players (0.4.30):** towns are safe (only agreed duels, `@duel NAME`); members of different kingdoms may
+  fight in the Crownless Field, 450 m north of Arwic. A death at a player's hands costs no vitae. A kingdom whose members hold
+  the field alone for a minute takes it, and its members gain experience; `@territories` says who holds it.
 - **Community events:** the **Double Experience Weekend** (4 Dec 18:00 to 6 Dec 23:59: every kill is worth twice the
   experience), **the Crown Hunt** (12 Dec 20:00-21:30: a boss near Arwic, twice the loot) and the **Winter Gathering** at New
   Year. Everyone is told when one starts and ends; `@events` lists them.

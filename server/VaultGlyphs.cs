@@ -54,7 +54,8 @@ internal sealed class VaultGlyphs
         Id = id, Entity = GlyphEntity, Visual = Template!.Visual, Icon = Template.Icon, Mask = 0, Hand = 1, Name = vault.Glyph
     };
 
-    public static bool IsGlyph(SavedItem item) => item.Entity == GlyphEntity;
+    /// <summary>A vault glyph (quest items share the glyphs' model, so they are told apart by their quest).</summary>
+    public static bool IsGlyph(SavedItem item) => item.Entity == GlyphEntity && item.Quest == 0;
 
     internal static IEnumerable<uint> EntranceLandblocks(string contentPath)
     {

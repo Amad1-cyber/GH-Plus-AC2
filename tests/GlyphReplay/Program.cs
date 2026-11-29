@@ -13,7 +13,7 @@ var failures = 0;
 void Check(bool ok, string what) { Console.WriteLine($"{(ok ? "PASS" : "FAIL")}  {what}"); if (!ok) failures++; }
 using var server = new Process { StartInfo = new ProcessStartInfo(Path.GetFullPath(args[0])) {
     UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true } };
-foreach (var arg in new[] { "--bind", "127.0.0.1", "--port", port.ToString(), "--dats", args[1], "--data", data, "--dev", "--movecheck", "log" })
+foreach (var arg in new[] { "--bind", "127.0.0.1", "--port", port.ToString(), "--dats", args[1], "--data", data, "--dev", "--movecheck", "log", "--live-now", "2026-11-01 12:00" })
     server.StartInfo.ArgumentList.Add(arg);
 server.Start();
 var stdout = server.StandardOutput.ReadToEndAsync();

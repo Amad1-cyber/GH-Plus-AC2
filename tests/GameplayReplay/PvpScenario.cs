@@ -1,0 +1,86 @@
+namespace GameplayReplay;
+
+/// <summary>
+/// Fights between players and contested territories (0.4.30; content/pvp.json, Kingsland's rule "kingdoms"): two players are
+/// refused in Arwic's safe zone; @pvp says the rules; pledged to different kingdoms, they meet in the Crownless Field (a
+/// contested conflict zone 450 m north of Arwic) and one slays the other, who loses no vitae, and everyone hears; pledged to the
+/// same kingdom, they cannot fight; and that kingdom, holding the field alone, takes it after its claim time.
+/// </summary>
+internal static class PvpScenario
+{
+    public static int Run(int port)
+    {
+        var failures = 0;
+        void Check(bool ok, string what) { Console.WriteLine($"{(ok ? "PASS" : "FAIL")}  {what}"); if (!ok) failures++; }
+        using var a = new ReplayClient(port);
+        using var b = new ReplayClient(port);
+        var error = a.Connect() ?? b.Connect();
+        Check(error is null, "two clients log in");
+        if (error is not null) return failures + 1;
+        var idA = a.CreateCharacter("Shadowfang"); var idB = b.CreateCharacter("Lightward");
+        Check(idA.id != 0 && idB.id != 0 && a.EnterWorld(idA) && b.EnterWorld(idB), "two characters enter the world at Arwic");
+        a.SceneRenderingComplete(); b.SceneRenderingComplete();
+        void Settle(double seconds) { var until = DateTime.UtcNow.AddSeconds(seconds); while (DateTime.UtcNow < until) { a.Collect(0.05); b.Collect(0.05); } }
+        bool Wait(Func<bool> done, double seconds = 4) { var until = DateTime.UtcNow.AddSeconds(seconds); while (!done() && DateTime.UtcNow < until) Settle(0.1); return done(); }
+        bool Heard(ReplayClient c, string text) => Wire.Chats(c.Inbox).Any(t => t.Contains(text, StringComparison.Ordinal));
+        string First(ReplayClient c, string text) => Wire.Chats(c.Inbox).FirstOrDefault(t => t.Contains(text, StringComparison.Ordinal)) ?? "(nothing)";
+        void Say(ReplayClient c, string text) => c.Script(Wire.SayRequest, Wire.Text(text));
+        void Attack(ReplayClient c, ulong target) { c.Script(Wire.SelectRequest, Wire.Identity(target)); Settle(0.3); c.Script(Wire.EnterCombatRequest, Wire.Identity(target)); }
+        Settle(1.5); a.Drain(); b.Drain();
+        foreach (var c in new[] { a, b }) Say(c, $"@xp {MODAC2.Server.PlayerProgression.ForNumber(20).Experience}");
+        Wait(() => Heard(a, "You reached level") && Heard(b, "You reached level"));
+        Settle(10.5); // the arrival protection ends
+
+        // ---- a town is a safe zone ---------------------------------------------------------------------------------------------
+        a.Drain(); b.Drain();
+        Attack(a, idB.id);
+        Check(Wait(() => Heard(a, "Arwic is a safe zone: players fight here only in agreed duels")), $"in Arwic, attacking another player is refused ({First(a, "safe zone")})");
+        a.Script(Wire.LeaveCombatRequest, []);
+        a.Drain(); Say(a, "@pvp");
+        Check(Wait(() => Heard(a, "Fights between players: members of different kingdoms fight each other inside the conflict zones")) &&
+              Heard(a, "Conflict zones: the Crownless Field") && Heard(a, "You are in the safe zone of Arwic."),
+            $"@pvp gives the rule, the zones and where you stand ({First(a, "Fights between players")})");
+
+        // ---- kingdom against kingdom in the Crownless Field ---------------------------------------------------------------------
+        Say(a, "@pledge Shadow"); Say(b, "@pledge Dominion");
+        Wait(() => Heard(a, "You pledge yourself to the Shadow") && Heard(b, "You pledge yourself to the Dominion"));
+        a.Drain(); b.Drain();
+        Say(a, "@goto Crownless"); Say(b, "@goto Crownless");
+        Check(Wait(() => Heard(a, "You travel to the Crownless Field") && Heard(b, "You travel to the Crownless Field")), "both go to the Crownless Field");
+        Settle(3.0); a.Drain(); b.Drain();
+        Attack(a, idB.id);
+        var slain = Wait(() => Heard(a, "You have slain Lightward."), 60);
+        Check(slain, $"of different kingdoms there, they fight: Shadowfang slays Lightward ({First(a, "You hit Lightward")})");
+        Check(Heard(b, "A death at another player's hands costs no vitae."), "the fallen loses no vitae");
+        Check(Heard(a, "[Kingsland] Shadowfang of the Shadow has slain Lightward of the Dominion in the Crownless Field.") &&
+              Heard(b, "[Kingsland] Shadowfang of the Shadow has slain Lightward of the Dominion in the Crownless Field."),
+            "and everyone hears which kingdom won the fight");
+        a.Script(Wire.LeaveCombatRequest, []);
+
+        // ---- the same kingdom does not fight -----------------------------------------------------------------------------------
+        b.Drain(); Say(b, "@resurrect"); Wait(() => Heard(b, "Lifestone") || Heard(b, "resurrect") || Heard(b, "starting"), 3);
+        Say(b, "@pledge Shadow"); Wait(() => Heard(b, "You pledge yourself to the Shadow"));
+        b.Drain(); Say(b, "@goto Crownless"); Wait(() => Heard(b, "You travel to the Crownless Field")); Settle(3.0);
+        a.Drain();
+        Attack(a, idB.id);
+        Check(Wait(() => Heard(a, "Lightward is of your own kingdom, the Shadow.")), $"of the same kingdom, they cannot fight ({First(a, "kingdom")})");
+        a.Script(Wire.LeaveCombatRequest, []);
+
+        // ---- the Shadow takes the field ------------------------------------------------------------------------------------------
+        var taken = Wait(() => Heard(a, "[Kingsland] The Shadow has taken the Crownless Field!"), 75);
+        Check(taken, "holding the field alone for the claim time, the Shadow takes it, and everyone hears");
+        Check(Heard(a, "Your kingdom holds the Crownless Field: you gain") && Heard(b, "Your kingdom holds the Crownless Field: you gain"),
+            $"and its members gain experience ({First(a, "Your kingdom holds")})");
+        a.Drain(); Say(a, "@territories");
+        Check(Wait(() => Heard(a, "the Crownless Field: held by the Shadow.")), $"@territories says who holds it ({First(a, "Crownless")})");
+
+        foreach (var (c, id) in new[] { (a, idA), (b, idB) })
+        {
+            c.Drain(); c.LeaveWorld(); Settle(1.0); c.Drain();
+            c.DeleteCharacter(id); Settle(0.5);
+            c.Logoff();
+        }
+        Console.WriteLine(failures == 0 ? "ALL PASSED" : $"{failures} FAILED");
+        return failures;
+    }
+}

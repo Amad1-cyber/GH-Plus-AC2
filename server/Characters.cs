@@ -114,6 +114,12 @@ internal sealed class SavedItem
     public string Name { get; set; } = "";
 
     /// <summary>
+    /// The quest this item is gathered for (a quest item: the quest's id), else 0. Quest items are Kingsland's own: drawn with the
+    /// vault glyphs' model, named for what they are, taken by the quest's giver when the quest is handed in.
+    /// </summary>
+    public uint Quest { get; set; }
+
+    /// <summary>
     /// The item's own name string from the game data, variables included, so the client can build the real name.
     /// Not saved: it is filled in from the item's definition whenever the item is sent.
     /// </summary>

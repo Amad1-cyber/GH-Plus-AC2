@@ -222,7 +222,8 @@ internal sealed partial class GameServer
             { RejectLoot(client, request, "Your backpack is full. The remaining loot stays on the creature."); break; }
             var owned = new SavedItem {
                 Id = NextCharacterItemId(character), Entity = item.Entity, Visual = item.Visual,
-                Implement = item.Implement, Mask = item.Mask, Hand = item.Hand, Name = item.Name
+                Implement = item.Implement, Mask = item.Mask, Hand = item.Hand, Name = item.Name,
+                Quest = item.Quest // a quest item stays its quest's (QuestGameplay.cs counts and takes them)
             };
             owned.TakeDefinitionFrom(item);
             var packSlot = request.MoveData is null ? character.Items.Count(candidate => candidate.Equipped == 0)

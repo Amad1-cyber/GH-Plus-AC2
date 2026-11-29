@@ -15,6 +15,7 @@
     <Compile Include="..\..\server\Tunnel\AccountPasswords.cs" Link="AccountPasswords.cs" />
     <Compile Include="..\..\server\Bans.cs" Link="Bans.cs" />
     <Compile Include="..\..\server\AdminRule.cs" Link="AdminRule.cs" />
+    <Compile Include="..\..\server\PvpRules.cs" Link="PvpRules.cs" />
     <Compile Include="..\..\server\ItemRules.cs" Link="ItemRules.cs" />
     <None Include="..\..\server\content\combat.json" Link="combat.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="..\..\server\OutdoorGrid.cs" Link="OutdoorGrid.cs" />

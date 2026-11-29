@@ -101,7 +101,7 @@ internal sealed partial class GameServer
         var received = new SavedItem
         {
             Id = NextCharacterItemId(character), Entity = item.Entity, Visual = item.Visual, Implement = item.Implement, Mask = item.Mask,
-            Hand = item.Hand, Name = item.Name
+            Hand = item.Hand, Name = item.Name, Quest = item.Quest // a traded quest item stays its quest's, never a glyph
         };
         received.TakeDefinitionFrom(item);
         received.NativeName = item.NativeName;

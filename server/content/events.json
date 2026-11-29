@@ -11,7 +11,8 @@
     "raiders": 5,
     "nearbyMetres": 600,
     "approachFromMetres": 40,
-    "approachToMetres": 140
+    "approachToMetres": 140,
+    "gatherSeconds": 3
   },
   "bosses": {
     "everyMinutes": 120,

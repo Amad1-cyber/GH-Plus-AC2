@@ -314,6 +314,48 @@ Check(TunnelLink.FindQuickTunnelUrl("visit https://example.com/trycloudflare.com
 Check(MODAC2.Server.AdminRule.MayActAsHost(true, System.Net.IPAddress.Loopback) && MODAC2.Server.AdminRule.MayActAsHost(true, System.Net.IPAddress.IPv6Loopback) &&
       !MODAC2.Server.AdminRule.MayActAsHost(true, System.Net.IPAddress.Parse("192.168.1.20")) && !MODAC2.Server.AdminRule.MayActAsHost(false, System.Net.IPAddress.Loopback),
     "the host's commands in chat: an admin from this PC only, never from the LAN, never a non-admin");
+
+// Kingsland's PvP rules (0.4.30, content/pvp.json): towns are safe zones; the rule decides who may fight where.
+{
+    var arwic = new MODAC2.Server.WorldEventsContent.Town("Arwic", 0x75B90031, 131.13f, 13.54f, 126.6f);
+    string RulesFile(string rule)
+    {
+        var path = Path.Combine(root, $"pvp-{rule}.json");
+        File.WriteAllText(path, "{\"rule\":\"" + rule + "\",\"safeZones\":[{\"town\":\"Arwic\",\"metres\":120}]," +
+                                "\"conflictZones\":[{\"name\":\"the Field\",\"town\":\"Arwic\",\"distance\":450,\"toward\":\"north\",\"metres\":150,\"contested\":true}]}");
+        return path;
+    }
+    var problems = new List<string>();
+    MODAC2.Server.PvpRules Rules(string rule) => MODAC2.Server.PvpRules.Load(RulesFile(rule), [arwic], problems.Add);
+    var kingdoms = Rules("kingdoms");
+    var field = kingdoms.ConflictZones.FirstOrDefault();
+    var (outsideCell, outsideX, outsideY) = MODAC2.Server.OutdoorGrid.Offset(arwic.Cell, arwic.X, arwic.Y, 1000, 0);
+    (string, string, uint, float, float) Town(string name, string kingdom) => (name, kingdom, arwic.Cell, arwic.X, arwic.Y);
+    (string, string, uint, float, float) Field(string name, string kingdom) => (name, kingdom, field!.Cell, field.X, field.Y);
+    (string, string, uint, float, float) Outside(string name, string kingdom) => (name, kingdom, outsideCell, outsideX, outsideY);
+    Check(problems.Count == 0 && field is { Contested: true } && kingdoms.SafeZones.Count == 1 &&
+          MathF.Abs(MODAC2.Server.NpcLifeContent.Apart(field.Cell, field.X, field.Y, arwic.Cell, arwic.X, arwic.Y) - 450) < 0.5f,
+        "pvp.json reads: Arwic's safe zone and a contested conflict zone 450 m north of it");
+    if (field is not null)
+    {
+        Check(kingdoms.WhyNot(Town("A", "Shadow"), Town("B", "Dominion"))?.Contains("safe zone") == true &&
+              Rules("full").WhyNot(Town("A", ""), Town("B", "")) is not null, "a town is a safe zone whatever the rule");
+        Check(kingdoms.WhyNot(Field("A", "Shadow"), Field("B", "Dominion")) is null &&
+              kingdoms.WhyNot(Field("A", "Shadow"), Field("B", "Shadow")) is not null &&
+              kingdoms.WhyNot(Field("A", ""), Field("B", "Dominion")) is not null &&
+              kingdoms.WhyNot(Field("A", "Shadow"), Field("B", "")) is not null &&
+              kingdoms.WhyNot(Outside("A", "Shadow"), Outside("B", "Dominion")) is not null,
+            "kingdoms: different kingdoms fight in a conflict zone; not one kingdom, not the unpledged, not outside it");
+        var free = Rules("free");
+        Check(free.WhyNot(Field("A", ""), Field("B", "")) is null && free.WhyNot(Outside("A", ""), Outside("B", "")) is not null,
+            "free: anyone fights anyone inside a conflict zone, nobody outside it");
+        var full = Rules("full");
+        Check(full.WhyNot(Outside("A", ""), Outside("B", "")) is null && full.WhyNot(Field("A", ""), Field("B", "")) is null,
+            "full: anyone fights anyone anywhere outside the safe zones");
+        Check(Rules("duels").WhyNot(Field("A", "Shadow"), Field("B", "Dominion"))?.Contains("duels") == true,
+            "duels: no fight between players but agreed duels");
+    }
+}
         File.WriteAllText(bans.FilePath, "not json");
         Check(bans.Read() is null && !bans.Change("x", null) && File.ReadAllText(bans.FilePath) == "not json", "a damaged ban list is reported and never overwritten");
     }

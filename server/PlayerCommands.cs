@@ -148,6 +148,8 @@ internal sealed partial class GameServer
                                             "@kingdom, @pledge, @renounce, @k MESSAGE, @trainable [WORD], @duel [NAME], " +
                                             "@glyphs [NAME] (vault glyphs: what you carry, which vault each opens, who drops them), " +
                                             "@update (what Kingsland's latest content update brought), @events (community events on now and coming), " +
+                                            "@quests (the quest you are on and how far along), " +
+                                            "@pvp (where players may fight each other), @territories (which kingdom holds what), " +
                                             "@movecheck (your speed; moves faster than anyone can run are put back), @help. " +
                                             "Admin accounts: @host COMMAND (the host's commands; @host lists them). " +
                                             "With --dev: @hunt, @start, @xp N, @gold N, @hurt N, @item ID, @goto NAME, @raid [N], @boss, @event end, " +

@@ -270,7 +270,7 @@ internal static class EventsScenario
                 float.TryParse(S(r, "y"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var y) &&
                 Apart(Hex(S(r, "cell")), x, y, arwic.Cell, arwic.X, arwic.Y) <= raids.NearbyMetres);
             Check(locals > 0, $"it is a kind that lives near Arwic (entity 0x{raider.Entity:X8}: {locals} placed within {raids.NearbyMetres:0} m)");
-            client.Collect(4.5);
+            client.Collect(4.5 + raids.GatherSeconds); // the raiders stand gathered for a moment, then march in
             var walk = Wire.PositionsOf(client.Inbox, raider.Id).ToList();
             var nearer = walk.Count > 0 ? Apart(walk[^1].Cell, walk[^1].X, walk[^1].Y, arwic.Cell, arwic.X, arwic.Y) : startDistance;
             Check(walk.Count >= 3 && nearer < startDistance - 2, $"and walks into the town ({walk.Count} steps seen, {startDistance:0} m -> {nearer:0} m from the centre)");

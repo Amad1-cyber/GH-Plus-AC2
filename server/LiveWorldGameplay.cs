@@ -51,10 +51,17 @@ internal sealed partial class GameServer
                 if (population.HuntQuests.Any(h => h.Id == id)) continue;
                 var giver = population.Actors.Values.Where(a => a.IsNpc && NpcPopulation.Plain(a.Name).Equals(plan.Giver, StringComparison.OrdinalIgnoreCase)).MinBy(a => a.Id);
                 var targets = population.Actors.Values.Where(a => a.IsCreature && a.Name.Equals(plan.Kind, StringComparison.OrdinalIgnoreCase)).Select(a => a.Entity).Distinct().ToArray();
-                if (giver is null || targets.Length == 0)
+                var kind = plan.Type switch { "collect" => QuestGoal.Collect, "warden" => QuestGoal.Warden, _ => QuestGoal.Kill };
+                if (giver is null || kind != QuestGoal.Warden && targets.Length == 0)
                 { Log.Warn($"Live world: '{plan.Title}' is left out: {(giver is null ? $"no NPC named {plan.Giver} is placed" : $"no {plan.Kind} is in this world")}."); continue; }
-                population.HuntQuests.Add(new HuntQuest(id, WorldPopulation.NpcIdentity(giver), plan.Title, plan.Text, plan.Goal, plan.Level, 0, 0,
-                    plan.RepeatMinutes * 60, plan.XpPercent * 100, 1_000_000, targets));
+                var reward = plan.Reward;
+                if (reward != 0 && !population.ItemTemplates.ContainsKey(reward))
+                { Log.Warn($"Live world: '{plan.Title}' rewards item 0x{reward:X8}, which this game's data cannot draw: experience only."); reward = 0; }
+                var after = plan.After.Length > 0 ? population.HuntQuests.FirstOrDefault(h => h.Title.Equals(plan.After, StringComparison.OrdinalIgnoreCase))?.Id ?? 0 : 0;
+                if (plan.After.Length > 0 && after == 0) Log.Warn($"Live world: '{plan.Title}' comes after '{plan.After}', which is not a quest of this world.");
+                population.HuntQuests.Add(new HuntQuest(id, WorldPopulation.NpcIdentity(giver), plan.Title, plan.Text, kind == QuestGoal.Warden ? 1 : plan.Goal,
+                    plan.Level, after, 0, plan.RepeatMinutes * 60, plan.XpPercent * 100, 1_000_000, targets,
+                    kind, plan.Item, plan.Chance, plan.Dungeon, reward, plan.Chapter, plan.Kingdom));
                 _huntGivers.Add(WorldPopulation.NpcIdentity(giver));
                 if (giver.RebuiltNpc && giver.StoreOffers.Count == 0) giver.Description = "Has work for adventurers. Double-click to ask about it.";
                 quests++;

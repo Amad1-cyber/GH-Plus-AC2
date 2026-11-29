@@ -198,6 +198,8 @@ internal sealed partial class GameServer
         if (_world is null || client.Playing is not { } character || character.Health == 0) return false;
         // A duel opponent selected: player against player (DuelGameplay.cs); otherwise only creatures can be attacked.
         if (TryAttackDuelOpponent(client, character, skill, out var duelAttacked)) return duelAttacked;
+        // Another player selected, outside a duel: Kingsland's PvP rules decide (PvpGameplay.cs).
+        if (TryAttackPlayer(client, character, skill, out var pvpAttacked)) return pvpAttacked;
         if (!_world.Population.Actors.TryGetValue(client.Target, out var actor) || !client.Visible.Contains(actor.Id) || !actor.IsCreature || actor.Health == 0)
         {
             client.Attacking = false;
@@ -266,6 +268,7 @@ internal sealed partial class GameServer
         var lootCount = DropCorpseLoot(actor, character);
         var glyph = DropGlyph(actor, character); // a hoarding creature's vault glyph, now and then (GlyphGameplay.cs)
         if (glyph) lootCount++;
+        if (DropQuestItem(client, character, actor)) lootCount++; // a collect quest's item, for whoever is on it (QuestGameplay.cs)
         client.Attacking = false;
         var earned = KillExperience(actor);
         var boosted = CommunityExperience() > 1 ? $" ({CommunityExperience():0.##}x: {Live.Active(LiveWorld.Now).OrderByDescending(e => e.Experience).First().Title})" : "";
@@ -335,7 +338,7 @@ internal sealed partial class GameServer
     /// A death, whatever caused it: the death animation and state, the game's death notice and interface lock, and the
     /// loss of vitae (see <see cref="Vitae"/>; the maximum health and vigor stats the game shows drop with it).
     /// </summary>
-    private void KillPlayer(Connection client, SavedCharacter character, string killer)
+    private void KillPlayer(Connection client, SavedCharacter character, string killer, bool vitae = true)
     {
         character.Health = 0;
         client.Effects.Clear();
@@ -344,6 +347,15 @@ internal sealed partial class GameServer
         client.Send(new RawMessage(0x1006B, OrderingType.PRIVATE_ORDERED,
             Script2002.Build(data => { data.Write(0x117u); data.Write(1u); })));
         AnnounceDeath(client, $"You were defeated by {killer}.");
+        if (!vitae)
+        {
+            // Kingsland's rule: a death at another player's hands costs no vitae.
+            client.Send(Script2002.Chat("A death at another player's hands costs no vitae.", 8));
+            Script2002.SendVitals(client, character);
+            _characters.Save();
+            Log.Info($"{character.Name} was defeated by {killer} (no vitae lost).");
+            return;
+        }
         var before = character.VitaePenalty;
         character.VitaePenalty = Vitae.AfterDeath(before);
         character.VitaeProgress = 0;
@@ -475,6 +487,7 @@ internal sealed partial class GameServer
         TickEffects(elapsed);
         RefreshFellowships(elapsed);
         TickDuels();
+        TickTerritories(elapsed);
         TickWorldEvents(elapsed);
         TickLiveWorld(elapsed);
         if (elapsed >= _nextRegeneration)

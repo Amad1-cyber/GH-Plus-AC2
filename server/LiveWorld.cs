@@ -28,7 +28,15 @@ internal sealed class LiveWorld
     internal sealed record Place(string Name, uint Cell, float X, float Y, float Z);
     internal sealed record CreatureGroup(string Kind, int Count, string Near, float Metres, string Toward, float Spread);
     internal sealed record DungeonPlan(uint Landblock, string Name, List<(string Kind, int Count)> Creatures);
-    internal sealed record QuestPlan(string Giver, string Title, string Text, string Kind, uint Goal, uint Level, uint XpPercent, uint RepeatMinutes);
+    /// <summary>
+    /// A quest an update brings. <see cref="Type"/>: "hunt" (defeat <see cref="Goal"/> of <see cref="Kind"/>), "collect" (bring
+    /// <see cref="Goal"/> of <see cref="Item"/>, which corpses of <see cref="Kind"/> hold for whoever is on it, <see cref="Chance"/>
+    /// a kill) or "warden" (defeat the warden of <see cref="Dungeon"/>). <see cref="Reward"/>: an item definition given with the
+    /// experience. <see cref="Chapter"/>: offered from that storyline chapter on. <see cref="Kingdom"/>: for members of that
+    /// kingdom, or of any ("any"). <see cref="After"/>: the title of a quest that must be done first.
+    /// </summary>
+    internal sealed record QuestPlan(string Giver, string Title, string Text, string Kind, uint Goal, uint Level, uint XpPercent, uint RepeatMinutes,
+        string Type = "hunt", string Item = "", double Chance = 1, string Dungeon = "", uint Reward = 0, int Chapter = 0, string Kingdom = "", string After = "");
     internal sealed record EquipmentPlan(uint Item, string? Vendor, uint Price, string? LootKind, uint Weight);
     internal sealed record ClearPlan(string Near, float Metres, uint AboveLevel, string? Kind, string Text);
     internal sealed record Balance(float PlayerDamage, float CreatureDamage, float Experience, Dictionary<string, float> Skills);
@@ -114,8 +122,16 @@ internal sealed class LiveWorld
                 .Where(d => d.Landblock is > 0 and <= 0xFFFF && d.Name.Length > 0 && d.Creatures.Count > 0).ToList();
             var quests = List(u, "quests").Select(q => new QuestPlan(S(q, "giver"), S(q, "title"), S(q, "text"), S(q, "kind"),
                     (uint)Math.Clamp(F(q, "goal", 5), 1, 100), (uint)Math.Clamp(F(q, "level", 1), 1, 60), (uint)Math.Clamp(F(q, "xpPercent", 20), 1, 200),
-                    (uint)Math.Clamp(F(q, "repeatMinutes", 0), 0, 100000)))
-                .Where(q => q.Giver.Length > 0 && q.Title.Length > 0 && q.Text.Length > 0 && q.Kind.Length > 0).ToList();
+                    (uint)Math.Clamp(F(q, "repeatMinutes", 0), 0, 100000),
+                    S(q, "type") is { Length: > 0 } type ? type.ToLowerInvariant() : "hunt", S(q, "item"), Math.Clamp(F(q, "chance", 1), 0.01, 1),
+                    S(q, "dungeon"), Hex(S(q, "reward")), (int)Math.Clamp(F(q, "chapter", 0), 0, 1000), S(q, "kingdom"), S(q, "after")))
+                .Where(q => q.Giver.Length > 0 && q.Title.Length > 0 && q.Text.Length > 0 && q.Type switch
+                {
+                    "hunt" => q.Kind.Length > 0,
+                    "collect" => q.Kind.Length > 0 && q.Item.Length > 0,
+                    "warden" => q.Dungeon.Length > 0,
+                    _ => false
+                }).ToList();
             var equipment = List(u, "equipment").Select(e => new EquipmentPlan(Hex(S(e, "item")), S(e, "vendor") is { Length: > 0 } v ? v : null,
                     (uint)Math.Clamp(F(e, "price", 40), 1, 100000), S(e, "loot") is { Length: > 0 } l ? l : null, (uint)Math.Clamp(F(e, "weight", 1), 1, 1000)))
                 .Where(e => e.Item != 0 && (e.Vendor is not null || e.LootKind is not null)).ToList();

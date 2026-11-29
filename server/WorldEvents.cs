@@ -13,8 +13,9 @@ namespace MODAC2.Server;
 internal sealed class WorldEventsContent
 {
     internal sealed record Town(string Name, uint Cell, float X, float Y, float Z);
+    /// <summary>Raids; <paramref name="GatherSeconds"/>: how long the raiders stand gathered outside the town before they march in.</summary>
     internal sealed record RaidRules(float EveryMinutes, float FirstAfterMinutes, float LastsMinutes, int Raiders, float NearbyMetres,
-        float ApproachFrom, float ApproachTo);
+        float ApproachFrom, float ApproachTo, float GatherSeconds = 3);
     internal sealed record BossRules(float EveryMinutes, float FirstAfterMinutes, float LastsMinutes, float WithinMetres, float Health,
         float Damage, uint Levels, float Experience, float Scale, float RoamMetres, float RoamSeconds, string Title);
     internal sealed record Chapter(int Number, DateOnly Starts, string Title, string Text);
@@ -52,7 +53,8 @@ internal sealed class WorldEventsContent
         if (root.TryGetProperty("raids", out var raids))
             content.Raids = new RaidRules(Math.Max(1, F(raids, "everyMinutes", 120)), Math.Max(0, F(raids, "firstAfterMinutes", 15)),
                 Math.Max(1, F(raids, "lastsMinutes", 20)), Math.Clamp((int)F(raids, "raiders", 5), 1, 20), Math.Max(50, F(raids, "nearbyMetres", 600)),
-                Math.Max(5, F(raids, "approachFromMetres", 40)), Math.Max(10, F(raids, "approachToMetres", 140)));
+                Math.Max(5, F(raids, "approachFromMetres", 40)), Math.Max(10, F(raids, "approachToMetres", 140)),
+                Math.Clamp(F(raids, "gatherSeconds", 3), 0, 120));
         if (root.TryGetProperty("bosses", out var bosses))
             content.Bosses = new BossRules(Math.Max(1, F(bosses, "everyMinutes", 120)), Math.Max(0, F(bosses, "firstAfterMinutes", 75)),
                 Math.Max(1, F(bosses, "lastsMinutes", 30)), Math.Max(100, F(bosses, "withinMetres", 2000)), Math.Clamp(F(bosses, "health", 5), 1, 50),

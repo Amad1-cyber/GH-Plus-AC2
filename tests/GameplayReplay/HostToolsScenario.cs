@@ -25,7 +25,7 @@ internal static class HostToolsScenario
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true,
             RedirectStandardOutput = true, RedirectStandardError = true, StandardInputEncoding = new UTF8Encoding(false)
         };
-        foreach (var arg in new[] { "--bind", "127.0.0.1", "--port", port.ToString(), "--dats", gameDirectory, "--data", dataPath })
+        foreach (var arg in new[] { "--bind", "127.0.0.1", "--port", port.ToString(), "--dats", gameDirectory, "--data", dataPath, "--live-now", "2026-11-01 12:00" })
             info.ArgumentList.Add(arg);
         using var server = new Process { StartInfo = info };
         var lines = new ConcurrentQueue<string>();

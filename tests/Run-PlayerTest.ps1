@@ -73,7 +73,7 @@ try {
     $password = 'Kingsland' + (Get-Random -Minimum 1000 -Maximum 9999)
     $pin = '2580'
 
-    $world = Start-Server "--bind 127.0.0.1 --port $Port --dats `"$GameDirectory`" --data `"$data`" --dev --movecheck log"; $procs += $world
+    $world = Start-Server "--bind 127.0.0.1 --port $Port --dats `"$GameDirectory`" --data `"$data`" --dev --movecheck log --live-now `"2026-11-01 12:00`""; $procs += $world
     $until = [DateTime]::UtcNow.AddSeconds(20)
     do { Start-Sleep -Milliseconds 200; $up = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveUdpListeners().Port -contains ($Port + 1) } until ($up -or [DateTime]::UtcNow -gt $until)
     Check $up 'the world is up'

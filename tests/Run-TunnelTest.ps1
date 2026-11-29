@@ -106,7 +106,7 @@ try {
 
     # The combat replay jumps its client to the creatures, which the default movement check would refuse.
     $moveCheck = if ($live) { '' } else { ' --movecheck log' }
-    $server = Start-Proc "--bind 127.0.0.1 --port $Port --dats `"$GameDirectory`" --data `"$data`" --dev$moveCheck"; $procs += $server
+    $server = Start-Proc "--bind 127.0.0.1 --port $Port --dats `"$GameDirectory`" --data `"$data`" --dev$moveCheck --live-now `"2026-11-01 12:00`""; $procs += $server
     Check (Wait-Until { [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveUdpListeners().Port -contains ($Port + 1) } 20) 'the game server is up'
 
     $bridgeHost = Start-Proc "--tunnel-host --token $token --port $Port --tunnel-port $TunnelPort --passwords on --data `"$data`""; $procs += $bridgeHost

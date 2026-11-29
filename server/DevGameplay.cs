@@ -42,12 +42,16 @@ internal sealed partial class GameServer
             var npc = _world.Population.Actors.Values.Where(a => a.IsNpc && a.Name.Contains(wanted, StringComparison.OrdinalIgnoreCase))
                 .OrderBy(a => a.Name.Equals(wanted, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
                 .ThenBy(a => WorldPopulation.Distance(from, a.At) is var d && float.IsFinite(d) ? d : float.MaxValue).FirstOrDefault();
-            if (npc is null) { client.Send(Script2002.Chat($"No NPC matches \"{wanted}\".")); return true; }
+            if (npc is null)
+            {
+                if (GoToZone(client, wanted)) return true; // a conflict zone (PvpGameplay.cs)
+                client.Send(Script2002.Chat($"No NPC matches \"{wanted}\".")); return true;
+            }
             var beside = OutdoorGrid.IsOutdoor(npc.At.Cell)
                 ? OutdoorGrid.Offset(npc.At.Cell, npc.At.X, npc.At.Y, -2, 0) is var (cell, x, y) ? new Placement(cell, x, y, npc.At.Z, 64) : npc.At
                 : npc.At with { X = npc.At.X - 1.5f, Heading = 64 };
             Relocate(client, beside);
-            client.Send(Script2002.Chat($"You travel to {npc.Name} (development aid).", 8));
+            client.Send(Script2002.Chat($"You travel to {npc.Name} (development aid; object 0x{npc.Id:X16}).", 8));
             return true;
         }
         // @gold N: N gold in the pouch, as kills would give it (for trying the vendors).
@@ -123,7 +127,9 @@ internal sealed partial class GameServer
         }
         // "@hunt kin": a creature the captures never saw drop anything, which drops from its kin's table (Kingsland's rule).
         var kinOnly = command.Equals("@hunt kin", StringComparison.OrdinalIgnoreCase);
-        var hunt = kinOnly || command.Equals("@hunt", StringComparison.OrdinalIgnoreCase);
+        // "@hunt NAME": the nearest living creature whose name contains NAME, in a dungeon too (a quest's creatures, a warden).
+        var named = !kinOnly && command.StartsWith("@hunt ", StringComparison.OrdinalIgnoreCase) ? command[6..].Trim() : "";
+        var hunt = kinOnly || named.Length > 0 || command.Equals("@hunt", StringComparison.OrdinalIgnoreCase);
         var start = command.Equals("@start", StringComparison.OrdinalIgnoreCase);
         if (!hunt && !start) return false;
 
@@ -139,6 +145,22 @@ internal sealed partial class GameServer
 
         var here = Position(character);
         var population = _world.Population;
+        if (named.Length > 0)
+        {
+            var found = population.Actors.Values.Where(a => a.IsCreature && a.Health > 0 && a.Name.Contains(named, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(a => WorldPopulation.Distance(here, a.At)).FirstOrDefault();
+            if (found is null) { client.Send(Script2002.Chat($"No living creature named like {named} is in this world.")); return true; }
+            var far = WorldPopulation.Distance(here, found.At);
+            var beside = OutdoorGrid.IsOutdoor(found.At.Cell)
+                ? OutdoorGrid.Offset(found.At.Cell, found.At.X, found.At.Y, -HuntArrivalDistance, 0) is var (c, x, y) ? new Placement(c, x, y, found.At.Z, 64) : found.At
+                // Indoors, in the creature's own room (what a room shows follows its own list of rooms it sees).
+                : population.Surfaces.NearestGround(found.At with { X = found.At.X - 1.5f, Heading = 64 }) is { } near && near.Cell == found.At.Cell
+                    ? near : found.At with { Heading = 64 };
+            Relocate(client, beside);
+            client.Send(Script2002.Chat($"Hunting grounds: {found.Name} (level {found.Level}, {found.Maximum} health) was " +
+                                        $"{(float.IsFinite(far) ? $"{far:F0} metres away" : "far away")} (object 0x{found.Id:X16}). Select it and attack.", 8));
+            return true;
+        }
         var target = population.Actors.Values
             .Where(actor => actor.IsCreature && actor.Health > 0 &&
                             actor.Maximum is >= EasyCreatureMinimumHealth and <= EasyCreatureMaximumHealth &&

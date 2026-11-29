@@ -9,6 +9,8 @@ void Check(bool ok, string message) { Console.WriteLine($"{(ok ? "PASS" : "FAIL"
 using var portal = new DatReader(Path.Combine(directory, "portal.dat"));
 using var cells = new DatReader(Path.Combine(directory, "cell_1.dat"));
 using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "content", "world.json")));
+// The live world follows the date (content/updates.json): these checks run on a fixed one, before the first update.
+LiveWorld.SetNow(new DateTime(2026, 11, 1, 12, 0, 0));
 var world = WorldPopulation.Load(directory);
 var npcs = world.Actors.Values.Where(a => a.IsNpc).ToArray();
 if (args.Length > 1)

@@ -25,7 +25,9 @@ the feature in the game once, `server.log` records exactly what the game sent, a
 The order of work is at the end.
 
 **Summary (270 entries, counted from this file: 252 list entries and the 18 professions in the table):** ✅ 42 seen working ·
-🧪 86 replay only · ◐ 35 partly · ⛔ 2 broken · 🎮 28 done by the game itself · ⬜ 70 not done yet · ✖ 7 not in the 2002 game.
+🧪 102 replay only · ◐ 35 partly · ⛔ 2 broken · 🎮 28 done by the game itself · ⬜ 54 not done yet · ✖ 7 not in the 2002 game.
+(0.4.30: the quest system (collect, warden, storyline, kingdom and monthly quests, quest items, equipment rewards, @quests)
+and Kingsland's PvP rules (safe zones, conflict zones, kingdom, free and full PvP, contested territories): 16 entries ⬜ → 🧪.)
 (0.4.29: admins in game chat (`@host`, your Admin account) and GH+ AC2, the open edition, added 🧪.)
 (0.4.28: the live world, monthly content updates with new camps, dungeons, quests, equipment, balancing and community
 events: 8 entries ⬜ → 🧪; www.mod-ac2.net, the site and the world's address, added 🧪; the source public on GitHub.)
@@ -217,17 +219,22 @@ Quest-giver appearances were restored in 0.4.19; since 0.4.20 the givers offer t
 content has 35 hunts; 34 have a giver placed. 13 hunt creatures the 2002 world has; for the other 21 (Olthoi, golems,
 Arramora…) Kingsland gives a stand-in of similar level near the giver and the hunt's text says so plainly.
 
-- [ ] ⬜ Storyline quests
-- [ ] 🧪 NPC quests (0.4.20): 22 givers, 34 hunts, accepted by double-clicking the giver, counted kill by kill, rewarded with experience
+- [x] 🧪 Storyline quests (0.4.30): a quest can belong to a storyline chapter and is offered from that chapter on (the Master
+      of the Hunt's *The Warden Below*, chapter 1)
+- [ ] 🧪 NPC quests (0.4.20): 22 givers, 34 hunts, accepted by double-clicking the giver, counted kill by kill, rewarded with experience;
+      since 0.4.30 also collect and warden quests, and `@quests` (the quest you are on, how far along, who gave it)
 - [ ] 🧪 Creature-killing objectives (0.4.20, see above)
-- [ ] ⬜ Item collection objectives
-- [ ] ⬜ Dungeon objectives
+- [x] 🧪 Item collection objectives (0.4.30): quest items a quest's creatures leave on their corpses for whoever is on it
+      (Thorsten Cragstone's *Mandibles for the Mason*: four Cutter Beetle Mandibles), counted in the pack, taken at hand-in
+- [x] 🧪 Dungeon objectives (0.4.30): defeat a dungeon's warden (*The Warden Below*: the Elder Carrion Shreth of the Sunken
+      Cellars, 1,520 health: a fellowship's fight)
 - [x] 🧪 Boss encounters: the roaming "Dread" bosses (0.4.18) and the dungeons' Elder wardens (0.4.23)
 - [ ] 🧪 Repeatable quests: each hunt's repeat time from the reference content (0.4.20)
 - [ ] 🧪 Experience rewards: a share of the level's experience span, capped, from the reference content (0.4.20)
-- [ ] ⬜ Equipment rewards
-- [ ] ⬜ Kingdom quests
-- [ ] ⬜ Monthly episodic quests
+- [x] 🧪 Equipment rewards (0.4.30): an item with the experience (Hard Leather Boots, Studded Gauntlets); a full pack waits
+- [x] 🧪 Kingdom quests (0.4.30): only for those pledged to a kingdom, or one named kingdom (Maera Torvaeya's *For the
+      Kingdoms' Peace*)
+- [x] 🧪 Monthly episodic quests (0.4.30): each monthly update brings its own quests of every kind (`updates.json`)
 
 ## 8. Vault system
 
@@ -285,7 +292,7 @@ About 978 recipe and 420 crafting strings are in the 2002 data, so recipes may b
       table (`server\content\combat.json`: buckler 4 … fortress 12)
 - [ ] ◐ Jewelry: rings, earrings and talismans can be worn 🧪 (0.4.18); no effects
 - [ ] ⬜ Consumable items (the development potion is not in the 2002 data)
-- [ ] ⬜ Quest items
+- [x] 🧪 Quest items (0.4.30): Kingsland's own, named for what they are, drawn with the glyphs' model; taken at hand-in
 - [ ] ⬜ Creature trophies
 - [ ] ⬜ Crafting materials
 - [ ] ⬜ Randomly generated equipment
@@ -355,10 +362,10 @@ the captures saw are placed and tell their kingdom's purpose when used ("This st
 - [x] 🧪 Kingdom membership (0.4.23): the kingdom stones are recognised from their own text ("…lore about the Dominion…":
       13 stones, 11 of them the Dominion's); `@kingdom` says yours and where each kingdom's nearest stone is, `@pledge` beside
       one joins its kingdom, `@renounce` leaves, `@k MESSAGE` speaks to its members; examine shows it; saved
-- [ ] ⬜ Kingdom versus Kingdom combat
-- [ ] ⬜ Kingdom objectives
-- [ ] ⬜ Kingdom quests
-- [ ] ⬜ Contested territories
+- [x] 🧪 Kingdom versus Kingdom combat (0.4.30): members of different kingdoms fight inside the conflict zones (`content/pvp.json`, rule "kingdoms"); a kill is announced to everyone
+- [x] 🧪 Kingdom objectives (0.4.30): take and hold the contested territories; taking one gives every member online a share of their level's experience
+- [x] 🧪 Kingdom quests (0.4.30, see section 7)
+- [x] 🧪 Contested territories (0.4.30): the Crownless Field, 450 m north of Arwic: a kingdom holding it alone for 60 s takes it, everyone hears; `@territories`
 
 ## 15. Player versus Player system
 
@@ -366,11 +373,11 @@ the captures saw are placed and tell their kingdom's purpose when used ("This st
 - [x] 🧪 Partial-PvP server rules (0.4.23, Kingsland's rule): duels both players agree to (`@duel NAME`, the same back to
       accept); the usual hit numbers, armour and critical hits; nobody dies: it ends at 1 health (a yield), after 3 minutes, or
       60 m apart. Outside duels players cannot attack each other
-- [ ] ⬜ Full-PvP server rules
-- [ ] ⬜ PvP conflict zones
-- [ ] ⬜ Safe zones
-- [ ] ⬜ Free-for-all PvP
-- [ ] ⬜ Kingdom-based PvP
+- [x] 🧪 Full-PvP server rules (0.4.30): rule "full" in `content/pvp.json`: anyone may attack anyone outside the safe zones
+- [x] 🧪 PvP conflict zones (0.4.30): named zones around a point near a town (the Crownless Field); `@pvp` names them and where they lie
+- [x] 🧪 Safe zones (0.4.30): the towns (Arwic, the Lugian halls, 120 m): players fight there only in agreed duels
+- [x] 🧪 Free-for-all PvP (0.4.30): rule "free": anyone may attack anyone inside a conflict zone; a death at a player's hands costs no vitae
+- [x] 🧪 Kingdom-based PvP (0.4.30): rule "kingdoms", Kingsland's choice: kingdom against kingdom in the conflict zones
 
 (The 2002 text has no player-killer rules as such, only a "PK Switcheroo" potion, so the PvP rule set would be designed rather than restored.)
 

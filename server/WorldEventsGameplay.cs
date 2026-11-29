@@ -165,17 +165,35 @@ internal sealed partial class GameServer
         if (locals.Count == 0) return $"No creatures live near {town.Name} to raid it.";
         var template = locals.GroupBy(a => a.Entity).OrderBy(g => g.Min(a => a.Level)).ThenBy(g => g.Min(a => a.Maximum)).First()
             .OrderBy(a => WorldPopulation.Distance(a.SpawnAt, centre)).First();
-        var gathering = _world.Population.Actors.Values.Where(a => !a.Temporary && OutdoorGrid.IsOutdoor(a.SpawnAt.Cell) &&
-                WorldPopulation.Distance(a.SpawnAt, centre) is var d && d >= rules.ApproachFrom && d <= rules.ApproachTo)
+        // The ring is measured on the ground: a spot up a slope is no further out of town for being higher (3D, one 39 m out
+        // passed as 40 m, and a raid could gather inside the ring).
+        float FromCentre(Placement p) => NpcLifeContent.Apart(p.Cell, p.X, p.Y, centre.Cell, centre.X, centre.Y);
+        bool InRing(Placement p) => FromCentre(p) is var d && d >= rules.ApproachFrom && d <= rules.ApproachTo;
+        var gathering = _world.Population.Actors.Values.Where(a => !a.Temporary && OutdoorGrid.IsOutdoor(a.SpawnAt.Cell) && InRing(a.SpawnAt))
             .Select(a => a.SpawnAt).ToList();
-        if (gathering.Count == 0) gathering.Add(template.SpawnAt);
+        // A spot where something of the world stands may be on a roof or a rock: the raider is put on the nearest ground (up to
+        // 20 m away), which can be inside the ring. So a spot counts only once its ground is in the ring too.
+        Placement Gathering()
+        {
+            for (var attempt = 0; attempt < 32 && gathering.Count > 0; attempt++)
+            {
+                var spot = gathering[Random.Shared.Next(gathering.Count)];
+                var grounded = _world.Population.Surfaces.NearestGround(spot) ?? spot;
+                if (InRing(grounded)) return grounded;
+                gathering.Remove(spot);
+            }
+            return template.SpawnAt;
+        }
         var ids = new List<ulong>();
         for (var i = 0; i < raiders; i++)
         {
-            var start = gathering[Random.Shared.Next(gathering.Count)];
+            var start = Gathering();
+            var gatherUntil = Elapsed + rules.GatherSeconds; // they gather outside first, then march in
             var (cell, x, y) = OutdoorGrid.Offset(town.Cell, town.X, town.Y, Random.Shared.NextSingle() * 12 - 6, Random.Shared.NextSingle() * 12 - 6);
-            ids.Add(SpawnEventCreature(template, start with { Heading = 0 }, new Placement(cell, x, y, town.Z, 0), template.Name, template.NativeName,
-                template.Level, template.Maximum, template.Damage, template.Xp, template.Scale).Id);
+            var raider = SpawnEventCreature(template, start with { Heading = 0 }, new Placement(cell, x, y, town.Z, 0), template.Name, template.NativeName,
+                template.Level, template.Maximum, template.Damage, template.Xp, template.Scale);
+            raider.NextAttack = gatherUntil; // until then it neither looks for prey nor walks (it still fights back if attacked)
+            ids.Add(raider.Id);
         }
         var band = WorldEventsContent.Plural(template.Name);
         _raid = new ActiveRaid { Town = town, Raiders = ids, Band = band, EndsAt = Elapsed + rules.LastsMinutes * 60 };

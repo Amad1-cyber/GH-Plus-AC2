@@ -1,0 +1,164 @@
+using System.Text.RegularExpressions;
+
+namespace GameplayReplay;
+
+/// <summary>
+/// The quest system (0.4.30, your "solve/add all those specifications"): update 1 brings, besides Teltawa's hunts, a collect
+/// quest (Thorsten Cragstone: Cutter Beetle mandibles from the beetles' corpses, rewarded with Hard Leather Boots), a storyline
+/// warden quest (Shi Kenarea, Master of the Hunt: defeat the Elder Carrion Shreth of the Sunken Cellars, chapter 1, rewarded
+/// with Studded Gauntlets) and a kingdom quest (Maera Torvaeya: only for those pledged to a kingdom). The server runs on
+/// 5 December 2026. Each quest is taken from its giver, followed with @quests, done in the world, and handed in.
+/// </summary>
+internal static class QuestsScenario
+{
+    public static int Run(int port)
+    {
+        var failures = 0;
+        void Check(bool ok, string what) { Console.WriteLine($"{(ok ? "PASS" : "FAIL")}  {what}"); if (!ok) failures++; }
+        using var c = new ReplayClient(port);
+        var error = c.Connect();
+        Check(error is null, "login and the character list" + (error is null ? "" : $": {error}"));
+        if (error is not null) return failures + 1;
+        var id = c.CreateCharacter("Questwright");
+        Check(id.id != 0 && c.EnterWorld(id), "a character is created and enters the world");
+        if (id.id == 0) return failures + 1;
+        c.SceneRenderingComplete(); c.Collect(1.0);
+        void Say(string text) => c.Script(Wire.SayRequest, Wire.Text(text));
+        List<string> Chats() => Wire.Chats(c.Inbox).ToList();
+        bool Told(string part) => Chats().Any(t => t.Contains(part, StringComparison.Ordinal));
+        string First(string part) => Chats().FirstOrDefault(t => t.Contains(part, StringComparison.Ordinal)) ?? "(nothing)";
+        static ulong ObjectIn(string line) => Regex.Match(line, @"object 0x(?<id>[0-9A-F]{16})") is { Success: true } m ? Convert.ToUInt64(m.Groups["id"].Value, 16) : 0;
+        ulong GoTo(string name)
+        {
+            c.Drain(); Say($"@goto {name}");
+            c.WaitFor(() => Told("You travel to"), 4);
+            var npc = ObjectIn(First("You travel to"));
+            c.Collect(3.5); // after a server-made move, world objects can be used again after 5 s (with Use's wait below)
+            return npc;
+        }
+        void Use(ulong thing) { c.Collect(2.1); c.Drain(); c.Script(Wire.UseRequest, Wire.UseObject(thing, id.id)); } // one use per 2 s
+        string refusal = "";
+        bool Defeat(ulong creature, string name)
+        {
+            var until = DateTime.UtcNow.AddSeconds(60);
+            while (DateTime.UtcNow < until)
+            {
+                c.Drain(); c.Script(Wire.SelectRequest, Wire.Identity(creature)); c.Collect(0.3);
+                c.Drain(); c.Script(Wire.EnterCombatRequest, Wire.Identity(creature));
+                // Refused (not in view yet, out of range): look again shortly.
+                c.WaitFor(() => Told($"You defeated {name}") || Told("Select a living enemy") || Told("out of range") || Told("You have died"), (until - DateTime.UtcNow).TotalSeconds);
+                if (Told($"You defeated {name}")) { c.Script(Wire.LeaveCombatRequest, []); return true; }
+                refusal = Chats().LastOrDefault() ?? "";
+                if (Told("You have died")) break;
+                c.Collect(1.0);
+            }
+            c.Script(Wire.LeaveCombatRequest, []);
+            return false;
+        }
+
+        c.Drain(); Say($"@xp {MODAC2.Server.PlayerProgression.ForNumber(50).Experience}"); c.WaitFor(() => Told("You reached level"), 3);
+        c.Collect(10.5); // the arrival protection ends
+
+        // ---- a collect quest ------------------------------------------------------------------------------------------------
+        var thorsten = GoTo("Thorsten Cragstone");
+        Check(thorsten != 0, "@goto finds Thorsten Cragstone near Arwic");
+        Use(thorsten);
+        Check(c.WaitFor(() => Told("Quest accepted: Mandibles for the Mason."), 3), $"double-clicked, he gives his collect quest ({First("accepted")})");
+        Use(thorsten);
+        Check(c.WaitFor(() => Told("Mandibles for the Mason: 0/4 Cutter Beetle Mandibles collected."), 3), "asked again, he counts the mandibles in the pack (none yet)");
+        var picked = 0; var kills = 0; var refused = 0;
+        for (var attempt = 0; attempt < 16 && picked < 4; attempt++)
+        {
+            c.Drain(); Say("@hunt Cutter Beetle");
+            if (!c.WaitFor(() => Told("Hunting grounds: Cutter Beetle"), 4)) continue;
+            var moved = System.Diagnostics.Stopwatch.StartNew(); // world objects can be used 5 s after a server-made move
+            var beetle = ObjectIn(First("Hunting grounds:"));
+            c.Collect(1.0);
+            if (beetle == 0 || !Defeat(beetle, "Cutter Beetle")) continue;
+            kills++;
+            var dropped = Told("Mandibles for the Mason: a Cutter Beetle Mandible lies on its corpse.");
+            c.Collect(1.0);
+            if (!dropped) continue;
+            if (moved.Elapsed.TotalSeconds < 3.2) c.Collect(3.2 - moved.Elapsed.TotalSeconds); // with Use's 2.1 s: past the 5 s
+            Use(beetle); // open the corpse
+            if (!c.WaitFor(() => Wire.Calls(c.Inbox).Any(x => x.Function == Wire.OpenedLootCall), 4)) continue;
+            var window = Wire.Calls(c.Inbox).Where(x => x.Function == Wire.OpenedLootCall).Select(x => Wire.TryReadOpenedLoot(x.Args, out _)).FirstOrDefault(w => w is not null);
+            var took = false;
+            foreach (var item in window?.Items ?? [])
+            {
+                Use(item); // double-click: into the pack
+                if (c.WaitFor(() => Told("Loot collected."), 3)) took = true; else refused++;
+            }
+            if (took) picked++;
+        }
+        Check(picked >= 4, $"{kills} Cutter Beetle(s) defeated; a mandible lay on {picked} corpse(s) for the quest and was taken into the pack");
+        c.Drain(); Say("@quests");
+        Check(c.WaitFor(() => Told("Mandibles for the Mason: 4/4 Cutter Beetle Mandibles collected. Return to Thorsten Cragstone."), 3),
+            $"@quests counts the mandibles in the pack and names the giver ({First("Mandibles for the Mason:")})");
+        thorsten = GoTo("Thorsten Cragstone");
+        Use(thorsten);
+        Check(c.WaitFor(() => Told("Quest complete: Mandibles for the Mason."), 3), $"handed in, the quest is complete ({First("Quest complete")})");
+        Check(First("Quest complete: Mandibles for the Mason.").EndsWith(" and Hard Leather Boots.", StringComparison.Ordinal), "and its reward is Hard Leather Boots");
+        c.Collect(0.5);
+        var destroyed = c.Transcript.Count(m => m.Length >= 12 && BitConverter.ToUInt32(m, 0) == Wire.DestroyObject && (BitConverter.ToUInt64(m, 4) >> 48) == 0x8180);
+        Check(destroyed >= 4, $"the giver takes the four mandibles out of the pack ({destroyed} pack item(s) removed)");
+
+        // ---- a storyline warden quest -----------------------------------------------------------------------------------------
+        var master = GoTo("Shi Kenarea");
+        Check(master != 0, "@goto finds Shi Kenarea, Master of the Hunt");
+        Use(master);
+        Check(c.WaitFor(() => Told("Quest accepted: The Warden Below."), 3), $"the Master of the Hunt gives the chapter's warden quest ({First("accepted")})");
+        var wardenDown = false;
+        // A warden (4x health, 1.5x damage) is a fellowship's fight; alone, the test hits critically every time (--dev).
+        c.Drain(); Say("@crit always"); c.WaitFor(() => Told("Critical hits: always"), 3);
+        for (var attempt = 0; attempt < 4 && !wardenDown; attempt++)
+        {
+            c.Drain(); Say("@hunt Elder Carrion Shreth");
+            if (!c.WaitFor(() => Told("Hunting grounds: Elder Carrion Shreth"), 4)) continue;
+            var warden = ObjectIn(First("Hunting grounds:"));
+            c.Collect(2.0); // the dungeon's rooms
+            if (warden != 0 && Defeat(warden, "Elder Carrion Shreth"))
+                wardenDown = c.WaitFor(() => Told("The Warden Below: the warden of the Sunken Cellars is defeated."), 3);
+        }
+        Check(wardenDown, "down in the Sunken Cellars, the Elder Carrion Shreth (its warden) is defeated and the quest says so" +
+                          (wardenDown ? "" : $" (last: {refusal})"));
+        c.Drain(); Say("@crit normal"); c.Collect(0.5);
+        master = GoTo("Shi Kenarea");
+        Use(master);
+        Check(c.WaitFor(() => Told("Quest complete: The Warden Below.") && First("Quest complete").EndsWith(" and Studded Gauntlets.", StringComparison.Ordinal), 3),
+            $"handed in: experience and Studded Gauntlets ({First("Quest complete: The Warden Below")})");
+
+        // ---- a kingdom quest --------------------------------------------------------------------------------------------------
+        var maera = GoTo("Maera Torvaeya");
+        Check(maera != 0, "@goto finds Maera Torvaeya");
+        Use(maera);
+        Check(c.WaitFor(() => Told("For the Kingdoms' Peace is for those who have pledged to a kingdom (@kingdom)."), 3),
+            $"without a kingdom, her quest is refused ({First("Peace")})");
+        c.Drain(); Say("@kingdom");
+        c.WaitFor(() => Told("You are pledged to no kingdom."), 3);
+        var stone = Regex.Match(First("You are pledged to no kingdom."), @"(Order of Dereth|Shadow|Dominion): (?<stone>[^,]+), ");
+        if (stone.Success)
+        {
+            c.Drain(); Say("@goto " + stone.Groups["stone"].Value.Trim());
+            c.WaitFor(() => Told("You travel to"), 4); c.Collect(3.5);
+            c.Drain(); Say("@pledge");
+            c.WaitFor(() => Told("You pledge yourself to the"), 3);
+        }
+        Check(Told("You pledge yourself to the"), "pledged at a kingdom stone");
+        maera = GoTo("Maera Torvaeya");
+        Use(maera);
+        Check(c.WaitFor(() => Told("Hunt accepted: For the Kingdoms' Peace."), 3), $"pledged, she gives the kingdom quest ({First("accepted")})");
+        c.Drain(); Say("@quests");
+        Check(c.WaitFor(() => Told("For the Kingdoms' Peace: 0/5 creatures defeated."), 3), "@quests shows it, none defeated yet");
+
+        c.Drain();
+        c.LeaveWorld();
+        Check(c.WaitFor(() => c.Has(0x10027), 3), "leaving the world is confirmed");
+        c.Collect(0.5); c.Drain();
+        c.DeleteCharacter(id);
+        Check(c.WaitFor(() => c.Has((uint)AC2RE.Definitions.MessageOpcode.Login__CharacterSet), 3), "the character is deleted");
+        c.Logoff();
+        Console.WriteLine(failures == 0 ? "ALL PASSED" : $"{failures} FAILED");
+        return failures;
+    }
+}

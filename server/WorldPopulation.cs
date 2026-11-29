@@ -703,8 +703,19 @@ internal sealed class WorldPopulation
     }
 }
 
+/// <summary>
+/// A quest from a person (a "hunt" since 0.4.20). <see cref="Kind"/>: Kill = defeat <see cref="Goal"/> of the
+/// <see cref="Targets"/>; Collect = bring <see cref="Goal"/> of the quest item <see cref="Item"/>, which a target's corpse holds
+/// for whoever has the quest (<see cref="Chance"/> a kill); Warden = defeat the warden of the dungeon <see cref="Dungeon"/>.
+/// <see cref="RewardItem"/>: an item definition given with the experience. <see cref="Chapter"/>: offered from that storyline
+/// chapter on (a storyline quest). <see cref="Kingdom"/>: only for members of that kingdom, or of any with "any".
+/// </summary>
 internal sealed record HuntQuest(uint Id, uint Npc, string Title, string Text, uint Goal, uint Level,
-    uint Prerequisite, uint LimitSeconds, uint RepeatSeconds, uint XpBasisPoints, uint XpCap, uint[] Targets);
+    uint Prerequisite, uint LimitSeconds, uint RepeatSeconds, uint XpBasisPoints, uint XpCap, uint[] Targets,
+    QuestGoal Kind = QuestGoal.Kill, string Item = "", double Chance = 1, string Dungeon = "", uint RewardItem = 0,
+    int Chapter = 0, string Kingdom = "");
+
+internal enum QuestGoal { Kill, Collect, Warden }
 
 internal sealed record ObservedLootBundle(uint Weight, SavedItem[] Items);
 internal sealed record StoreOffer(uint Definition, double Price, string Name);

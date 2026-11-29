@@ -34,7 +34,10 @@ return args[0] switch
     "society" when dataPath is not null => SocietyScenario.Run(port, dataPath),
     "kin-loot" => KinLootScenario.Run(port),
     "live" => LiveWorldScenario.Run(port),
+    "quests" => QuestsScenario.Run(port),
+    "pvp" => PvpScenario.Run(port),
     "admin" when dataPath is not null => AdminScenario.Run(port, dataPath),
+    "probe" when args.Length > 3 => ProbeScenario.Run(port, args[3]),
     _ => Usage()
 };
 
