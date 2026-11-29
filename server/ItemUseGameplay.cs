@@ -20,8 +20,15 @@ internal sealed partial class GameServer
         { client.Send(Script2002.Chat("That item is not in your backpack.")); return; }
         if (item.Requirements.Refusal(character) is { } requirementError)
         { client.Send(Script2002.Chat(requirementError)); return; }
+        // Double-clicking something worn takes it off, into the pack (0.4.39, your "moving equipment back to inventory"): the
+        // same unequip the game's own drag asks for, with the same acknowledgement, so the pack and the paperdoll follow.
         if (item.Equipped != 0)
-        { client.Send(Script2002.Chat($"{item.Name} is already equipped.")); return; }
+        {
+            var packCount = character.Items.Count(candidate => candidate.Equipped == 0);
+            if (packCount >= PackRoom) { client.Send(Script2002.Chat("Your backpack is full: make room to take that off.")); return; }
+            ChangeEquipment(client, new EquipmentRequest(false, character.Id, item.Id, item.Equipped, (uint)packCount));
+            return;
+        }
         // Double-clicking a weapon in the pack sends a use request, not an equip request: using a main-hand or off-hand
         // weapon wields it (in the main hand when it fits there), swapping with whatever is held, as the equip request does.
         if ((item.Mask & 0xC0) != 0)

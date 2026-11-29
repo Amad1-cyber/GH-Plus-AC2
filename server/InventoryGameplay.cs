@@ -116,7 +116,10 @@ internal sealed partial class GameServer
                 return false;
             }
             // Clothing and armour must have a look for this body: the 2002 data has Human boots and Tumerok moccasins.
-            if (Apparel.IsBody(request.Slot) && item.Worn?.ContainsKey(Apparel.Key(character.Species, character.Sex)) != true)
+            // An earring, or an authored piece built on one (the Hollow Crown), has no worn look at all: the game's own data puts
+            // it in the head slot, so it is worn there without changing the body (0.4.39). Other look-less pieces stay refused.
+            var lookless = request.Slot == 0x1 && item.Worn is not { Count: > 0 };
+            if (Apparel.IsBody(request.Slot) && !lookless && item.Worn?.ContainsKey(Apparel.Key(character.Species, character.Sex)) != true)
             {
                 client.Send(Script2002.Chat(item.Worn is { Count: > 0 } worn
                     ? $"{item.Name} can only be worn by {Apparel.Wearers(worn)}."
@@ -187,7 +190,7 @@ internal sealed partial class GameServer
             item.NativeName = nativeName ?? template.NativeName;
             item.Quantity = Math.Clamp(item.Quantity, 1, CraftCatalog.MaximumStack);
             item.CraftQuality = Math.Clamp(item.CraftQuality, 0, 3); item.LootGrade = Math.Clamp(item.LootGrade, 0, TreasureCatalog.MaximumGrade);
-            if (item.CraftedRecipe != 0) item.NativeName = null;
+            if (item.CraftedRecipe != 0 || item.Authored) item.NativeName = null;
             if (item.Name.Trim().Length == 0 || item.Name.Contains("{{")) item.Name = template.Name;
         }
     }

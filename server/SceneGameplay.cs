@@ -100,6 +100,9 @@ internal sealed partial class GameServer
     private void AwardExperience(Connection client, SavedCharacter character, uint amount, bool passUp = true)
     {
         if (amount == 0) return;
+        // Worn items that add experience (the Hollow Crown: 5%), at most doubling it.
+        var bonus = Math.Clamp(character.Items.Where(i => i.Equipped != 0).Sum(i => Math.Max(0, i.ExperienceBonus)), 0, 100);
+        if (bonus > 0) amount = (uint)Math.Min(uint.MaxValue, amount + (ulong)amount * (uint)bonus / 100);
 
         var previous = PlayerProgression.ForNumber(character.Level);
         // Experience paying back a skill that is being untrained is available to spend again but is not new experience.

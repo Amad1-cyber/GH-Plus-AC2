@@ -39,6 +39,14 @@ internal static class NpcPopulation
     ];
 
     internal static string Plain(string name) => Regex.Replace(name, @"\s*\[[A-Za-z]{1,4}\]", "").Trim();
+
+    /// <summary>Removed same-person placements (one person recorded by two packs), for the log.</summary>
+    internal static int Twins { get; private set; }
+
+    private static readonly string[] Plentiful = ["Stone", "Altar", "Obelisk", "Vendor", "Statue", "Shrine", "Totem", "Eater", "Virindi", "Ancestor", "Spirit", "Font", "Fount", "Cauldron"];
+
+    /// <summary>A thing or trade the world has many of (Teaching Stone, Altar of Turmoil, Human Weapon Vendor), not one person.</summary>
+    internal static bool ManyOf(string name) => Plain(name).Split(' ', ',', '-').Any(word => Plentiful.Contains(word, StringComparer.OrdinalIgnoreCase));
     private static bool SameName(string a, string b) => Plain(a).Equals(Plain(b), StringComparison.OrdinalIgnoreCase);
     private static uint Hex(JsonElement row, string key) => WorldPopulation.Hex(Text(row, key));
     private static string Text(JsonElement row, string key) => row.TryGetProperty(key, out var value) && value.ValueKind != JsonValueKind.Null ? value.ToString() : "";
@@ -124,6 +132,14 @@ internal static class NpcPopulation
             actors.Add(iid, actor);
         }
 
+        // The same person recorded by two packs stands once (0.4.39, your "there's more than 1 Orven and Adaro": Adaro, Orven,
+        // Karin Dirae and others were each placed by the curated and the recovered pack). The first, curated placement stays;
+        // the identity is the same, so their quests stay theirs. Things and trades the world has many of (stones, altars,
+        // obelisks, vendors…) keep every placement.
+        foreach (var group in actors.Values.Where(a => a.IsNpc && !ManyOf(a.Name))
+                     .GroupBy(a => (a.NpcSourceEntity, Plain(a.Name).ToLowerInvariant())).Where(g => g.Count() > 1).ToList())
+            foreach (var twin in group.Skip(1).ToList()) { actors.Remove(twin.Id); Twins++; }
+
         var gathered = 0;
         var ground = new TerrainGround(portal, cells);
         var represented = actors.Values.Where(a => a.IsNpc).Select(a => a.NpcSourceEntity).ToHashSet();
@@ -147,7 +163,11 @@ internal static class NpcPopulation
             while (townSlots[townIndex] < 240)
             {
                 var slot = townSlots[townIndex]++;
-                var spot = OutdoorGrid.Offset(town.At.Cell, town.At.X, town.At.Y, -3 * (2 + slot % 6), 3 * (2 + slot / 6));
+                // Away from the arrival point and loosely spread (0.4.39, your "remove the army from the start area of Arwic"): a
+                // sunflower around a point 55 m west, about 5.5 m between people (the nearest some 24 m from the arrival point),
+                // instead of rows beside the newcomers.
+                var radius = 5.5f * MathF.Sqrt(slot + 0.5f); var angle = slot * 2.39996f;
+                var spot = OutdoorGrid.Offset(town.At.Cell, town.At.X, town.At.Y, -55 + MathF.Cos(angle) * radius, MathF.Sin(angle) * radius);
                 if (ground.At(spot.Cell, spot.X, spot.Y) is not { } z) continue;
                 var candidate = new Placement(spot.Cell, spot.X, spot.Y, z + 0.05f, 0);
                 if (!Usable(cells, candidate) || actors.Values.Any(a => WorldPopulation.Distance(candidate, a.At) < 2.5f)) continue;

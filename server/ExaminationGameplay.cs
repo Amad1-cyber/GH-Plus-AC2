@@ -172,6 +172,10 @@ internal sealed partial class GameServer
         if (item.Quantity > 1) lines.Add($"Quantity: {item.Quantity}.");
         if (item.CraftedRecipe != 0) lines.Add($"Crafted by {item.CraftedBy}, recipe {item.CraftedRecipe}; Kingsland quality bonus +{item.CraftQuality} weapon damage or armour.");
         if (item.LootGrade > 0) lines.Add($"Treasure grade: {TreasureCatalog.Grades[Math.Min(item.LootGrade, TreasureCatalog.MaximumGrade)]}, +{item.LootGrade} {(item.Implement != 0 ? "weapon damage when held" : "armour when worn")} (Kingsland's rule).");
+        // An authored item's own words (the Hollow Crown: "Welcome to Kingsland").
+        if (item.Text.Length > 0) lines.Add(item.Text);
+        if (item.ArmourOverride >= 0) lines.Add($"Defense {item.ArmourOverride}.");
+        if (item.ExperienceBonus > 0) lines.Add($"Receive {item.ExperienceBonus}% bonus experience when worn.");
         var slots = EquipmentSlots.Where(s => (item.Mask & s.Slot) != 0).Select(s => s.Name).ToList();
         if (slots.Count > 0) lines.Add("Worn in: " + string.Join(", ", slots));
         // Clothing and armour fit only the bodies their worn table names.

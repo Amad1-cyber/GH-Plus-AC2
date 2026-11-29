@@ -619,7 +619,18 @@ internal sealed class MainForm : Form
             _connectionProgress.Set("Client files", 1, "Checking native archives");
             if (!CheckReadyToPlay()) { _connectionProgress.Fail("Check the selected game/server folders."); return; }
             var game = _gameDir.Text.Trim();
-            await Task.Run(() => ClientArchiveCheck.Verify(game, (percent, detail) => _connectionProgress.Set("Client files", percent, detail)));
+            // The archive check only looks at a generated Remastery copy, and only warns: the game decides. (0.4.38 build 58
+            // stopped Play on its finding, and it refused the installed game's own, unchanged files too.)
+            if (!File.Exists(Path.Combine(game, "remaster-grade1.json")))
+                _connectionProgress.Set("Client files", 100, "The installed game's own files");
+            else
+                try { await Task.Run(() => ClientArchiveCheck.Verify(game, (percent, detail) => _connectionProgress.Set("Client files", percent, detail))); }
+                catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+                {
+                    Log($"The Remastery copy's file check found something to look at ({ex.Message}). Starting anyway: if the game " +
+                        "will not load, choose the installed game folder in Settings.", LogKind.Bad);
+                    _connectionProgress.Set("Client files", 100, "Checked (see Activity)");
+                }
             _connectionProgress.Set("Server startup", 1, "Preparing the local world");
             if (!await EnsureServerAsync()) { _connectionProgress.Fail("The world did not become ready. See Activity."); return; }
             _connectionProgress.Set("Server startup", 100, "Server is listening");

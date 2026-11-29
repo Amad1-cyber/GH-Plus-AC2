@@ -107,7 +107,7 @@ internal sealed partial class GameServer
         UpdateJournal(client, quest, 0x30000000);
         var experience = HuntReward(quest, character);
         AwardExperience(client, character, experience);
-        var given = reward is not null ? GiveItem(client, character, reward) : null;
+        var given = reward is not null ? GiveItem(client, character, reward, quest) : null;
         client.Send(Script2002.Chat($"{(quest.Kind == QuestGoal.Kill ? "Hunt" : "Quest")} complete: {quest.Title}. You receive {experience} experience" +
                                     (given is null ? "." : $" and {given.Name}."), 8));
         Log.Info($"{character.Name} completed '{quest.Title}' ({experience} experience{(given is null ? "" : $", {given.Name}")}).");
@@ -131,6 +131,7 @@ internal sealed partial class GameServer
                 return $"{quest.Title} is for the {quest.Kingdom}.";
         }
         // A quest done before comes round again after its repeat time (none: at once).
+        if (quest.Once && character.HuntCompletions.ContainsKey(quest.Id)) return $"You have done {quest.Title}; it is given once.";
         if (character.HuntCompletions.TryGetValue(quest.Id, out var last) && quest.RepeatSeconds > 0 && now - last < TimeSpan.FromSeconds(quest.RepeatSeconds))
             return $"You can repeat {quest.Title} in {Math.Max(1, (int)Math.Ceiling((quest.RepeatSeconds - (now - last).TotalSeconds) / 60))} minute(s).";
         return null;
@@ -219,7 +220,7 @@ internal sealed partial class GameServer
     }
 
     /// <summary>A copy of an installed item definition into the pack (a quest's reward), as loot is made.</summary>
-    private SavedItem GiveItem(Connection client, SavedCharacter character, SavedItem template)
+    private SavedItem GiveItem(Connection client, SavedCharacter character, SavedItem template, HuntQuest? from = null)
     {
         var item = new SavedItem
         {
@@ -227,6 +228,12 @@ internal sealed partial class GameServer
             Implement = template.Implement, Mask = template.Mask, Hand = template.Hand, Name = template.Name
         };
         item.TakeDefinitionFrom(template);
+        // A quest's own reward (Mijeeko's Hollow Crown): its name, words, defense and experience bonus, on the base item.
+        if (from is { RewardName.Length: > 0 })
+        {
+            item.Authored = true; item.Name = from.RewardName; item.NativeName = null; item.Text = from.RewardText;
+            item.ArmourOverride = from.RewardArmour; item.ExperienceBonus = from.RewardXpBonus;
+        }
         character.Items.Add(item);
         client.Send(Script2002.Item(character, item));
         client.Send(Script2002.Initialize(character));

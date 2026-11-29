@@ -61,7 +61,8 @@ internal sealed partial class GameServer
                 if (plan.After.Length > 0 && after == 0) Log.Warn($"Live world: '{plan.Title}' comes after '{plan.After}', which is not a quest of this world.");
                 population.HuntQuests.Add(new HuntQuest(id, WorldPopulation.NpcIdentity(giver), plan.Title, plan.Text, kind == QuestGoal.Warden ? 1 : plan.Goal,
                     plan.Level, after, 0, plan.RepeatMinutes * 60, plan.XpPercent * 100, 1_000_000, targets,
-                    kind, plan.Item, plan.Chance, plan.Dungeon, reward, plan.Chapter, plan.Kingdom));
+                    kind, plan.Item, plan.Chance, plan.Dungeon, reward, plan.Chapter, plan.Kingdom,
+                    reward != 0 ? plan.RewardName : "", plan.RewardText, plan.RewardArmour, plan.RewardXpBonus, plan.Once));
                 _huntGivers.Add(WorldPopulation.NpcIdentity(giver));
                 if (giver.RebuiltNpc && giver.StoreOffers.Count == 0) giver.Description = "Has work for adventurers. Double-click to ask about it.";
                 quests++;

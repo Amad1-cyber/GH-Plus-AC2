@@ -143,6 +143,16 @@ internal sealed class SavedItem
     /// <summary>What the item adds to weapon damage (held) or armour (worn, or a shield): its crafted quality and its treasure grade.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public int Bonus => Math.Clamp(CraftQuality, 0, 3) + Math.Clamp(LootGrade, 0, TreasureCatalog.MaximumGrade);
+
+    /// <summary>
+    /// An authored item (a quest's own reward, such as Mijeeko's Hollow Crown, 0.4.39): its literal name stays (never the base
+    /// definition's), its own words show when examined, its armour replaces Kingsland's name rule when not negative, and while
+    /// worn it adds <see cref="ExperienceBonus"/> percent to all experience earned.
+    /// </summary>
+    public bool Authored { get; set; }
+    public string Text { get; set; } = "";
+    public int ArmourOverride { get; set; } = -1;
+    public int ExperienceBonus { get; set; }
     [System.Text.Json.Serialization.JsonIgnore] public uint CraftTrait { get; set; }
     [System.Text.Json.Serialization.JsonIgnore] public uint CraftTraitAmount { get; set; }
 
@@ -193,7 +203,7 @@ internal sealed class SavedItem
     public void TakeDefinitionFrom(SavedItem template)
     {
         // A crafted or graded item keeps its own (literal) name; anything else is named by its definition's own text.
-        NativeName = CraftedRecipe != 0 || LootGrade > 0 ? null : template.NativeName; Icon = template.Icon;
+        NativeName = CraftedRecipe != 0 || LootGrade > 0 || Authored ? null : template.NativeName; Icon = template.Icon;
         CraftTrait = template.CraftTrait; CraftTraitAmount = template.CraftTraitAmount;
         Preferred = template.Preferred; Secondary = template.Secondary; CombatMode = template.CombatMode;
         Worn = template.Worn; Precluded = template.Precluded; UsableBy = template.UsableBy;

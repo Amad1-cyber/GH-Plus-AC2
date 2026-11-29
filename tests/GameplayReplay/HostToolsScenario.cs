@@ -46,7 +46,7 @@ internal static class HostToolsScenario
             Check(WaitLog("World 'Kingsland' listening on 127.0.0.1"), "the host-tools server starts on loopback with separate saved characters");
             if (server.HasExited || !Logged("World 'Kingsland' listening")) return failures + 1;
             Command("help");
-            Check(WaitLog("Host commands: players;"), "the host can read the command list");
+            Check(WaitLog("Host commands: status; players;"), "the host can read the command list (since 0.4.35 it starts with status)");
             Command("players");
             Check(WaitLog("Host: 0 character(s) online."), "players reports an empty world");
             using var a = new ReplayClient(port);

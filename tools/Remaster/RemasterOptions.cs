@@ -24,10 +24,10 @@ internal static class RemasterOptions
                             (text.Contains("detail", StringComparison.OrdinalIgnoreCase) || text.Contains("resolution", StringComparison.OrdinalIgnoreCase))))
                             Console.WriteLine($"OPTION {id.id:X8}:{entry.Key.id:X8}: {text}");
                         if (text.Trim().Equals("Texture Detail", StringComparison.OrdinalIgnoreCase) || text.Trim().Equals("Texture Detail:", StringComparison.OrdinalIgnoreCase))
-                        { if (!audit) replacement = ReplaceLiteral(replacement, text, "Remastery"); changed = true; }
+                        { if (!audit) replacement = ReplaceLiteral(replacement, text, "Remastery Grade 2"); changed = true; }
                         else if (text.Contains("Specifies the level of texture detail", StringComparison.OrdinalIgnoreCase) ||
                             text.StartsWith("Adjusts the overall resolution of textures.", StringComparison.Ordinal))
-                        { if (!audit) replacement = ReplaceLiteral(replacement, text, "Remastery Grade 1: the highest texture detail uses the new 2x world, character and equipment textures. Lower settings use the original mip levels."); changed = true; }
+                        { if (!audit) replacement = ReplaceLiteral(replacement, text, "Remastery Grade 2: the highest setting uses the new 2x world, character and equipment textures, and the game may use 4 GB of memory. Lower settings use the original textures."); changed = true; }
                     }
                 if (changed && !audit)
                 {

@@ -73,7 +73,7 @@ internal sealed partial class GameServer
         var original = entry.Drop.Item;
         var acquired = new SavedItem { Id = NextCharacterItemId(who), Entity = original.Entity, Visual = original.Visual,
             Implement = original.Implement, Mask = original.Mask, Hand = original.Hand, Name = original.Name, Quantity = original.Quantity,
-            CraftedRecipe = original.CraftedRecipe, CraftedBy = original.CraftedBy, CraftQuality = original.CraftQuality, LootGrade = original.LootGrade };
+            CraftedRecipe = original.CraftedRecipe, CraftedBy = original.CraftedBy, CraftQuality = original.CraftQuality, LootGrade = original.LootGrade, Authored = original.Authored, Text = original.Text, ArmourOverride = original.ArmourOverride, ExperienceBonus = original.ExperienceBonus };
         acquired.TakeDefinitionFrom(original);
         who.Items.Add(acquired); entry.Owner.GroundItems.Remove(entry.Drop);
         _characters.Save();

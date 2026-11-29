@@ -87,7 +87,7 @@ internal static class WorldTextureUpgrade
                 if (replacements.ContainsKey(id.id))
                 {
                     using var r = new AC2Reader(new MemoryStream(output)); var table = new StringTable(r);
-                    if (r.BaseStream.Position != output.Length || !table.strings.Values.Any(v => v.strings.Contains("Remastery")))
+                    if (r.BaseStream.Position != output.Length || !table.strings.Values.Any(v => v.strings.Any(s => s.StartsWith("Remastery", StringComparison.Ordinal))))
                         throw new InvalidDataException("Native Remastery option label failed read-back.");
                     edits.Add(new { id = $"{id.id:X8}", kind = "in-game-options", beforeSha256 = Convert.ToHexString(SHA256.HashData(original)),
                         afterSha256 = Convert.ToHexString(SHA256.HashData(output)) });

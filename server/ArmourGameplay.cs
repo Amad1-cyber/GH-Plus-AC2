@@ -36,7 +36,7 @@ internal sealed partial class GameServer
     /// the jewelry worn (since 0.4.34 a graded ring or amulet adds its grade, the first effect jewelry has).
     /// </summary>
     private int ArmourOf(SavedCharacter character) => (int)SkillEffect.Modify(character.Effects, 0x40125,
-        character.Items.Where(item => (item.Equipped & BodyArmourSlots) != 0).Sum(item => Armour.Of(item.Name) + item.Bonus) +
+        character.Items.Where(item => (item.Equipped & BodyArmourSlots) != 0).Sum(item => (item.ArmourOverride >= 0 ? item.ArmourOverride : Armour.Of(item.Name)) + item.Bonus) +
         character.Items.Where(item => item.Equipped == 0x80).Sum(item => Armour.ShieldOf(item.Name) is { } value ? value + item.Bonus : 0) +
         character.Items.Where(item => (item.Equipped & JewelrySlots) != 0).Sum(item => Math.Clamp(item.LootGrade, 0, TreasureCatalog.MaximumGrade)));
 }

@@ -170,6 +170,38 @@ internal static class QuestsScenario
         Use(teltawa);
         Check(c.WaitFor(() => Told("Hunt accepted: Beetles at the Door."), 3), $"and Teltawa gives it again ({First("accepted")})");
 
+        // ---- your quest (0.4.39): Mijeeko in Arwic, three Drudge Outcasts outside it, the Hollow Crown ------------------------
+        var mijeeko = GoTo("Mijeeko");
+        Check(mijeeko != 0, "@goto finds Mijeeko, in Arwic since update 1");
+        Use(mijeeko);
+        Check(c.WaitFor(() => Told("Hunt accepted: Drudge Spellcurr. Three Drudge Outcasts have made camp"), 3), $"double-clicked, Mijeeko gives Drudge Spellcurr ({First("Drudge Spellcurr")})");
+        var drudges = 0;
+        for (var attempt = 0; attempt < 8 && drudges < 3; attempt++)
+        {
+            c.Drain(); Say("@hunt Drudge Outcast");
+            if (!c.WaitFor(() => Told("Hunting grounds: Drudge Outcast"), 4)) continue;
+            var drudge = ObjectIn(First("Hunting grounds:"));
+            c.Collect(1.0);
+            if (drudge != 0 && Defeat(drudge, "Drudge Outcast") && c.WaitFor(() => Told($"Drudge Spellcurr: {drudges + 1}/3 creatures defeated."), 3)) drudges++;
+        }
+        Check(drudges == 3, $"three Drudge Outcasts defeated, each counted ({drudges}/3)" + (drudges == 3 ? "" : $" (last: {refusal})"));
+        mijeeko = GoTo("Mijeeko");
+        Use(mijeeko);
+        Check(c.WaitFor(() => Told("Hunt complete: Drudge Spellcurr.") && First("Hunt complete: Drudge Spellcurr.").EndsWith(" and Hollow Crown.", StringComparison.Ordinal), 3),
+            $"handed in to Mijeeko: experience and the Hollow Crown ({First("Hunt complete: Drudge Spellcurr")})");
+        c.Collect(0.5);
+        var crown = Wire.CreatedIds(c.Inbox, 0x8180).LastOrDefault();
+        if (crown == 0) crown = Wire.CreatedIds(c.Transcript, 0x8180).LastOrDefault();
+        c.Collect(2.1); c.Drain(); c.Script(Wire.ExamineRequestFunction, Wire.ExamineRequest(crown));
+        c.WaitFor(() => Wire.ExamineProfiles(c.Inbox).Any(), 3);
+        var crownText = string.Join(" | ", Wire.ExamineProfiles(c.Inbox).FirstOrDefault().Texts ?? []);
+        Check(crownText.Contains("Welcome to Kingsland.") && crownText.Contains("Defense 2.") && crownText.Contains("Receive 5% bonus experience when worn."),
+            $"examined, it reads \"Welcome to Kingsland.\", defense 2 and 5% bonus experience when worn ({crownText})");
+        Use(crown); // double-click: worn on the head (an earring's slot; it has no look of its own)
+        Check(c.WaitFor(() => Told("Equipped Hollow Crown."), 3), $"double-clicked, the Hollow Crown is worn ({First("Equipped") ?? First("Hollow Crown")})");
+        Use(mijeeko);
+        Check(c.WaitFor(() => Told("You have done Drudge Spellcurr; it is given once."), 3), $"and Mijeeko gives it only once ({First("Drudge Spellcurr")})");
+
         // ---- one of Asheron's Call 2's own quests (0.4.34): its name and journal from the game's data --------------------------
         c.Drain(); Say("@quests retail Armoredillo");
         c.WaitFor(() => Told("Armoredillo Doom (level "), 3);

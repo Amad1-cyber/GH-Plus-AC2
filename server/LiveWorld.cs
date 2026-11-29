@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System.Globalization;
 using System.Text.Json;
+using AC2RE.Definitions;
 
 namespace MODAC2.Server;
 
@@ -26,7 +27,10 @@ internal sealed class LiveWorld
     // ---- the content ----------------------------------------------------------------------------------------------------------
 
     internal sealed record Place(string Name, uint Cell, float X, float Y, float Z);
-    internal sealed record CreatureGroup(string Kind, int Count, string Near, float Metres, string Toward, float Spread);
+    /// <summary>A camp; <see cref="Level"/> (0: the kind's own) scales its creatures' level, health, damage and experience.</summary>
+    internal sealed record CreatureGroup(string Kind, int Count, string Near, float Metres, string Toward, float Spread, uint Level = 0);
+    /// <summary>A person an update brings to a place (0.4.39: Mijeeko in Arwic), drawn like the other rebuilt townsfolk.</summary>
+    internal sealed record PersonPlan(string Name, string Near, float Metres, string Toward, string Species, string Sex, string Text);
     internal sealed record DungeonPlan(uint Landblock, string Name, List<(string Kind, int Count)> Creatures);
     /// <summary>
     /// A quest an update brings. <see cref="Type"/>: "hunt" (defeat <see cref="Goal"/> of <see cref="Kind"/>), "collect" (bring
@@ -36,14 +40,15 @@ internal sealed class LiveWorld
     /// kingdom, or of any ("any"). <see cref="After"/>: the title of a quest that must be done first.
     /// </summary>
     internal sealed record QuestPlan(string Giver, string Title, string Text, string Kind, uint Goal, uint Level, uint XpPercent, uint RepeatMinutes,
-        string Type = "hunt", string Item = "", double Chance = 1, string Dungeon = "", uint Reward = 0, int Chapter = 0, string Kingdom = "", string After = "");
+        string Type = "hunt", string Item = "", double Chance = 1, string Dungeon = "", uint Reward = 0, int Chapter = 0, string Kingdom = "", string After = "",
+        string RewardName = "", string RewardText = "", int RewardArmour = -1, int RewardXpBonus = 0, bool Once = false);
     internal sealed record EquipmentPlan(uint Item, string? Vendor, uint Price, string? LootKind, uint Weight);
     internal sealed record ClearPlan(string Near, float Metres, uint AboveLevel, string? Kind, string Text);
     internal sealed record Balance(float PlayerDamage, float CreatureDamage, float Experience, Dictionary<string, float> Skills);
     internal sealed record CommunityEvent(string Title, DateTime Starts, DateTime Ends, float Experience, int Loot, string? BossNear, string Text);
     internal sealed record Update(int Number, DateOnly Starts, string Title, string Notes, string? Chapter, List<CreatureGroup> Creatures,
         List<DungeonPlan> Dungeons, List<QuestPlan> Quests, List<EquipmentPlan> Equipment, List<ClearPlan> Clears, Balance? Balance,
-        List<CommunityEvent> Community);
+        List<CommunityEvent> Community, List<PersonPlan>? People = null);
 
     public List<Place> Places { get; } = new();
     public List<Update> Updates { get; } = new();
@@ -114,9 +119,13 @@ internal sealed class LiveWorld
                 return null;
             }
             var creatures = List(u, "creatures").Select(c => (Kind: S(c, "kind"), Count: (int)F(c, "count", 0), Near: S(c, "near"), M: F(c, "metres", 60),
-                    Toward: S(c, "toward"), Spread: F(c, "spread", 12)))
+                    Toward: S(c, "toward"), Spread: F(c, "spread", 12), Level: (uint)Math.Clamp(F(c, "level", 0), 0, 60)))
                 .Where(c => c.Kind.Length > 0 && c.Count is > 0 and <= 40 && Known(c.Near, $"the {c.Kind} camp") is not null)
-                .Select(c => new CreatureGroup(c.Kind, c.Count, c.Near, Math.Clamp(c.M, 0, 2000), c.Toward.Length > 0 ? c.Toward : "north", Math.Clamp(c.Spread, 2, 80))).ToList();
+                .Select(c => new CreatureGroup(c.Kind, c.Count, c.Near, Math.Clamp(c.M, 0, 2000), c.Toward.Length > 0 ? c.Toward : "north", Math.Clamp(c.Spread, 2, 80), c.Level)).ToList();
+            var people = List(u, "people").Select(p => new PersonPlan(S(p, "name").Trim(), S(p, "near"), Math.Clamp(F(p, "metres", 10), 0, 500),
+                    S(p, "toward") is { Length: > 0 } toward ? toward : "east", S(p, "species") is { Length: > 0 } species ? species : "Human",
+                    S(p, "sex") is { Length: > 0 } sex ? sex : "male", S(p, "text")))
+                .Where(p => p.Name.Length is > 0 and <= 40 && Known(p.Near, $"{p.Name}'s place") is not null).ToList();
             var dungeons = List(u, "dungeons").Select(d => new DungeonPlan(Hex(S(d, "landblock")), S(d, "name"),
                     List(d, "creatures").Select(c => (S(c, "kind"), Math.Clamp((int)F(c, "count", 0), 0, 60))).Where(c => c.Item1.Length > 0 && c.Item2 > 0).ToList()))
                 .Where(d => d.Landblock is > 0 and <= 0xFFFF && d.Name.Length > 0 && d.Creatures.Count > 0).ToList();
@@ -124,7 +133,9 @@ internal sealed class LiveWorld
                     (uint)Math.Clamp(F(q, "goal", 5), 1, 100), (uint)Math.Clamp(F(q, "level", 1), 1, 60), (uint)Math.Clamp(F(q, "xpPercent", 20), 1, 200),
                     (uint)Math.Clamp(F(q, "repeatMinutes", 0), 0, 100000),
                     S(q, "type") is { Length: > 0 } type ? type.ToLowerInvariant() : "hunt", S(q, "item"), Math.Clamp(F(q, "chance", 1), 0.01, 1),
-                    S(q, "dungeon"), Hex(S(q, "reward")), (int)Math.Clamp(F(q, "chapter", 0), 0, 1000), S(q, "kingdom"), S(q, "after")))
+                    S(q, "dungeon"), Hex(S(q, "reward")), (int)Math.Clamp(F(q, "chapter", 0), 0, 1000), S(q, "kingdom"), S(q, "after"),
+                    S(q, "rewardName"), S(q, "rewardText"), (int)Math.Clamp(F(q, "rewardArmour", -1), -1, 100), (int)Math.Clamp(F(q, "rewardXpBonus", 0), 0, 100),
+                    q.TryGetProperty("once", out var once) && once.ValueKind == JsonValueKind.True))
                 .Where(q => q.Giver.Length > 0 && q.Title.Length > 0 && q.Text.Length > 0 && q.Type switch
                 {
                     "hunt" => q.Kind.Length > 0,
@@ -157,7 +168,7 @@ internal sealed class LiveWorld
                 community.Add(new CommunityEvent(eventTitle, from, to, Math.Clamp(F(c, "experience", 1), 1, 10), (int)Math.Clamp(F(c, "loot", 1), 1, 5), boss, S(c, "text")));
             }
             live.Updates.Add(new Update(0, starts, title, S(u, "notes"), S(u, "chapter") is { Length: > 0 } ch ? ch : null, creatures, dungeons, quests,
-                equipment, clears, balance, community));
+                equipment, clears, balance, community, people));
         }
         live.Updates.Sort((a, b) => a.Starts.CompareTo(b.Starts));
         for (var i = 0; i < live.Updates.Count; i++) live.Updates[i] = live.Updates[i] with { Number = i + 1 };
@@ -212,7 +223,15 @@ internal sealed class LiveWorld
             for (var g = 0; g < update.Creatures.Count; g++)
             {
                 var group = update.Creatures[g];
-                if (Template(population, group.Kind) is not { } template) { problem($"'{update.Title}': no {group.Kind} is in this world, so its camp is left out"); continue; }
+                if (Template(population, group.Kind) is not { } template)
+                {
+                    // Name the kinds this world does have that share a word with it, so the update can be corrected.
+                    var words = group.Kind.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length > 3).ToArray();
+                    var alike = population.Actors.Values.Where(a => a.IsCreature && !a.Temporary && words.Any(w => a.Name.Contains(w, StringComparison.OrdinalIgnoreCase)))
+                        .GroupBy(a => a.Name).OrderByDescending(g => g.Count()).Take(8).Select(g => $"{g.Key} ({g.Count()}, level {g.Min(a => a.Level)})").ToList();
+                    problem($"'{update.Title}': no {group.Kind} is in this world, so its camp is left out{(alike.Count > 0 ? $"; kinds like it: {string.Join(", ", alike)}" : "")}");
+                    continue;
+                }
                 var place = PlaceNamed(group.Near)!;
                 var (dx, dy) = Step(group.Toward, group.Metres);
                 var (centreCell, cx, cy) = OutdoorGrid.Offset(place.Cell, place.X, place.Y, dx, dy);
@@ -224,10 +243,41 @@ internal sealed class LiveWorld
                     var at = population.Surfaces.NearestGround(new Placement(cell, x, y, place.Z, (byte)(n * 37))) ?? new Placement(cell, x, y, place.Z, 0);
                     var id = IdOf(update.Number, g, n);
                     if (population.Actors.ContainsKey(id)) continue;
-                    population.Actors[id] = Copy(template, id, at);
+                    var made = Copy(template, id, at);
+                    if (group.Level > 0 && template.Level > 0 && group.Level != template.Level)
+                    {
+                        // A camp of the kind at another level: health, damage and experience in proportion.
+                        var scale = (float)group.Level / template.Level;
+                        made.Level = group.Level; made.Maximum = Math.Max(10u, (uint)(template.Maximum * scale)); made.Health = made.Maximum;
+                        made.Damage = Math.Max(1u, (uint)(template.Damage * scale)); made.Xp = Math.Max(1u, (uint)(template.Xp * scale));
+                    }
+                    population.Actors[id] = made;
                     placed++;
                 }
                 camps++;
+            }
+            // New people: a rebuilt townsperson (the compatible NPC class, a body of the named species and sex) at a place, with an
+            // identity of their own so their quests are theirs alone. Someone of that name already in the world is not doubled.
+            var people = update.People ?? [];
+            for (var p = 0; p < people.Count; p++)
+            {
+                var person = people[p];
+                if (population.Actors.Values.Any(a => a.IsNpc && a.Name.Equals(person.Name, StringComparison.OrdinalIgnoreCase))) continue;
+                var place = PlaceNamed(person.Near)!;
+                var (dx, dy) = Step(person.Toward, person.Metres);
+                var (cell, x, y) = OutdoorGrid.Offset(place.Cell, place.X, place.Y, dx, dy);
+                var at = population.Surfaces.NearestGround(new Placement(cell, x, y, place.Z, 0)) ?? new Placement(cell, x, y, place.Z, 0);
+                var species = Enum.TryParse<SpeciesType>(person.Species, true, out var s) && s is SpeciesType.Human or SpeciesType.Lugian or SpeciesType.Tumerok ? s : SpeciesType.Human;
+                var sex = person.Sex.StartsWith("f", StringComparison.OrdinalIgnoreCase) ? SexType.Female : SexType.Male;
+                if (Appearance.Find(species, sex) is not { } look) { problem($"'{update.Title}': no look for a {sex} {species}, so {person.Name} is left out"); continue; }
+                var id = IdOf(update.Number, 0xF00 + p, 0);
+                population.Actors[id] = new WorldActor
+                {
+                    Id = id, Entity = NpcPopulation.CompatibleEntity, Visual = look.Visual, NpcVisual = Appearance.VisualDesc(new SavedCharacter { Species = species, Sex = sex }),
+                    Type = 0x2004F, Name = person.Name, At = at, SpawnAt = at, RebuiltNpc = true, NpcSourceEntity = 0x4CF00000u | ((uint)update.Number << 8) | (uint)p,
+                    Description = person.Text.Length > 0 ? person.Text : "A resident of Kingsland."
+                };
+                placed++;
             }
             // New dungeons: an unpopulated dungeon landblock of the 2002 data given creatures, spread over its rooms.
             for (var d = 0; d < update.Dungeons.Count; d++)

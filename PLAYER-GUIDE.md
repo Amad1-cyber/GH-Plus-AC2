@@ -73,6 +73,7 @@ Type these in the game's chat box:
 | `@quests` | The quests you are on (up to 12), how far along each is, and who to return to |
 | `@quests abandon NAME` | Gives up a quest you are on; its giver can give it again (since 0.4.34) |
 | `@quests retail [WORD]` | Asheron's Call 2's own quests in Kingsland and who gives each (since 0.4.34) |
+| (double-click) | A worn item double-clicked goes back into the pack; double-clicked there, it is worn again (since 0.4.40) |
 | `@journal` | One short line per quest you are on: progress, time left and who gave it (the game's Quest window has the full text) |
 | `@pvp` | Where players may fight each other (towns are safe; kingdom against kingdom in the Crownless Field) and where you stand |
 | `@territories` | Which kingdom holds the contested territories, and who is taking one |

@@ -548,6 +548,15 @@ internal sealed class WorldPopulation
                  $"{population.DungeonList.Count} dungeons have a portal in {population.DungeonList.SelectMany(d => d.Entrances).Select(e => e.Hall).Distinct().Count()} portal hall(s) and an exit back.");
         Log.Info($"Apparel: {population.Wearables.Count} wearable item definitions ({population.Wearables.Values.Count(w => w.Worn is not null)} with a worn look by species), " +
                  $"{population.LootBundles.Values.SelectMany(b => b).SelectMany(b => b.Items).Select(i => i.Entity).Distinct().Count(e => population.Wearables.ContainsKey(e))} of them in creature loot.");
+        // People placed more than once under one name (your "there's more than 1 Orven and Adaro").
+        var twice = population.Actors.Values.Where(a => a.IsNpc).GroupBy(a => NpcPopulation.Plain(a.Name), StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1).OrderByDescending(g => g.Count())
+            .Select(g => $"{g.Key} x{g.Count()} [{string.Join(", ", g.Select(a => $"0x{NpcIdentity(a):X8} {a.NpcOrigin} 0x{a.At.Cell:X8}"))}]").Take(40).ToList();
+        Log.Info($"NPC names placed more than once: {twice.Count} ({NpcPopulation.Twins} placements of the same person by two packs removed): {string.Join("; ", twice)}.");
+        // Head pieces and who can wear them (for authored rewards such as a quest's crown).
+        var heads = population.Wearables.Where(p => (p.Value.Mask & 0x401) != 0)
+            .Select(p => $"{p.Value.Name} 0x{p.Key:X8} slots 0x{p.Value.Mask:X} ({(p.Value.Worn is { Count: > 0 } w ? Apparel.Wearers(w) : "no worn look")})").Take(16).ToList();
+        Log.Info($"Apparel, head and neck: {heads.Count}: {string.Join("; ", heads)}.");
         Log.Info($"DAT vendors: {population.Actors.Values.Count(actor => actor.StoreOffers.Count > 0)} installed NPC stores with {merchantOffers} supported offers.");
         var treasure = population.Treasure;
         Log.Info($"Treasure: {treasure.BaseItems} item definitions the data can draw ({treasure.Weapons.Count} weapons, {treasure.Armour.Count} pieces of armour " +
@@ -784,7 +793,7 @@ internal sealed class WorldPopulation
 internal sealed record HuntQuest(uint Id, uint Npc, string Title, string Text, uint Goal, uint Level,
     uint Prerequisite, uint LimitSeconds, uint RepeatSeconds, uint XpBasisPoints, uint XpCap, uint[] Targets,
     QuestGoal Kind = QuestGoal.Kill, string Item = "", double Chance = 1, string Dungeon = "", uint RewardItem = 0,
-    int Chapter = 0, string Kingdom = "");
+    int Chapter = 0, string Kingdom = "", string RewardName = "", string RewardText = "", int RewardArmour = -1, int RewardXpBonus = 0, bool Once = false);
 
 internal enum QuestGoal { Kill, Collect, Warden, Vault }
 

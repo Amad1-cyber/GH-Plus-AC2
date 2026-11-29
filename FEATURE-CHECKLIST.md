@@ -1,6 +1,6 @@
 # Asheron's Call 2: Fallen Kings — every feature, and where Kingsland stands
 
-Release **0.4.38 (build 58)**, 2026-11-29. The World Craft editor, corrected native skill/journal fields, in-game Remastery option, 2x texture levels and remaining checks
+Release **0.4.40 (build 60)**, 2026-11-29. The World Craft editor, corrected native skill/journal fields, in-game Remastery option, 2x texture levels and remaining checks
 are in [DEVELOPMENT-CHECKLIST.md](DEVELOPMENT-CHECKLIST.md). The inventory counts below retain the 0.4.34 baseline until
 the real-game retests are completed. This is your feature list, item by item. It is updated with every build, together
 with [COMPLETION-CHECKLIST.md](COMPLETION-CHECKLIST.md) (what to do next) and [CHECKLIST.md](CHECKLIST.md) (engineering detail).
@@ -28,6 +28,8 @@ The order of work is at the end.
 
 **Summary (275 entries, counted from this file: 257 list entries and the 18 professions in the table):** ✅ 42 seen working ·
 🧪 128 replay only · ◐ 41 partly · ⛔ 2 broken · 🎮 28 done by the game itself · ⬜ 27 not done yet · ✖ 7 not in the 2002 game.
+(0.4.40: a quest from a new person (Mijeeko: Drudge Spellcurr, the Hollow Crown, an item of its own with defense and an
+experience bonus); double-clicking a worn item takes it off; one placement per person; the arrival point cleared.)
 (0.4.38: portals named for where they lead; a tidier quest journal; the Remastery copy may use 4 GB (grade 2: both crashes
 of the 0.4.37 session were memory); the launcher waits for its world copy before starting the game; sign-ins limited per
 address. Improvements to existing entries; the counts keep the 0.4.34 baseline.)

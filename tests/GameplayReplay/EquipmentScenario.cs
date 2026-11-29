@@ -300,12 +300,15 @@ internal static class EquipmentScenario
             "it comes after the acknowledgements, so the game finds the staff in the hand when it clears it");
         a.Drain(); b.Drain();
         a.Script(Wire.UseRequest, Wire.UseObject(staff.Id, idA.id));
-        Check(WaitBoth(() => Wire.Chats(a.Inbox).Contains($"{staff.Name} is already equipped."), 3), "using a weapon that is already worn says so");
+        // Since 0.4.39 double-clicking something worn takes it off, into the pack (your "moving equipment back to inventory").
+        Check(WaitBoth(() => Wire.Chats(a.Inbox).Contains($"Unequipped {staff.Name}."), 3), "double-clicking the worn staff takes it off, into the pack");
         Settle(0.3);
-        Check(!Wire.CreatedIds(a.Inbox, 0x8180).Any() && !Wire.DestroyedIds(a.Inbox).Any() && !Wire.CreatedIds(b.Inbox, 0x8180).Any() && !Wire.DestroyedIds(b.Inbox).Any(),
-            "and changes nothing for either player");
         Check(Wire.ItemUses(a.Inbox).Any(u => u.WellFormed && u.Item == staff.Id && u.Error == 0),
-            "but still finishes the use, so the worn staff does not keep an hourglass");
+            "and finishes the use, so the staff does not keep an hourglass");
+        a.Drain(); b.Drain();
+        a.Script(Wire.UseRequest, Wire.UseObject(staff.Id, idA.id));
+        Check(WaitBoth(() => Wire.Chats(a.Inbox).Contains($"Equipped {staff.Name}."), 3), "double-clicked again in the pack, it is wielded again");
+        Settle(0.3);
 
         // ---- the other three ways of answering an equip (@equipstyle), for comparing them in the real game --------------
         // Now: the staff is in the main hand, the sword in the off hand, the bow in the bag.

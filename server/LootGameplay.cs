@@ -253,7 +253,7 @@ internal sealed partial class GameServer
                 Id = NextCharacterItemId(character), Entity = item.Entity, Visual = item.Visual,
                 Implement = item.Implement, Mask = item.Mask, Hand = item.Hand, Name = item.Name,
                 Quest = item.Quest, Quantity = item.Quantity, CraftedRecipe = item.CraftedRecipe,
-                CraftedBy = item.CraftedBy, CraftQuality = item.CraftQuality, LootGrade = item.LootGrade
+                CraftedBy = item.CraftedBy, CraftQuality = item.CraftQuality, LootGrade = item.LootGrade, Authored = item.Authored, Text = item.Text, ArmourOverride = item.ArmourOverride, ExperienceBonus = item.ExperienceBonus
             };
             owned.TakeDefinitionFrom(item);
             var packSlot = request.MoveData is null ? character.Items.Count(candidate => candidate.Equipped == 0)
