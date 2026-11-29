@@ -77,6 +77,7 @@ internal sealed partial class GameServer
     private void UseWorldObject(Connection client, ulong id)
     {
         var character = client.Playing!;
+        if (PickupGroundItem(client, id)) return;
         if (_world is null || !_world.Population.Actors.TryGetValue(id, out var actor) || !client.Visible.Contains(id))
         { client.Send(Script2002.Chat("That world object is not available.")); return; }
         if (character.Health == 0) { client.Send(Script2002.Chat("You cannot use world objects while dead.")); return; }
@@ -176,7 +177,7 @@ internal sealed partial class GameServer
         }
         else if (!UseCorpseItem(client, item, target))
         {
-            if (_world?.Population.Actors.GetValueOrDefault(item) is { IsNpc: true })
+            if (_world?.Population.Actors.GetValueOrDefault(item) is { IsNpc: true } || _groundItems.ContainsKey(item))
             {
                 // Finish the pending use even when the player is too far away, dead or still waiting.
                 // A refusal used to leave the 2002 usage system holding the interaction open.

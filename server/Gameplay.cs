@@ -79,7 +79,10 @@ internal sealed partial class GameServer
                         client.Send(Script2002.Chat("The loot request could not be read."));
                     else HandleLootRequest(client, takeRequest);
                 }
-                else if (client.ReportedMessages.Add(function)) Log.Info($"Unhandled inventory drop request from {character.Name}.");
+                else MovePackItem(client, function, takeData);
+                break;
+            case 0x820E0049:
+                MovePackItem(client, function, data.ReadBytes((int)size));
                 break;
             case 0x820F0002:
                 var sellData = data.ReadBytes((int)size);
@@ -115,7 +118,9 @@ internal sealed partial class GameServer
                     var cooldown = SkillCooldownRemaining(character, skillId);
                     if (cooldown > 0) { client.Send(Script2002.Chat($"This skill is still recharging. Try again in {Math.Ceiling(cooldown)} seconds.")); break; }
                     if (_world?.Population.Skills.TryGetValue(skillId, out var skill) == true) {
-                        if (character.Vigor < skill.Vigor) { client.Send(Script2002.Chat("You do not have enough vigor.")); break; }
+                        if (!CheckSkillState(client, character, skill, skillTarget)) break;
+                        var vigorCost = (uint)SkillEffect.Modify(character.Effects, 0x40128, skill.Vigor);
+                        if (character.Vigor < vigorCost) { client.Send(Script2002.Chat("You do not have enough vigor.")); break; }
                         if (skillId == 0x343) { RecallToLifestone(client, skill); break; }
                         if ((skill.ActiveFlags & NonDamagingSkill) != 0)
                         {
@@ -127,9 +132,9 @@ internal sealed partial class GameServer
                             client.Target = skillTarget;
                             if (!Attack(client, skillId, out var struck)) break;
                             if (struck is not null) ApplyToCreature(client, character, skill, struck);
-                            ApplyToPlayer(client, character, skill, EffectsOf(skill.UserEffects), client);
+                            ApplyToPlayer(client, character, skill, EffectsOf(skill.UserEffects), client, userEffects: true);
                         }
-                        character.Vigor -= skill.Vigor;
+                        character.Vigor -= Math.Min(character.Vigor, vigorCost);
                         StartSkillCooldown(character, skill);
                         _characters.Save();
                         Script2002.SendVitals(client, character);
@@ -141,7 +146,7 @@ internal sealed partial class GameServer
             case 0x82050006: // 6330 say: one StringInfo, without the later channel argument
                 var text = Script2002.ReadText(data);
                 if (data.BaseStream.Position != data.BaseStream.Length) throw new InvalidDataException("Trailing chat data.");
-                if (HandleChatCommand(client, text) || HandleConversationCommand(client, text) || HandleFellowshipCommand(client, text) ||
+                if (HandleEmoteCommand(client, text) || HandleEffectsCommand(client, text) || HandleChatCommand(client, text) || HandleConversationCommand(client, text) || HandleFellowshipCommand(client, text) ||
                     HandlePvpCommand(client, text) || HandleSocietyCommand(client, text) || HandleTrainerCommand(client, text) || HandleDuelCommand(client, text) ||
                     HandleGlyphCommand(client, text) || HandleLiveCommand(client, text) || HandleAdminCommand(client, text) || HandleQuestCommand(client, text) || HandleCraftCommand(client, text) ||
                     HandlePlayerCommand(client, text) || HandleNpcCommand(client, text) || HandleDungeonCommand(client, text) ||
@@ -151,6 +156,9 @@ internal sealed partial class GameServer
                              (c == client || c.SceneReady && WorldPopulation.SightDistance(Position(character), Position(listener)) <= 180)))
                     other.Send(Script2002.Chat($"{character.Name} says, \"{text}\"", 0x10));
                 Log.Info($"Chat: {character.Name}: {text}");
+                break;
+            case 0x8205000B when size == 8:
+                PerformEmote(client, Integer());
                 break;
             case 0x82050002:
                 var message = Script2002.ReadText(data);

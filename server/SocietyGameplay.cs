@@ -102,7 +102,7 @@ internal sealed partial class GameServer
         {
             Id = NextCharacterItemId(character), Entity = item.Entity, Visual = item.Visual, Implement = item.Implement, Mask = item.Mask,
             Hand = item.Hand, Name = item.Name, Quest = item.Quest,
-            Quantity = item.Quantity, CraftedRecipe = item.CraftedRecipe, CraftedBy = item.CraftedBy, CraftQuality = item.CraftQuality
+            Quantity = item.Quantity, CraftedRecipe = item.CraftedRecipe, CraftedBy = item.CraftedBy, CraftQuality = item.CraftQuality, LootGrade = item.LootGrade
         };
         received.TakeDefinitionFrom(item);
         received.NativeName = item.NativeName;

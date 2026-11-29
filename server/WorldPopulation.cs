@@ -79,6 +79,7 @@ internal sealed class WorldPopulation
     public Dictionary<uint, SkillDefinition> Skills { get; } = new();
     /// <summary>The effects the skills name that this server applies (heals, damage, over time, stuns), by record.</summary>
     public Dictionary<uint, SkillEffect> Effects { get; } = new();
+    public Dictionary<uint, EmoteDefinition> Emotes { get; private set; } = new();
     /// <summary>The rooms of the dungeons that have something placed in them (see <see cref="DungeonCells"/>).</summary>
     public DungeonCells Dungeons { get; private set; } = new();
     public Dictionary<uint, SkillAdvancement> SkillAdvancement { get; } = new();
@@ -110,6 +111,10 @@ internal sealed class WorldPopulation
     public HashSet<uint> TradeableItems { get; } = new();
     public Dictionary<uint, SavedItem> ItemTemplates { get; } = new();
     public CraftCatalog Crafting { get; private set; } = new();
+    /// <summary>Kingsland's treasure: every weapon, armour, shield and jewel the data can draw, in eight grades (0.4.34).</summary>
+    public TreasureCatalog Treasure { get; private set; } = new();
+    /// <summary>Asheron's Call 2's own quests as the installed data holds them: ids, names, journal lines (0.4.34).</summary>
+    public List<RetailQuest> RetailQuests { get; private set; } = new();
     public NpcPopulation.Coverage NpcCoverage { get; private set; } = new(0, 0, 0, 0);
     public SavedItem? HealthPotion { get; private set; }
     public Dictionary<SpeciesType, List<SavedItem>> Weapons { get; } = new();
@@ -132,18 +137,24 @@ internal sealed class WorldPopulation
         population.HealthPotion = LoadDevelopmentPotion(portal);
         var qualities = new Dictionary<uint, CBaseQualities?>();
         var names = new Dictionary<uint, StringTable?>();
-        string Lookup(StringInfo info)
+        string Lookup(StringInfo info) => info.literalValue ?? LookupIn(info.tableDid.id, info.stringId, 0);
+        // A table's entry either holds its text or names the table that does (its "table" word: the retail quests' names in
+        // 0x250013xx point on to 0x250A1300 and the like), where the same string id is looked up in turn.
+        string LookupIn(uint tableId, StringId stringId, int depth)
         {
-            if (info.literalValue is not null) return info.literalValue;
-            if (!names.TryGetValue(info.tableDid.id, out var table))
+            if (!names.TryGetValue(tableId, out var table))
             {
                 table = null;
-                if (language.contains(info.tableDid))
-                    try { using var reader = new AC2Reader(new MemoryStream(language.readFileBytes(info.tableDid))); table = new StringTable(reader); }
+                var did = new DataId(tableId);
+                if (language.contains(did))
+                    try { using var reader = new AC2Reader(new MemoryStream(language.readFileBytes(did))); table = new StringTable(reader); }
                     catch (Exception) { /* Some localized tables use unsupported layouts. */ }
-                names[info.tableDid.id] = table;
+                names[tableId] = table;
             }
-            return table?.strings.GetValueOrDefault(info.stringId)?.strings.FirstOrDefault() ?? "";
+            var entry = table?.strings.GetValueOrDefault(stringId);
+            if (entry is null) return "";
+            if (entry.strings.FirstOrDefault() is { Length: > 0 } text) return text;
+            return depth < 3 && entry.table != 0 && entry.table != tableId ? LookupIn(entry.table, stringId, depth + 1) : "";
         }
         // A weapon's name is a template such as "{{item}} " whose blanks are variables, themselves strings
         // (the base name lives in another table). Fill them in so the text reads as a name: "Short Bow", not "{{item}} ".
@@ -309,24 +320,27 @@ internal sealed class WorldPopulation
         population.DungeonList = DungeonPortals.Add(population, portal, cells, Path.Combine(AppContext.BaseDirectory, "content", "dungeons.json"));
         // Vault glyphs: made from the 2002 Test Glyph, dropped by the creatures the data says hoard them, opening the vaults' portals.
         population.Glyphs = VaultGlyphs.Load(population, portal, Path.Combine(AppContext.BaseDirectory, "content", "glyphs.json"));
+        using var scriptReader = portal.getFileReader(new DataId(0x56000005));
+        var scriptNames = new WLib(scriptReader, SectionType.VTable).byteStream.vTable.packageNameToType
+            .GroupBy(p => (uint)p.Value).ToDictionary(g => g.Key, g => g.First().Key);
         foreach (var row in document.RootElement.GetProperty("skills").EnumerateArray())
         {
             var id = Hex(S(row, "id")); var record = new DataId(Hex(S(row, "record")));
             if (!portal.contains(record)) continue;
             try {
-                var definition = SkillDefinition.Read(portal.readFileBytes(record), id, Resolve);
+                var definition = SkillDefinition.Read(portal.readFileBytes(record), id, Resolve, scriptNames.GetValueOrDefault(record.id & 0xFFFF, ""));
                 if (definition is not null) population.Skills.TryAdd(id, definition);
             } catch (Exception) { /* An unsupported native skill is withheld. */ }
         }
         // The effect records the skills' lists name (target and user effects): heals, damage, over time, stuns.
-        foreach (var effectRecord in population.Skills.Values.SelectMany(s => s.TargetEffects.Concat(s.UserEffects)).Distinct())
+        foreach (var effectRecord in population.Skills.Values.SelectMany(s => s.TargetEffects.Concat(s.UserEffects).Concat(s.RequiredEffects).Concat(s.BarringEffects)).Distinct())
         {
             var record = new DataId(effectRecord);
             if (!portal.contains(record)) continue;
             try
             {
                 if (WState.Read(portal.readFileBytes(record)) is { Count: > 0 } effectMembers &&
-                    SkillEffect.Read(effectRecord, effectMembers[0].Fields) is { } effect)
+                    SkillEffect.Read(effectRecord, effectMembers) is { } effect)
                     population.Effects[effectRecord] = effect;
             }
             catch (Exception) { /* an effect this server cannot read is simply not applied */ }
@@ -452,6 +466,16 @@ internal sealed class WorldPopulation
         if (population.HealthPotion is { } potion) population.ItemTemplates.TryAdd(potion.Entity, potion);
         LoadWearables(population, portal, Resolve);
         population.Crafting = CraftCatalog.Load(portal, Resolve, entity => population.CraftItem(portal, entity, Resolve));
+        population.Emotes = EmoteCatalog.Load(portal, Resolve);
+        population.Treasure = TreasureCatalog.Load(portal, entity => population.CraftItem(portal, entity, Resolve));
+        population.RetailQuests = MODAC2.Server.RetailQuests.Load(portal, Resolve);
+        foreach (var template in population.ItemTemplates.Values)
+        {
+            var qualityId = new DataId(0x81000000 | (template.Entity & 0xFFFFFF));
+            if (!portal.contains(qualityId)) continue;
+            try { using var qr = portal.getFileReader(qualityId); template.Requirements = EquipmentRequirements.Read(new CBaseQualities(qr)); }
+            catch (Exception) { /* Unsupported item metadata remains unavailable. */ }
+        }
         var merchantOffers = 0;
         foreach (var actor in population.Actors.Values.Where(actor => actor.IsNpc && actor.StoreTemplate != 0))
         {
@@ -495,7 +519,9 @@ internal sealed class WorldPopulation
         Log.Info($"Skill effects: {population.Effects.Count} effect records applied from the installed data " +
                  $"({population.Effects.Values.Count(e => e.Kind == EffectKind.InstantVital)} instant, " +
                  $"{population.Effects.Values.Count(e => e.Kind == EffectKind.VitalOverTime)} over time, " +
-                 $"{population.Effects.Values.Count(e => e.Kind == EffectKind.Stun)} stuns), used by {withEffects} skills.");
+                 $"{population.Effects.Values.Count(e => e.Kind == EffectKind.Stun)} stuns, " +
+                 $"{population.Effects.Values.Count(e => e.Kind == EffectKind.Modifier)} modifiers, " +
+                 $"{population.Effects.Values.Count(e => e.Kind == EffectKind.Opening)} openings), used by {withEffects} skills.");
         Log.Info($"Hunts: {population.HuntQuests.Count} authored quests have a loaded giver and at least one loaded target creature; " +
                  $"{population.HuntsWithoutTargets.Count} more have a giver but hunt creatures the 2002 world does not have.");
         Log.Info($"Loot: {population.LootBundles.Count} observed creature tables with installed item definitions; {incompleteLoot} incomplete bundles withheld. Captured frequencies are not retail drop odds.");
@@ -517,6 +543,14 @@ internal sealed class WorldPopulation
         Log.Info($"Apparel: {population.Wearables.Count} wearable item definitions ({population.Wearables.Values.Count(w => w.Worn is not null)} with a worn look by species), " +
                  $"{population.LootBundles.Values.SelectMany(b => b).SelectMany(b => b.Items).Select(i => i.Entity).Distinct().Count(e => population.Wearables.ContainsKey(e))} of them in creature loot.");
         Log.Info($"DAT vendors: {population.Actors.Values.Count(actor => actor.StoreOffers.Count > 0)} installed NPC stores with {merchantOffers} supported offers.");
+        var treasure = population.Treasure;
+        Log.Info($"Treasure: {treasure.BaseItems} item definitions the data can draw ({treasure.Weapons.Count} weapons, {treasure.Armour.Count} pieces of armour " +
+                 $"and clothing, {treasure.Shields.Count} shields, {treasure.Jewelry.Count} jewels) in {TreasureCatalog.Grades.Length} grades: " +
+                 $"{treasure.Entries} kinds of loot, rolled on top of the observed tables (Kingsland's rule).");
+        var retail = population.RetailQuests;
+        Log.Info($"Retail quests: {retail.Count} of Asheron's Call 2's own quests in the installed data ({retail.Count(q => q.Kind == RetailQuestKind.Hunt)} hunts, " +
+                 $"{retail.Count(q => q.Kind == RetailQuestKind.Boss)} bosses to slay, {retail.Count(q => q.Kind == RetailQuestKind.Shard)} shards, " +
+                 $"{retail.Count(q => q.Kind == RetailQuestKind.Unknown)} whose journal text this data lacks); {retail.Sum(q => q.Phases)} journal lines.");
         population.Animations = AnimationCatalog.Load(portal, population.Actors.Values.Select(a => a.Visual)
             .Concat(new uint[] { 0x1F000023, 0x1F000024, 0x1F000025, 0x1F000079, 0x1F000026, 0x1F00007A }));
         population.Surfaces.Freeze(population.Actors.Values.SelectMany(a => a.Destination is { } d ? new[] { a.At, d } : new[] { a.At }));
@@ -552,6 +586,7 @@ internal sealed class WorldPopulation
                 ItemTemplates[entity] = item;
             }
             item.CraftTrait = Stat(800); item.CraftTraitAmount = Stat(801);
+            item.Requirements = EquipmentRequirements.Read(quality);
             return item;
         }
         catch (Exception) { return null; }
@@ -745,7 +780,7 @@ internal sealed record HuntQuest(uint Id, uint Npc, string Title, string Text, u
     QuestGoal Kind = QuestGoal.Kill, string Item = "", double Chance = 1, string Dungeon = "", uint RewardItem = 0,
     int Chapter = 0, string Kingdom = "");
 
-internal enum QuestGoal { Kill, Collect, Warden }
+internal enum QuestGoal { Kill, Collect, Warden, Vault }
 
 internal sealed record ObservedLootBundle(uint Weight, SavedItem[] Items);
 internal sealed record StoreOffer(uint Definition, double Price, string Name);

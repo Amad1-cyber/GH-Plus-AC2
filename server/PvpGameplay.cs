@@ -31,19 +31,20 @@ internal sealed partial class GameServer
         var range = _world?.Population.Skills.TryGetValue(skill, out var definition) == true ? Math.Max(3f, definition.Range) : 3f;
         if (WorldPopulation.Distance(a, d) > range)
         { client.Send(Script2002.Chat($"{foe.Name} is out of range.")); client.Attacking = false; return true; }
-        client.NextAttack = Elapsed + 1.5f;
+        client.NextAttack = Elapsed + AttackInterval(character);
         var mode = WeaponMode(character);
         if (client.CombatMode != mode) SetPlayerMode(client, mode);
         var behavior = skill != 0 && _world?.Population.Skills.TryGetValue(skill, out var active) == true && active.Behavior != 0 ? active.Behavior : BasicBehavior(mode);
         BroadcastPlayer(client, AttackStory(character, ++client.BehaviorStamp, behavior, foe.Id, skill));
         attacked = true;
-        if (Random.Shared.NextDouble() >= 0.75)
+        var ratings = CombatRatings(mode);
+        if (!CombatRules.PlayerHitsPlayer(character, foe, ratings.Attack, ratings.Defense))
         {
             client.Send(Script2002.Chat($"Your attack misses {foe.Name}.", 2));
             foeClient.Send(Script2002.Chat($"{character.Name} misses you.", 2));
             return true;
         }
-        var normal = BalancedPlayerDamage((uint)(8 + character.Level * 2 + (skill == 0 ? 0 : character.Skills.GetValueOrDefault(skill) * 3)) + CraftWeaponBonus(character));
+        var normal = EffectDamage(character.Effects, BalancedPlayerDamage((uint)(8 + character.Level * 2 + (skill == 0 ? 0 : character.Skills.GetValueOrDefault(skill) * 3)) + CraftWeaponBonus(character)));
         var critical = RollCritical(false);
         var full = critical ? CriticalHits.Damage(normal) : normal;
         var blow = Math.Min(foe.Health, ArmourRule.Reduce(full, ArmourOf(foe)));

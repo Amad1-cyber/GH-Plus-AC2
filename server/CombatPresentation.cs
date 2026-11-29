@@ -62,6 +62,41 @@ internal sealed partial class GameServer
         foreach (var viewer in _clients.Values.Where(c => c == owner || c.Visible.Contains(owner.Playing!.Id))) viewer.Send(message);
     }
 
+    /// <summary>The result the damage hook names (Pyrealium's capture of the retail server: paired with a health change).</summary>
+    private const uint HealthResult = 0x40000008;
+
+    /// <summary>
+    /// The number the 2002 game floats over someone hit or healed (your "damage counter points"): a story on the one hit
+    /// (<c>Physics__DoStory</c> 0x100A8, a PhysicsStory with flags 2: the attacker) with one hook (StoryHookData) of type 1,
+    /// damage, naming the one hit (0x100), the result (0x80) and the signed change of health (0x800; negative for damage,
+    /// positive for healing). Read from the 2002 game's own readers: PhysicsStory 0x61A5D0 (flags; 2 an instance id, 4
+    /// behaviour, 8 and 0x10 a word each), its hook list 0x61A3A0 (a count, then the hooks), StoryHookData 0x619B00 (flags with
+    /// the type in the low four bits; 0x100 an instance id, 0x20 another, 0x80, 0x200, 0x400, 0x800, 0x1000 a word each). The
+    /// game draws it with its own damage-text option; the health itself still goes in its own update.
+    /// </summary>
+    internal static RawMessage DamageStory(ulong victim, ushort instance, ushort stamp, ulong attacker, int change) =>
+        new(0x100A8, OrderingType.VISUAL_ORDERED, Script2002.Build(w =>
+        {
+            w.Write(victim); w.Write(instance); w.Write(stamp);
+            w.Write(2u); w.Write(attacker != 0 ? attacker : victim);
+            w.Write(1u);
+            w.Write(0x981u); w.Write(victim); w.Write(HealthResult); w.Write(change);
+        }));
+
+    /// <summary>A creature's damage (or healing) number, for everyone who sees it; it takes the creature's next visual number.</summary>
+    private void ShowCreatureDamage(WorldActor actor, ulong attacker, int change)
+    {
+        if (change == 0) return;
+        Broadcast(actor, DamageStory(actor.Id, actor.Instance, ++actor.VisualStamp, attacker, change));
+    }
+
+    /// <summary>A player's damage (or healing) number, for them and everyone who sees them; it takes their next visual number.</summary>
+    private void ShowPlayerDamage(Connection victim, ulong attacker, int change)
+    {
+        if (change == 0 || victim.Playing is not { } character || !victim.SceneReady) return;
+        BroadcastPlayer(victim, DamageStory(character.Id, character.Instance, ++victim.BehaviorStamp, attacker, change));
+    }
+
     /// <summary>
     /// The character's body again (<c>Physics__UpdateVisualDesc</c> 0x1009F: the object, its lifetime stamp, the next
     /// visual stamp, then the VisualDesc), to its owner and everyone who can see it, after worn clothing changed. The layout

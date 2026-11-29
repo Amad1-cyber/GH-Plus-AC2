@@ -14,8 +14,10 @@ internal static class CombatRules
         character.Skills.GetValueOrDefault(9u) * 4.4 +
         character.Skills.GetValueOrDefault(11u) * 6.4;
 
-    private static double PlayerRating(SavedCharacter character) => Math.Max(1, character.Level) * 8.0 + Mastery(character);
-    private static double CreatureRating(WorldActor actor) => Math.Max(1, actor.Level) * 8.0;
+    private static double PlayerRating(SavedCharacter character, uint skill) => SkillEffect.Modify(character.Effects, 0x800000 | skill,
+        Math.Max(1, character.Level) * 8.0 + Mastery(character) + character.ProfessionMastery * 2.4);
+    private static double CreatureRating(WorldActor actor, uint skill) =>
+        SkillEffect.Modify(actor.Effects, 0x800000 | skill, Math.Max(1, actor.Level) * 8.0);
 
     private static double Chance(double attack, double defense)
     {
@@ -26,12 +28,15 @@ internal static class CombatRules
     private static bool Roll(double attack, double defense) => Random.Shared.NextDouble() < Chance(attack, defense);
 
     /// <summary>The chance the examination panel quotes: the same number a swing is rolled against.</summary>
-    public static double PlayerHitChance(SavedCharacter attacker, WorldActor target) =>
-        Chance(PlayerRating(attacker), CreatureRating(target));
+    public static double PlayerHitChance(SavedCharacter attacker, WorldActor target, uint attackSkill = 7, uint defenseSkill = 8) =>
+        Chance(PlayerRating(attacker, attackSkill), CreatureRating(target, defenseSkill));
 
-    public static bool PlayerHits(SavedCharacter attacker, WorldActor target) =>
-        Roll(PlayerRating(attacker), CreatureRating(target));
+    public static bool PlayerHits(SavedCharacter attacker, WorldActor target, uint attackSkill = 7, uint defenseSkill = 8) =>
+        Roll(PlayerRating(attacker, attackSkill), CreatureRating(target, defenseSkill));
 
-    public static bool CreatureHits(WorldActor attacker, SavedCharacter target) =>
-        Roll(CreatureRating(attacker), PlayerRating(target));
+    public static bool CreatureHits(WorldActor attacker, SavedCharacter target, uint attackSkill = 7, uint defenseSkill = 8) =>
+        Roll(CreatureRating(attacker, attackSkill), PlayerRating(target, defenseSkill));
+
+    public static bool PlayerHitsPlayer(SavedCharacter attacker, SavedCharacter target, uint attackSkill = 7, uint defenseSkill = 8) =>
+        Roll(PlayerRating(attacker, attackSkill), PlayerRating(target, defenseSkill));
 }

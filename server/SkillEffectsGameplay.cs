@@ -1,17 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 namespace MODAC2.Server;
 
-/// <summary>An effect at work on a creature or a player: a change of a vital every tick until it ends.</summary>
-internal sealed class ActiveEffect
-{
-    public required SkillEffect Effect { get; init; }
-    public required string Source { get; init; }
-    public required int Change { get; init; }
-    public required ulong Caster { get; init; }
-    public required float EndsAt { get; init; }
-    public float NextTick { get; set; }
-}
-
 /// <summary>
 /// What skills do besides their hit, from the installed 2002 data (see <see cref="SkillEffect"/>): instant heals and damage,
 /// damage and healing over time, and stuns. A damaging skill applies its target effects when it hits; a skill that does no
@@ -27,6 +16,29 @@ internal sealed partial class GameServer
 
     private static uint RankOf(SavedCharacter character, SkillDefinition skill) => Math.Max(1, character.Skills.GetValueOrDefault(skill.Id));
 
+    private bool CheckSkillState(Connection client, SavedCharacter character, SkillDefinition skill, ulong target)
+    {
+        if (ProfessionRefusal(character, skill) is { } professionError) { client.Send(Script2002.Chat(professionError)); return false; }
+        if (Elapsed < client.StunnedUntil) { client.Send(Script2002.Chat("You are stunned.")); return false; }
+        var targetEffects = _world!.Population.Actors.GetValueOrDefault(target)?.Effects;
+        bool Present(uint record) => client.Effects.Any(e => e.Effect.Record == record && e.EndsAt > Elapsed) ||
+            targetEffects?.Any(e => e.Effect.Record == record && e.EndsAt > Elapsed && e.Caster == character.Id) == true;
+        if (skill.RequiredEffects.Any(record => !Present(record)))
+        { client.Send(Script2002.Chat($"{skill.Name} requires its combat opening or preceding effect.")); return false; }
+        if (skill.BarringEffects.Any(Present))
+        { client.Send(Script2002.Chat($"An active effect prevents {skill.Name}.")); return false; }
+        return true;
+    }
+
+    private void AddTimedEffect(List<ActiveEffect> effects, SavedCharacter caster, SkillDefinition skill, SkillEffect effect)
+    {
+        effects.RemoveAll(e => e.Effect.Record == effect.Record || effect.Class != 0 && e.Effect.Class == effect.Class &&
+            e.Effect.Kind == effect.Kind && e.Effect.Stats.Order().SequenceEqual(effect.Stats.Order()));
+        effects.Add(new ActiveEffect { Effect = effect, Source = skill.Name, Change = effect.ChangeAt(RankOf(caster, skill)),
+            Magnitude = effect.At(RankOf(caster, skill)), Caster = caster.Id, EndsAt = Elapsed + effect.Duration,
+            NextTick = effect.Kind == EffectKind.VitalOverTime ? Elapsed + effect.Tick : float.PositiveInfinity });
+    }
+
     /// <summary>A skill that does no weapon damage: its effects on their own. False (nothing spent) when there is nothing it can do.</summary>
     private bool UseEffectSkill(Connection client, SavedCharacter character, SkillDefinition skill, ulong target)
     {
@@ -40,7 +52,10 @@ internal sealed partial class GameServer
             if (WorldPopulation.Distance(Position(character), actor.At) > Math.Max(3f, skill.Range))
             { client.Send(Script2002.Chat("Your target is out of range.")); return false; }
             BroadcastPlayer(client, AttackStory(character, ++client.BehaviorStamp, skill.Behavior != 0 ? skill.Behavior : BasicBehavior(WeaponMode(character)), actor.Id, skill.Id));
-            ApplyToCreature(client, character, skill, actor);
+            var harmed = ApplyToCreature(client, character, skill, actor);
+            if (skill.AreaRadius > 0)
+                foreach (var nearby in AreaCreatures(client, actor, skill.AreaRadius)) harmed += ApplyToCreature(client, character, skill, nearby);
+            if (harmed == 0) { client.Send(Script2002.Chat($"{skill.Name} has no effect this server can apply yet.")); return false; }
             return true;
         }
         // Beneficial: the player it is aimed at (in view and in range), else the user.
@@ -49,10 +64,39 @@ internal sealed partial class GameServer
             _clients.Values.FirstOrDefault(c => c.Playing?.Id == target && c.SceneReady) is { Playing: { } other } friend &&
             client.Visible.Contains(other.Id) && WorldPopulation.Distance(Position(character), Position(other)) <= Math.Max(3f, skill.Range))
             who = friend;
-        var applied = ApplyToPlayer(client, character, skill, effects, who) + ApplyToPlayer(client, character, skill, EffectsOf(skill.UserEffects), client);
+        else if ((skill.ActiveFlags & SelfTargetedSkill) == 0 && target != 0 && target != character.Id)
+        { client.Send(Script2002.Chat("Select a living ally in range.")); return false; }
+        if ((skill.ValidTargets & 0x400) != 0 && who != client && (client.Fellowship is null || client.Fellowship != who.Fellowship))
+        { client.Send(Script2002.Chat("This skill requires a fellowship member.")); return false; }
+        var recipients = new List<Connection> { who };
+        if (skill.AreaRadius > 0 && client.Fellowship is { } fellowship)
+            recipients.AddRange(_clients.Values.Where(c => c != who && c.SceneReady && c.Fellowship == fellowship && c.Playing is { Health: > 0 } fellow &&
+                WorldPopulation.Distance(Position(who.Playing!), Position(fellow)) <= skill.AreaRadius &&
+                (c == client || client.Visible.Contains(fellow.Id))));
+        var applied = recipients.Sum(recipient => ApplyToPlayer(client, character, skill, effects, recipient)) +
+            ApplyToPlayer(client, character, skill, EffectsOf(skill.UserEffects), client, userEffects: true);
         if (applied == 0) { client.Send(Script2002.Chat($"{skill.Name} has no effect this server can apply yet.")); return false; }
         BroadcastPlayer(client, Behavior(character.Id, character.Instance, ++client.BehaviorStamp, skill.Behavior != 0 ? skill.Behavior : 0x41000022));
         return true;
+    }
+
+    private IEnumerable<WorldActor> AreaCreatures(Connection client, WorldActor primary, float radius) =>
+        _world!.Population.Actors.Values.Where(a => a != primary && a.IsCreature && a.Health > 0 && client.Visible.Contains(a.Id) &&
+            WorldPopulation.Distance(primary.At, a.At) <= radius &&
+            (!DungeonCells.SameDungeon(primary.At.Cell, a.At.Cell) || _world.Population.Dungeons.Sees(primary.At.Cell, a.At.Cell)))
+            .OrderBy(a => WorldPopulation.Distance(primary.At, a.At)).ThenBy(a => a.Id).Take(16).ToArray();
+
+    private void AreaAttack(Connection client, SavedCharacter character, SkillDefinition skill, WorldActor primary, uint normal)
+    {
+        if (skill.AreaRadius <= 0) return;
+        var ratings = CombatRatings(WeaponMode(character));
+        foreach (var actor in AreaCreatures(client, primary, skill.AreaRadius))
+        {
+            if (!CombatRules.PlayerHits(character, actor, ratings.Attack, ratings.Defense)) continue;
+            actor.Attacker = character.Id;
+            HurtCreature(client, character, actor, normal, skill.Name);
+            if (actor.Health > 0) ApplyToCreature(client, character, skill, actor);
+        }
     }
 
     /// <summary>A skill's target effects on a creature it hit or was aimed at. Returns how many took hold.</summary>
@@ -83,6 +127,12 @@ internal sealed partial class GameServer
                     client.Send(Script2002.Chat($"{actor.Name} is stunned for {effect.Duration:0} seconds.", 2));
                     applied++;
                     break;
+                case EffectKind.Modifier:
+                case EffectKind.Opening:
+                    AddTimedEffect(actor.Effects, character, skill, effect);
+                    client.Send(Script2002.Chat($"{skill.Name} affects {actor.Name} for {effect.Duration:0} seconds.", 2));
+                    applied++;
+                    break;
             }
         }
         if (applied > 0 && actor.Health > 0 && actor.Attacker == 0) actor.Attacker = character.Id;
@@ -90,18 +140,19 @@ internal sealed partial class GameServer
     }
 
     /// <summary>Beneficial effects on a player (the user or another). Returns how many took hold.</summary>
-    private int ApplyToPlayer(Connection caster, SavedCharacter character, SkillDefinition skill, IEnumerable<SkillEffect> effects, Connection target)
+    private int ApplyToPlayer(Connection caster, SavedCharacter character, SkillDefinition skill, IEnumerable<SkillEffect> effects, Connection target, bool userEffects = false)
     {
         if (target.Playing is not { Health: > 0 } who) return 0;
         var rank = RankOf(character, skill);
         var applied = 0;
-        foreach (var effect in effects.Where(e => !e.Harmful))
+        foreach (var effect in effects.Where(e => !e.Harmful || e.Kind == EffectKind.Opening || userEffects && e.Kind == EffectKind.Modifier))
         {
             switch (effect.Kind)
             {
                 case EffectKind.InstantVital when effect.At(rank) > 0:
                     var gained = Restore(who, effect.Vital, (uint)Math.Max(1, Balanced(skill, effect.ChangeAt(rank))));
                     var what = effect.Vital == 1 ? "health" : "vigor";
+                    if (effect.Vital == 1) ShowPlayerDamage(target, character.Id, (int)gained);
                     if (target == caster) caster.Send(Script2002.Chat($"{skill.Name} restores {gained} {what}.", 8));
                     else
                     {
@@ -116,6 +167,14 @@ internal sealed partial class GameServer
                     target.Effects.Add(new ActiveEffect { Effect = effect, Source = skill.Name, Change = restore, Caster = character.Id,
                         EndsAt = Elapsed + effect.Duration, NextTick = Elapsed + effect.Tick });
                     target.Send(Script2002.Chat($"{skill.Name} will restore {restore} {(effect.Vital == 1 ? "health" : "vigor")} every {effect.Tick:0} seconds for {effect.Duration:0} seconds.", 8));
+                    applied++;
+                    break;
+                case EffectKind.Modifier:
+                case EffectKind.Opening:
+                    AddTimedEffect(target.Effects, character, skill, effect);
+                    who.Health = Math.Min(who.Health, who.HealthCap);
+                    who.Vigor = Math.Min(who.Vigor, who.VigorCap);
+                    target.Send(Script2002.Chat($"{skill.Name} affects {who.Name} for {effect.Duration:0} seconds.", 8));
                     applied++;
                     break;
             }
@@ -135,6 +194,7 @@ internal sealed partial class GameServer
     {
         var damage = Math.Min(actor.Health, Math.Max(1, amount));
         actor.Health -= damage;
+        ShowCreatureDamage(actor, character?.Id ?? actor.Id, -(int)damage);
         SendCreatureHealth(actor);
         client?.Send(Script2002.Chat($"Your {source} hurts {actor.Name} for {damage} damage.", 2));
         if (actor.Health > 0) return;
@@ -151,7 +211,7 @@ internal sealed partial class GameServer
             if (actor.Health == 0) { actor.Effects.Clear(); continue; }
             foreach (var effect in actor.Effects.ToList())
             {
-                while (actor.Health > 0 && elapsed >= effect.NextTick && effect.NextTick <= effect.EndsAt)
+                while (effect.Effect.Kind == EffectKind.VitalOverTime && actor.Health > 0 && elapsed >= effect.NextTick && effect.NextTick <= effect.EndsAt)
                 {
                     effect.NextTick += effect.Effect.Tick;
                     var caster = _clients.Values.FirstOrDefault(c => c.Playing?.Id == effect.Caster && c.SceneReady);
@@ -166,12 +226,18 @@ internal sealed partial class GameServer
             var changed = false;
             foreach (var effect in client.Effects.ToList())
             {
-                while (elapsed >= effect.NextTick && effect.NextTick <= effect.EndsAt)
+                while (effect.Effect.Kind == EffectKind.VitalOverTime && elapsed >= effect.NextTick && effect.NextTick <= effect.EndsAt)
                 {
                     effect.NextTick += effect.Effect.Tick;
                     if (Restore(who, effect.Effect.Vital, (uint)effect.Change) > 0) changed = true;
                 }
-                if (elapsed >= effect.EndsAt) client.Effects.Remove(effect);
+                if (elapsed >= effect.EndsAt)
+                {
+                    client.Effects.Remove(effect);
+                    who.Health = Math.Min(who.Health, who.HealthCap);
+                    who.Vigor = Math.Min(who.Vigor, who.VigorCap);
+                    changed = true;
+                }
             }
             if (changed) Script2002.SendVitals(client, who);
         }

@@ -9,5 +9,7 @@
   <PropertyGroup>
     <Edition Condition="'$(Edition)' == ''">Open</Edition>
     <DefineConstants Condition="'$(Edition)' == 'Open'">$(DefineConstants);OPEN_EDITION</DefineConstants>
+    <!-- Built programs name this folder as /GH-Plus-AC2/, not where it is on the builder's PC (no user folder in them). -->
+    <PathMap>$([MSBuild]::EnsureTrailingSlash('$(MSBuildThisFileDirectory)'))=/GH-Plus-AC2/</PathMap>
   </PropertyGroup>
 </Project>

@@ -10,6 +10,16 @@ internal sealed partial class GameServer
     private SkillAdvancement? TableFor(SkillDefinition skill) =>
         _world?.Population.SkillAdvancement.GetValueOrDefault(skill.Curve);
 
+    private IEnumerable<SkillDefinition> KnownSkills(SavedCharacter character) => character.Skills.Keys
+        .Select(id => _world!.Population.Skills.GetValueOrDefault(id)).OfType<SkillDefinition>();
+
+    private string? ProfessionRefusal(SavedCharacter character, SkillDefinition skill) =>
+        ProfessionRules.Refusal((uint)character.Species, KnownSkills(character), skill);
+
+    private void RefreshProfession(SavedCharacter character) => character.ProfessionMastery =
+        KnownSkills(character).Where(s => s.IsProfessionAdept && s.NativeSpecies == (uint)character.Species)
+            .Select(s => character.Skills[s.Id]).DefaultIfEmpty(0u).Max();
+
     /// <summary>Experience spent on a skill the character has trained.</summary>
     private ulong SpentOn(SavedCharacter character, SkillDefinition skill)
     {
@@ -22,6 +32,7 @@ internal sealed partial class GameServer
     {
         character.SkillExperience[skill.Id] = spent;
         character.Skills[skill.Id] = TableFor(skill)?.RankFor(spent, skill.Cap) ?? 1;
+        RefreshProfession(character);
     }
 
     private string SkillName(uint id) => _world?.Population.Skills.TryGetValue(id, out var skill) == true ? skill.Name : $"skill {id:X}";
@@ -45,6 +56,7 @@ internal sealed partial class GameServer
             _ => ("Unsupported skill request.", null)
         };
         if (error is not null) { client.Send(Script2002.Chat(error)); return; }
+        RefreshProfession(character);
         _characters.Save();
         client.Send(Script2002.Skills(character));
         Script2002.SendExperience(client, character);
@@ -55,7 +67,10 @@ internal sealed partial class GameServer
     {
         if (character.Skills.ContainsKey(skill.Id)) return ("You already know this skill.", null);
         if (skill.NotTrainableByPlayer) return ("This skill cannot be trained; it comes from an item, a creature or a quest.", null);
-        if (skill.Species != 0 && skill.Species != (uint)character.Species) return ("Your species cannot learn this skill.", null);
+        foreach (var barring in skill.Forbidden.Keys)
+            if (character.Skills.ContainsKey(barring))
+                return ($"{skill.Name} cannot be trained together with {SkillName(barring)}.", null);
+        if (ProfessionRefusal(character, skill) is { } professionError) return (professionError, null);
         if (character.Level < skill.Level) return ($"{skill.Name} needs level {skill.Level}.", null);
         foreach (var (parent, rank) in skill.Required)
         {
@@ -64,9 +79,6 @@ internal sealed partial class GameServer
             if (!character.Skills.TryGetValue(parent, out var have) || have < rank)
                 return ($"Train {SkillName(parent)} before {skill.Name}.", null);
         }
-        foreach (var barring in skill.Forbidden.Keys)
-            if (character.Skills.ContainsKey(barring))
-                return ($"{skill.Name} cannot be trained together with {SkillName(barring)}.", null);
         if (character.SkillCredits < skill.Credits) return ($"{skill.Name} costs {skill.Credits} skill credit(s).", null);
         character.SkillCredits -= skill.Credits;
         character.Skills[skill.Id] = 1;
@@ -154,6 +166,7 @@ internal sealed partial class GameServer
             client.Send(Script2002.Chat($"{skill.Name} is untrained. The experience and {skill.Credits} skill credit(s) you spent on it are yours again.", 8));
         }
         else SetSpent(character, skill, spent);
+        RefreshProfession(character);
         client.Send(Script2002.Skills(character));
         return paid;
     }

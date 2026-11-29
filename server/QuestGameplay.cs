@@ -3,89 +3,111 @@
 namespace MODAC2.Server;
 
 /// <summary>
-/// Quests from people: double-click the giver to take one, ask how far along you are, and hand it in. One at a time.
-/// Kinds (<see cref="QuestGoal"/>): defeat creatures (a hunt), collect quest items their corpses hold for you, or defeat a
-/// dungeon's warden. Rewards: experience, and an item for some. Storyline quests are offered from their chapter on, kingdom
-/// quests only to a kingdom's members. <c>@quests</c> says which quest you are on and how far along you are.
+/// Quests from people. Double-clicking someone with work does one thing at a time (0.4.34, your "double click again on an
+/// NPC, then the other quest is added if there's more than 1"): it hands in the quests of theirs you have finished; otherwise
+/// it gives the next of their quests you may take (the first double-click quest 1, the next quest 2, …); once you have them
+/// all, it says how far along each is. Up to <see cref="MaxActiveQuests"/> quests at once, from anyone.
+/// Kinds (<see cref="QuestGoal"/>): defeat creatures (a hunt), collect quest items their corpses hold for you, defeat a
+/// dungeon's warden, or open a vault. Rewards: experience, and an item for some. Storyline quests are offered from their
+/// chapter on, kingdom quests only to a kingdom's members, and a chain's next quest once the one before is under way.
+/// <c>@quests</c> lists the quests you are on and how far along each is; <c>@quests abandon NAME</c> gives one up.
 /// </summary>
 internal sealed partial class GameServer
 {
     private const int PackRoom = 42;
 
+    /// <summary>How many quests a character can be on at once.</summary>
+    internal const int MaxActiveQuests = 12;
+
     private bool UseHuntNpc(Connection client, WorldActor npc)
     {
         var giver = WorldPopulation.NpcIdentity(npc);
-        var available = _world?.Population.HuntQuests.Where(quest => quest.Npc == giver).OrderBy(quest => quest.Id).ToArray() ?? [];
-        if (available.Length == 0 || client.Playing is not { } character) return false;
+        // In the order the world lists them: Kingsland's own work first, then the monthly updates', then the game's own quests.
+        var offered = _world?.Population.HuntQuests.Where(quest => quest.Npc == giver).ToArray() ?? [];
+        if (offered.Length == 0 || client.Playing is not { } character) return false;
         var now = DateTimeOffset.UtcNow;
+        ExpireQuests(client, character, now);
 
-        foreach (var (id, progress) in character.ActiveHunts.ToArray())
+        // 1. The quests of theirs you have finished are handed in, each with its reward.
+        var mine = offered.Where(quest => character.ActiveHunts.ContainsKey(quest.Id)).ToArray();
+        var handedIn = false;
+        foreach (var finished in mine.Where(quest => Progress(character, quest, character.ActiveHunts[quest.Id]) >= quest.Goal))
         {
-            var active = _world!.Population.HuntQuests.FirstOrDefault(quest => quest.Id == id);
-            if (active is null)
+            if (!HandIn(client, character, finished, now)) return true; // no room for its reward: said so
+            handedIn = true;
+        }
+        if (handedIn) return true;
+
+        // 2. Otherwise each double-click gives the next quest they have for you.
+        bool Open(HuntQuest quest) => !character.ActiveHunts.ContainsKey(quest.Id) && WhyNot(character, quest, now) is null;
+        if (offered.FirstOrDefault(Open) is { } next)
+        {
+            if (character.ActiveHunts.Count >= MaxActiveQuests)
             {
-                character.ActiveHunts.Remove(id);
-                _characters.Save();
-                continue;
-            }
-            if (active.LimitSeconds > 0 && now - progress.StartedAt >= TimeSpan.FromSeconds(active.LimitSeconds))
-            {
-                character.ActiveHunts.Remove(id);
-                _characters.Save();
-                client.Send(Script2002.Chat($"The time for {active.Title} has expired."));
+                client.Send(Script2002.Chat($"You are on {MaxActiveQuests} quests already: finish one, or give one up with @quests abandon NAME."));
                 return true;
             }
-            if (active.Npc != giver)
-            {
-                client.Send(Script2002.Chat($"Finish {active.Title} before starting another hunt."));
-                return true;
-            }
-            var done = Progress(character, active, progress);
-            if (done < active.Goal)
-            {
-                client.Send(Script2002.Chat($"{active.Title}: {Objective(active, done)}.", 8));
-                return true;
-            }
-            // Handing in: the quest items go to the giver; an item reward needs room in the pack.
-            var reward = active.RewardItem != 0 && _world.Population.ItemTemplates.TryGetValue(active.RewardItem, out var template) ? template : null;
-            var freed = active.Kind == QuestGoal.Collect ? (int)active.Goal : 0;
-            if (reward is not null && character.Items.Count(i => i.Equipped == 0) - freed >= PackRoom)
-            {
-                client.Send(Script2002.Chat("Your backpack is full: make room for your reward, then speak to me again."));
-                return true;
-            }
-            if (active.Kind == QuestGoal.Collect) TakeQuestItems(client, character, active);
-            character.ActiveHunts.Remove(id);
-            character.HuntCompletions[id] = now;
-            var experience = HuntReward(active, character);
-            AwardExperience(client, character, experience);
-            var given = reward is not null ? GiveItem(client, character, reward) : null;
-            client.Send(Script2002.Chat($"{(active.Kind == QuestGoal.Kill ? "Hunt" : "Quest")} complete: {active.Title}. You receive {experience} experience" +
-                                        (given is null ? "." : $" and {given.Name}."), 8));
-            Log.Info($"{character.Name} completed '{active.Title}' ({experience} experience{(given is null ? "" : $", {given.Name}")}).");
+            character.ActiveHunts[next.Id] = new ActiveHunt { StartedAt = now };
             _characters.Save();
+            client.Send(Script2002.Chat($"{(next.Kind == QuestGoal.Kill ? "Hunt" : "Quest")} accepted: {next.Title}. {next.Text}", 8));
+            // (Counted again: a chain's next quest has just opened.)
+            var more = offered.Count(Open);
+            if (more > 0 && character.ActiveHunts.Count < MaxActiveQuests)
+                client.Send(Script2002.Chat($"{npc.Name} has {(more == 1 ? "another quest" : $"{more} more quests")} for you: double-click again.", 8));
             return true;
         }
 
-        if (character.ActiveHunts.Count > 0)
+        // 3. Nothing more to give: how far along their quests are, or why none can be taken yet.
+        var later = offered.Where(quest => !character.ActiveHunts.ContainsKey(quest.Id)).Select(quest => WhyNot(character, quest, now)).FirstOrDefault(reason => reason is not null);
+        if (mine.Length > 0)
         {
-            client.Send(Script2002.Chat("Finish your active hunt before starting another."));
+            foreach (var active in mine)
+                client.Send(Script2002.Chat($"{active.Title}: {Objective(active, Progress(character, active, character.ActiveHunts[active.Id]))}.", 8));
+            if (later is not null) client.Send(Script2002.Chat($"More work later: {later}", 8));
             return true;
         }
-
-        var eligible = available.FirstOrDefault(quest => WhyNot(character, quest, now) is null);
-        if (eligible is not null)
-        {
-            character.ActiveHunts[eligible.Id] = new ActiveHunt { StartedAt = now };
-            _characters.Save();
-            client.Send(Script2002.Chat($"{(eligible.Kind == QuestGoal.Kill ? "Hunt" : "Quest")} accepted: {eligible.Title}. {eligible.Text}", 8));
-            return true;
-        }
-
         if (_npcLife.GiverNotReady.Length > 0)
             client.Send(Script2002.Chat($"{npc.Name} says, \"{NpcLifeContent.Fill(_npcLife.GiverNotReady[Random.Shared.Next(_npcLife.GiverNotReady.Length)], character.Name, npc.Name, TownOf(npc.At))}\"", 0x10));
-        var why = available.Select(quest => WhyNot(character, quest, now)).FirstOrDefault(reason => reason is not null);
-        client.Send(Script2002.Chat(why ?? "There are no available hunts here."));
+        client.Send(Script2002.Chat(later ?? "There are no available hunts here."));
+        return true;
+    }
+
+    /// <summary>Quests past their time limit end, wherever they came from; quests this world no longer has are dropped.</summary>
+    private void ExpireQuests(Connection client, SavedCharacter character, DateTimeOffset now)
+    {
+        foreach (var (id, progress) in character.ActiveHunts.ToArray())
+        {
+            var active = _world?.Population.HuntQuests.FirstOrDefault(quest => quest.Id == id);
+            if (active is not null && (active.LimitSeconds == 0 || now - progress.StartedAt < TimeSpan.FromSeconds(active.LimitSeconds))) continue;
+            character.ActiveHunts.Remove(id);
+            _characters.Save();
+            if (active is not null) client.Send(Script2002.Chat($"The time for {active.Title} has expired."));
+        }
+    }
+
+    /// <summary>
+    /// A finished quest handed in: its quest items go to the giver, then the experience and any item reward. False (and said)
+    /// when the pack has no room for the reward; the quest stays finished for later.
+    /// </summary>
+    private bool HandIn(Connection client, SavedCharacter character, HuntQuest quest, DateTimeOffset now)
+    {
+        var reward = quest.RewardItem != 0 && _world!.Population.ItemTemplates.TryGetValue(quest.RewardItem, out var template) ? template : null;
+        var freed = quest.Kind == QuestGoal.Collect ? (int)quest.Goal : 0;
+        if (reward is not null && character.Items.Count(i => i.Equipped == 0) - freed >= PackRoom)
+        {
+            client.Send(Script2002.Chat("Your backpack is full: make room for your reward, then speak to me again."));
+            return false;
+        }
+        if (quest.Kind == QuestGoal.Collect) TakeQuestItems(client, character, quest);
+        character.ActiveHunts.Remove(quest.Id);
+        character.HuntCompletions[quest.Id] = now;
+        var experience = HuntReward(quest, character);
+        AwardExperience(client, character, experience);
+        var given = reward is not null ? GiveItem(client, character, reward) : null;
+        client.Send(Script2002.Chat($"{(quest.Kind == QuestGoal.Kill ? "Hunt" : "Quest")} complete: {quest.Title}. You receive {experience} experience" +
+                                    (given is null ? "." : $" and {given.Name}."), 8));
+        Log.Info($"{character.Name} completed '{quest.Title}' ({experience} experience{(given is null ? "" : $", {given.Name}")}).");
+        _characters.Save();
         return true;
     }
 
@@ -93,8 +115,9 @@ internal sealed partial class GameServer
     private string? WhyNot(SavedCharacter character, HuntQuest quest, DateTimeOffset now)
     {
         if (character.Level < quest.Level) return $"{quest.Title} requires level {quest.Level}.";
-        if (quest.Prerequisite != 0 && !character.HuntCompletions.ContainsKey(quest.Prerequisite))
-            return $"Complete the previous hunt before starting {quest.Title}.";
+        // A chain's next quest opens once the one before it is under way (or done): the giver's next double-click gives it.
+        if (quest.Prerequisite != 0 && !character.HuntCompletions.ContainsKey(quest.Prerequisite) && !character.ActiveHunts.ContainsKey(quest.Prerequisite))
+            return $"{quest.Title} comes after {_world?.Population.HuntQuests.FirstOrDefault(q => q.Id == quest.Prerequisite)?.Title ?? "the hunt before it"}.";
         if (quest.Chapter > 0 && (Events.Current(DateOnly.FromDateTime(LiveWorld.Now))?.Number ?? 0) < quest.Chapter)
             return $"{quest.Title} belongs to a later chapter of the story.";
         if (quest.Kingdom.Length > 0)
@@ -118,6 +141,7 @@ internal sealed partial class GameServer
     {
         QuestGoal.Collect => $"{done}/{quest.Goal} {(quest.Goal == 1 ? quest.Item : WorldEventsContent.Plural(quest.Item))} collected",
         QuestGoal.Warden => done >= quest.Goal ? $"the warden of {quest.Dungeon} is defeated" : $"the warden of {quest.Dungeon} still stands",
+        QuestGoal.Vault => done >= quest.Goal ? "the vault is open" : $"open the vault's portal with {VaultGlyphs.WithArticle(quest.Dungeon)}",
         _ => $"{done}/{quest.Goal} creatures defeated"
     };
 
@@ -203,15 +227,57 @@ internal sealed partial class GameServer
         return item;
     }
 
-    /// <summary><c>@quests</c>: the quest you are on, how far along, and who gave it.</summary>
+    /// <summary>
+    /// <c>@quests</c>: the quests you are on, how far along each is, and who gave it; <c>@quests abandon NAME</c> gives one up;
+    /// <c>@quests retail [WORD]</c> lists the game's own quests in play and who offers each.
+    /// </summary>
     private bool HandleQuestCommand(Connection client, string text)
     {
-        if (!text.Trim().Equals("@quests", StringComparison.OrdinalIgnoreCase) || client.Playing is not { } character || _world is null) return false;
+        // @quests retail [WORD]: Asheron's Call 2's own quests in play (RetailQuestGameplay.cs) and who offers each.
+        var command = text.Trim();
+        if (command.StartsWith("@quests retail", StringComparison.OrdinalIgnoreCase) && client.Playing is not null && _world is not null)
+        {
+            var word = command.Length > 14 ? command[14..].Trim() : "";
+            var retail = _world.Population.RetailQuests.Select(r => r.Id).ToHashSet();
+            var offered = _world.Population.HuntQuests.Where(q => retail.Contains(q.Id) &&
+                (word.Length == 0 || q.Title.Contains(word, StringComparison.OrdinalIgnoreCase) || q.Text.Contains(word, StringComparison.OrdinalIgnoreCase)))
+                .OrderBy(q => q.Level).ThenBy(q => q.Title).ToList();
+            client.Send(Script2002.Chat($"Asheron's Call 2's own quests in Kingsland: {offered.Count}{(word.Length > 0 ? $" like \"{word}\"" : "")} " +
+                $"(of {_world.Population.RetailQuests.Count} in the game's data). Double-click the one who offers it:", 8));
+            foreach (var quest in offered.Take(12))
+            {
+                var giver = _world.Population.Actors.Values.FirstOrDefault(a => a.IsNpc && WorldPopulation.NpcIdentity(a) == quest.Npc);
+                client.Send(Script2002.Chat($"{quest.Title} (level {quest.Level}): {giver?.Name ?? "someone"}{(giver is null ? "" : $", {TownOf(giver.At)}")}.", 8));
+            }
+            if (offered.Count > 12) client.Send(Script2002.Chat($"…and {offered.Count - 12} more (@quests retail WORD narrows the list).", 8));
+            return true;
+        }
+        // @quests abandon NAME: give up a quest you are on (its giver offers it again).
+        if (command.StartsWith("@quests abandon", StringComparison.OrdinalIgnoreCase) && client.Playing is { } quitter && _world is not null)
+        {
+            var word = command.Length > 15 ? command[15..].Trim() : "";
+            var matching = quitter.ActiveHunts.Keys.Select(id => _world.Population.HuntQuests.FirstOrDefault(q => q.Id == id))
+                .OfType<HuntQuest>().Where(q => word.Length > 0 && q.Title.Contains(word, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (matching.FirstOrDefault(q => q.Title.Equals(word, StringComparison.OrdinalIgnoreCase)) is { } exact) matching = [exact];
+            if (matching.Count != 1)
+            {
+                client.Send(Script2002.Chat(matching.Count == 0 ? "Name a quest you are on to give it up: @quests abandon NAME (@quests lists them)."
+                                                                : $"Which one? {string.Join(", ", matching.Select(q => q.Title))}."));
+                return true;
+            }
+            quitter.ActiveHunts.Remove(matching[0].Id);
+            _characters.Save();
+            client.Send(Script2002.Chat($"You give up {matching[0].Title}. Whoever gave it to you can give it again.", 8));
+            return true;
+        }
+        if (!command.Equals("@quests", StringComparison.OrdinalIgnoreCase) || client.Playing is not { } character || _world is null) return false;
         if (character.ActiveHunts.Count == 0)
         {
             client.Send(Script2002.Chat("You are on no quest. People with work to give greet you as hunt givers; double-click one to take a quest.", 8));
             return true;
         }
+        if (character.ActiveHunts.Count > 1)
+            client.Send(Script2002.Chat($"You are on {character.ActiveHunts.Count} quests (of {MaxActiveQuests} at most):", 8));
         foreach (var (id, progress) in character.ActiveHunts)
         {
             if (_world.Population.HuntQuests.FirstOrDefault(q => q.Id == id) is not { } quest) continue;

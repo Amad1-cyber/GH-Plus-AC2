@@ -56,10 +56,12 @@ internal sealed partial class GameServer : IDisposable
         // Kingsland's NPCs at work: hunts (with stand-ins), the vendors' stock, greetings (content/npc-life.json).
         ActivateNpcs();
         ActivateLiveWorld(); // the content updates' quests, equipment and balancing (LiveWorldGameplay.cs)
+        ApplyRetailQuests(); // Asheron's Call 2's own quests, from the installed data (RetailQuestGameplay.cs)
         // Kingsland's armour rule (content/combat.json), read now so the start-up log says what is in force.
         _ = Armour;
         // Each dungeon's warden (its strongest creature, made an Elder one).
         CrownDungeonBosses();
+        RestoreGroundItems();
         Log.Info($"World clock: {WorldClock.Describe(WireTime)}. Day and night carry on across restarts (the hour follows the real clock).");
     }
 
@@ -372,6 +374,7 @@ internal sealed partial class GameServer : IDisposable
                 var deletion = new CharacterDeletionSMsg(data);
                 if (_characters.Delete(client.Account, deletion.characterId))
                 {
+                    RemoveGroundItems(deletion.characterId.id);
                     Log.Info($"'{client.Account}' deleted a character.");
                     SendCharacterList(client);
                 }
@@ -391,7 +394,8 @@ internal sealed partial class GameServer : IDisposable
                     client.SceneReady = true;
                     client.ProtectedUntil = Elapsed + CreatureAggression.ArrivalGrace;
                     RefreshScene(client);
-                    client.Send(VisualLevel(client)); // again once the scene is drawn (also after portal travel)
+                    BroadcastLevel(client); // the level, once the game has the object (also after portal travel), to all who see it
+                    Script2002.SendExperience(client, shown); // and the experience after it, so the bar is drawn against it
                     Log.Info($"{shown.Name} is in the world: the client finished drawing the scene.");
                     // Kingsland's storyline chapter, and any raid or roaming boss under way.
                     TellStory(client);
@@ -433,6 +437,7 @@ internal sealed partial class GameServer : IDisposable
         var starters = Script2002.StarterSkills(character.Species);
         foreach (var skill in starters) character.Skills.TryAdd(skill, 1);
         character.Skills.TryAdd(0x343, 1);
+        RefreshProfession(character);
         if (!character.StarterGearGranted && _world!.Population.Weapons.TryGetValue(character.Species, out var weapons))
         {
             foreach (var template in weapons)
@@ -463,7 +468,7 @@ internal sealed partial class GameServer : IDisposable
         client.Target = 0;
         client.CombatMode = PeaceMode;
         client.BehaviorStamp = 0;
-        client.QualityStamp = 0;
+        client.ExperienceAgainAt = 0;
         client.Visible.Clear();
         client.NpcTopicIndex.Clear();
         client.GreetedBy.Clear(); client.NextGreeting = 0;
@@ -479,7 +484,9 @@ internal sealed partial class GameServer : IDisposable
         foreach (var item in character.Items) client.Send(Script2002.Item(character, item));
         client.Send(Script2002.Initialize(character));
         Script2002.SendVitals(client, character);
-        client.Send(VisualLevel(client)); // the level the target panel and experience bar show (see VisualLevel)
+        Script2002.SendExperience(client, character);
+        // The level the target panel and experience bar show goes out once the scene is drawn (see VisualLevel): before that
+        // the game may not have the object yet, and a visual update it drops would leave a gap in the object's sequence.
         Log.Info($"{character.Name} is entering the world at cell 0x{at.Cell:X8} ({at.X:F1}, {at.Y:F1}, {at.Z:F1}).");
     }
 

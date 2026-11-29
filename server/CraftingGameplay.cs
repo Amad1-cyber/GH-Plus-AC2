@@ -161,5 +161,5 @@ internal sealed partial class GameServer
         client.Send(Script2002.Item(client.Playing!, item));
     }
 
-    private static uint CraftWeaponBonus(SavedCharacter who) => (uint)Math.Clamp(who.Items.FirstOrDefault(i => i.Equipped == 0x40)?.CraftQuality ?? 0, 0, 3);
+    private static uint CraftWeaponBonus(SavedCharacter who) => (uint)(who.Items.FirstOrDefault(i => i.Equipped == 0x40)?.Bonus ?? 0); // crafted quality and treasure grade
 }

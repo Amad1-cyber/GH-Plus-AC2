@@ -151,6 +151,55 @@ internal static class QuestsScenario
         c.Drain(); Say("@quests");
         Check(c.WaitFor(() => Told("For the Kingdoms' Peace: 0/5 creatures defeated."), 3), "@quests shows it, none defeated yet");
 
+        // ---- a giver with several quests: each double-click adds the next (0.4.34) -------------------------------------------
+        var teltawa = GoTo("Teltawa");
+        Check(teltawa != 0, "@goto finds Teltawa, who has two quests in update 1");
+        Use(teltawa);
+        Check(c.WaitFor(() => Told("Hunt accepted: Beetles at the Door.") && Told("Teltawa has another quest for you: double-click again."), 3),
+            $"double-clicked, Teltawa gives quest 1 and says there is another ({First("accepted")} | {First("Teltawa has")})");
+        Use(teltawa);
+        Check(c.WaitFor(() => Told("Hunt accepted: Into the Sunken Cellars."), 3), $"double-clicked again, quest 2 is added ({First("accepted")})");
+        Use(teltawa);
+        Check(c.WaitFor(() => Told("Beetles at the Door: 0/6 creatures defeated.") && Told("Into the Sunken Cellars: 0/8 creatures defeated."), 3),
+            $"once more, with nothing more to give, Teltawa says how far along both are ({string.Join(" | ", Chats())})");
+        c.Drain(); Say("@quests");
+        Check(c.WaitFor(() => Told("You are on 3 quests (of 12 at most):") && Told("Beetles at the Door: 0/6") && Told("Into the Sunken Cellars: 0/8") &&
+                              Told("For the Kingdoms' Peace: 0/5"), 3), $"@quests lists all three, from two givers ({First("You are on")})");
+        c.Drain(); Say("@quests abandon Beetles");
+        Check(c.WaitFor(() => Told("You give up Beetles at the Door."), 3), $"@quests abandon gives one up ({First("give up")})");
+        Use(teltawa);
+        Check(c.WaitFor(() => Told("Hunt accepted: Beetles at the Door."), 3), $"and Teltawa gives it again ({First("accepted")})");
+
+        // ---- one of Asheron's Call 2's own quests (0.4.34): its name and journal from the game's data --------------------------
+        c.Drain(); Say("@quests retail Armoredillo");
+        c.WaitFor(() => Told("Armoredillo Doom (level "), 3);
+        var offer = Regex.Match(First("Armoredillo Doom (level "), @"^Armoredillo Doom \(level (?<level>\d+)\): (?<giver>[^,]+), (?<town>[^.]+)\.$");
+        Check(offer.Success, $"@quests retail names who offers Armoredillo Doom, someone living in a town ({First("Armoredillo Doom")})");
+        if (offer.Success)
+        {
+            var name = offer.Groups["giver"].Value;
+            var giver = GoTo(name);
+            var took = false;
+            for (var click = 0; click < 4 && giver != 0 && !took; click++) // (a giver of several quests gives them in turn)
+            {
+                Use(giver);
+                took = c.WaitFor(() => Told("Hunt accepted: Armoredillo Doom."), 3);
+            }
+            Check(took && First("Hunt accepted: Armoredillo Doom.").EndsWith("Hunt accepted: Armoredillo Doom. The Armoredilloes are a menace in this region. " +
+                "The Ancestor will reward those who help to stop their infestation. Kill 10 Sandy Armoredilloes.", StringComparison.Ordinal),
+                $"double-clicked, {name} gives it in the game's own words ({First("Armoredillo Doom")})");
+            var counted = false;
+            for (var attempt = 0; attempt < 4 && took && !counted; attempt++)
+            {
+                c.Drain(); Say("@hunt Sandy Armoredillo");
+                if (!c.WaitFor(() => Told("Hunting grounds: Sandy Armoredillo"), 4)) continue;
+                var dillo = ObjectIn(First("Hunting grounds:"));
+                c.Collect(1.0);
+                if (dillo != 0 && Defeat(dillo, "Sandy Armoredillo")) counted = c.WaitFor(() => Told("Armoredillo Doom: 1/10 creatures defeated."), 3);
+            }
+            Check(counted, "a Sandy Armoredillo defeated counts for it (1/10)" + (counted ? "" : $" (last: {refusal})"));
+        }
+
         c.Drain();
         c.LeaveWorld();
         Check(c.WaitFor(() => c.Has(0x10027), 3), "leaving the world is confirmed");

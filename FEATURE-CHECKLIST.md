@@ -1,6 +1,6 @@
 # Asheron's Call 2: Fallen Kings — every feature, and where Kingsland stands
 
-Release **0.4.32 (build 52)**, 2026-11-28. This is your feature list, item by item. It is updated with every build, together
+Release **0.4.34 (build 54)**, 2026-11-28. This is your feature list, item by item. It is updated with every build, together
 with [COMPLETION-CHECKLIST.md](COMPLETION-CHECKLIST.md) (what to do next) and [CHECKLIST.md](CHECKLIST.md) (engineering detail).
 
 | Mark | Meaning |
@@ -24,8 +24,15 @@ copied from the reference projects (written for later clients) is how drag-equip
 the feature in the game once, `server.log` records exactly what the game sent, and the server is built and tested against that.
 The order of work is at the end.
 
-**Summary (271 entries, counted from this file: 253 list entries and the 18 professions in the table):** ✅ 42 seen working ·
-🧪 116 replay only · ◐ 40 partly · ⛔ 2 broken · 🎮 28 done by the game itself · ⬜ 36 not done yet · ✖ 7 not in the 2002 game.
+**Summary (275 entries, counted from this file: 257 list entries and the 18 professions in the table):** ✅ 42 seen working ·
+🧪 128 replay only · ◐ 41 partly · ⛔ 2 broken · 🎮 28 done by the game itself · ⬜ 27 not done yet · ✖ 7 not in the 2002 game.
+(0.4.34: your requests: several quests from one person, one per double-click (up to 12 at once, `@quests abandon`);
+Asheron's Call 2's own quests, 45 of the 2002 data's 114 playable in their own words; loot of use, 3,992 kinds of graded
+weapons, armour, shields and jewelry. Three entries added 🧪; randomly generated equipment ⬜ → ◐.)
+(0.4.33: your reports from the game: the experience bar starts again from 0 at a level-up, `@raise`/`@skills` and the 32-bit
+experience, damage numbers over whoever is hit, chat lines that no longer run together and combat in its own tab. From Codex:
+emotes, equipment requirements, enchantments, combination attacks and openings, area attacks, group support, profession
+rules, pack moves, splitting and dropping items on the ground. Eight entries ⬜ → 🧪, damage numbers added 🧪.)
 (0.4.32: Arwic cleared (no portal hall there, and the 84 placeless installed objects no longer crowd it; the hall stands
 beside the Lugian halls); MOD-AC2S Player updates itself from www.mod-ac2.net, added 🧪.)
 (0.4.31: crafting from 456 recovered recipe graphs, 343 supported creations, 16 native materials, costs, saved mastery,
@@ -141,7 +148,9 @@ for a path (warrior, archer or shaman), which is saved. What is missing: the pro
 skill records give no species limit and no "one profession only" rule, so those rules are somewhere else in the data and are
 not enforced yet.
 
-- [ ] ⬜ Find and enforce which species may take which profession, and how many
+- [x] 🧪 Find and enforce which species may take which profession, and how many (0.4.33, Codex): the installed Hum/Lug/Tum
+      script classes name each adept's species; another species' adept is refused, and a second profession is refused until
+      the first is fully untrained (its credits come back)
 - [ ] ⬜ Effects of the profession abilities
 
 ## 4. Character progression
@@ -150,7 +159,9 @@ not enforced yet.
 - [x] ✅ Experience points from kills
 - [ ] 🧪 Skill credits
 - [x] ✅ Skill training: Hero trained two skills (0xB2 and 0x59) in the real game and they were saved; the rules (level, species, credits, prerequisites, exclusions) come from the data
-- [ ] 🧪 Skill advancement (raises at the installed table prices, up to the cap)
+- [ ] 🧪 Skill advancement (raises at the installed table prices, up to the cap). The 2002 Skills window never sent a raise in
+      your sessions (its Raise asks the game's own script, which refused), so since 0.4.33 `@raise NAME [TIMES]` raises by chat
+      with the same rules, `@skills` lists ranks and prices, and the 32-bit experience values the 2002 game also keeps are sent
 - [ ] 🧪 Skill untraining and respec
 - [ ] 🧪 Skill prerequisites
 - [ ] 🧪 Branching skill trees
@@ -180,17 +191,22 @@ not enforced yet.
 - [ ] 🧪 Health regeneration (authored rate: 2 every 2 s out of combat)
 - [ ] 🧪 Vigor regeneration (authored rate: 5 every 2 s)
 - [x] 🧪 Critical hits (0.4.15, your rule): 5% of hits, yours and creatures', do 1.5 times the damage; 15% for the three skills whose descriptions promise critical strikes (End Game, Critical Shot, Critical Throw)
-- [ ] ⬜ Combination attacks
+- [x] 🧪 Combination attacks (0.4.33, Codex): a skill whose record names another's effect as its requirement works only after
+      it (Begrudge after Aura of Defense), refused before any vigor or cooldown is spent
 - [ ] ⬜ Reactive combat abilities
-- [ ] ⬜ Combat openings
+- [x] 🧪 Combat openings (0.4.33, Codex): Backstab installs its own timed opening, which Peripheral Blow requires
 - [ ] ◐ Dual wielding: an off-hand weapon can be equipped 🧪; it does not attack
-- [ ] ⬜ Area-of-effect attacks
+- [x] 🧪 Area-of-effect attacks (0.4.33, Codex): Explosion hurts every creature inside its recovered 20-metre radius
+- [x] 🧪 **Damage numbers** (0.4.33, your "damage counter points"): each hit, blow and heal floats its number over the one
+      hit, drawn by the 2002 game itself (a damage story in its own layout, read from its readers); the chat's combat lines
+      moved to tab 2
 - [x] 🧪 Damage-over-time effects (0.4.23): ticks at the record's interval for its duration; a death ends them, and a kill by
       them counts for the caster
 - [x] 🧪 Healing abilities (0.4.23): Ease Suffering (skill 0x55 in 2002) heals by its record (25 at rank 1, 250 at rank 50),
       also aimed at another player in range; heals over time tick too. (Until 0.4.22 an authored heal was hooked to 0x37,
       which is Oubliette in 2002, so it never ran.)
-- [ ] ⬜ Beneficial enchantments
+- [x] 🧪 Beneficial enchantments (0.4.33, Codex): timed modifiers from the skills' own records (Aura of Defense +10 to +100
+      melee defense for 120 s; maximum health; attack speed), shown by `@effects`, with saved cooldowns; death clears them
 - [ ] ◐ Harmful enchantments: stuns from skills' records hold a creature still (0.4.23, built; no replay reaches a stun
       skill yet); stat curses not yet
 - [ ] ⬜ Combat pets
@@ -212,6 +228,10 @@ not enforced yet.
 - [x] ✅ Creature loot (107 observed loot tables): the window opens (0.4.16) and **pickup works in the real game** (0.4.17:
       Hero picked up Initiate Moccasins). Loot is what the captures saw drop, for any species: those moccasins are Tumerok
       footwear, which a Human cannot wear (0.4.18 says so)
+- [x] 🧪 Loot of use (0.4.34, your request): every weapon, armour or clothing piece, shield and jewel the 2002 data can draw
+      (499) in eight grades, +0 to +7 (Sturdy, Fine, Superior, Exquisite, Masterwork, Heroic, Legendary): 3,992 kinds, rolled
+      on kills on top of the observed tables by the creature's level and mostly for the killer's species; wardens drop two,
+      a grade better; examining shows the grade and its bonus
 - [ ] ⬜ Creature trophies
 - [x] 🧪 Dungeon bosses (0.4.23, Kingsland's own: the 2002 data marks none): each dungeon's strongest creature is its warden,
       an "Elder" one with 3 more levels, 4x health and experience, 1.5x damage, a little larger; its defeat is told to everyone;
@@ -228,7 +248,13 @@ Arramora…) Kingsland gives a stand-in of similar level near the giver and the 
 - [x] 🧪 Storyline quests (0.4.30): a quest can belong to a storyline chapter and is offered from that chapter on (the Master
       of the Hunt's *The Warden Below*, chapter 1)
 - [ ] 🧪 NPC quests (0.4.20): 22 givers, 34 hunts, accepted by double-clicking the giver, counted kill by kill, rewarded with experience;
-      since 0.4.30 also collect and warden quests, and `@quests` (the quest you are on, how far along, who gave it)
+      since 0.4.30 also collect and warden quests, and `@quests` (the quests you are on, how far along, who gave each)
+- [x] 🧪 Several quests from one person (0.4.34, your request): each double-click adds the giver's next quest ("…has another
+      quest for you: double-click again."), hands in finished ones, or says how far along they are; up to 12 at once from
+      anyone; a chain's next quest opens once the one before is under way; `@quests abandon NAME`
+- [x] 🧪 Asheron's Call 2's own quests (0.4.34, your request): 114 in the 2002 data (id, name, each phase's journal line); 45
+      playable in their own words (3 hunts, 21 vault bosses, 21 vault shards), each from the townsperson nearest its creatures
+      or vault; `@quests retail [WORD]`. The other 69 lack journal text or creatures in this data
 - [ ] 🧪 Creature-killing objectives (0.4.20, see above)
 - [x] 🧪 Item collection objectives (0.4.30): quest items a quest's creatures leave on their corpses for whoever is on it
       (Thorsten Cragstone's *Mandibles for the Mason*: four Cutter Beetle Mandibles), counted in the pack, taken at hand-in
@@ -285,8 +311,10 @@ equipment a 1/2/3-point quality bonus; retail random stat mutations, vocation ru
 ## 10. Inventory and equipment
 
 - [x] ✅ Character inventory: icons and names at login; equipment swaps and refresh confirmed on 0.4.16 with style D.
-      The game moves the items itself and double-clicks receive their usage completion. Moving an item within the pack
-      (`0x820E0049`, DirectiveReorganizeContents) and dropping items remain unfinished
+      The game moves the items itself and double-clicks receive their usage completion. 🧪 Since 0.4.33 (Codex, from the
+      installed 42-word move descriptor): moving an item within the pack (`0x820E0049`), splitting a material stack, and
+      **dropping an item on the ground** (your "drop item on ground if not needed": the whole stack goes to the ground at your
+      feet, is saved, comes back after a restart, and you or anyone nearby double-clicks it to pick it up)
 - [ ] 🧪 Equipment slots: main and off hand ✅; head, chest, back, legs, feet, hands, two rings and neck 🧪 (0.4.18), each
       item where its own data allows, with what it keeps free (a robe, the legs)
 - [ ] ◐ Melee weapons: equip and fight ✅
@@ -304,9 +332,9 @@ equipment a 1/2/3-point quality bonus; retail random stat mutations, vocation ru
 - [x] 🧪 Quest items (0.4.30): Kingsland's own, named for what they are, drawn with the glyphs' model; taken at hand-in
 - [ ] ⬜ Creature trophies
 - [ ] 🧪 Crafting materials: native appearances/icons and stack quantities; common units cost 1 gold, rare units 5 (0.4.31)
-- [ ] ⬜ Randomly generated equipment
+- [ ] ◐ Randomly generated equipment: graded kinds of every item (0.4.34, 3,992); no random properties yet
 - [ ] ⬜ Magical equipment properties
-- [ ] ⬜ Equipment requirements
+- [x] 🧪 Equipment requirements (0.4.33, Codex): the item's own minimum level, species mask and skill-rating prerequisites
 - [x] ✅ Item examination
 - [x] ✅ Item tooltips
 - [ ] ⬜ Treasure chests (chests and "Level 10 treasure" text are in the data)
@@ -338,7 +366,7 @@ All in the 2002 data's text.
 - [x] 🧪 Fellowship communication (0.4.23): `@f MESSAGE`; `@f` alone lists the members and the leader
 - [x] 🧪 Cooperative combat: two players fight the same creature 🧪 (the corpse belongs to the killer; fellows share the experience)
 - [ ] ◐ Group healing: a heal skill aimed at another player in range heals them (0.4.23, built; the replay heals the user only)
-- [ ] ⬜ Group support
+- [x] 🧪 Group support (0.4.33, Codex): a fellowship support skill applies its modifier to the caster and the fellows nearby
 - [ ] ⬜ Group dungeon encounters
 
 ## 13. Allegiance system
@@ -400,7 +428,8 @@ the captures saw are placed and tell their kingdom's purpose when used ("This st
 - [ ] 🧪 Private messages
 - [x] 🧪 Fellowship chat (0.4.23): `@f MESSAGE`
 - [x] 🧪 Allegiance chat (0.4.23): `@a MESSAGE`; kingdom chat `@k MESSAGE`
-- [ ] ⬜ Player emotes (the data has an emote list)
+- [x] 🧪 Player emotes (0.4.33, Codex): all 41 emotes of the installed table from the game's emote menu, seen by players
+      nearby, rate-limited; an unknown one is refused
 - [ ] ⬜ Musical instruments
 - [ ] ⬜ Player musical performances
 - [x] 🧪 Player trading (0.4.23, by chat until the game's trade window requests are recorded): `@items`, `@give NAME N` (the
@@ -423,7 +452,10 @@ the captures saw are placed and tell their kingdom's purpose when used ("This st
 The windows belong to the game; the server fills them.
 
 - [ ] 🧪 Character panel (level, health, vigor, experience, species, profession). Since 0.4.24 the level box and the experience
-      bar get the level (your report: Hero at level 5 showed 1 and the bar stopped at 100%): it is the object's own stat 0x12E
+      bar get the level (your report: Hero at level 5 showed 1 and the bar stopped at 100%): it is the object's own stat 0x12E.
+      Since 0.4.33 (your "level up bar to reset to the next level"): the level update shares the character's one visual
+      sequence and reaches the game after every level-up, and the experience is sent again after it, so the full bar starts
+      again from 0 toward the next level
 - [x] 🧪 Window and HUD layout kept across logins (0.4.24, your request): the game's layout upload is saved with the character and
       returned at the next login (the options profile's bit 0x10), so the windows come back where you left them
 - [x] ✅ Inventory panel: equipment refresh confirmed on 0.4.16 (see section 10; pack rearranging remains unfinished)

@@ -2,6 +2,7 @@ param(
     [string]$GameDirectory = "C:\Program Files (x86)\Microsoft Games\Asheron's Call 2",
     [int]$Port = 29240,
     [switch]$SkipLauncherCheck,
+    [switch]$GameplayOnly,
     [string]$StartPhase = 'keep'
 )
 $ErrorActionPreference = 'Stop'
@@ -126,6 +127,14 @@ $minimumBackups = if ($startIndex -eq 0) { 3 } else { 1 } # resumed scenarios ca
 if ($backups.Count -lt $minimumBackups) { throw "Expected the server starts to have backed up the saved characters; found $($backups.Count) backup(s)." }
 if ($startIndex -eq 0 -and (Get-Content (Join-Path $evidence 'keep-server.log') -Raw) -notmatch 'No saved characters to back up yet') { throw 'The first server start did not report that there was nothing to back up yet.' }
 Write-Output "PASS  the server starts made $($backups.Count) backups of the saved characters, none before there was anything to save"
+if ($GameplayOnly) {
+    foreach ($contentReplay in @('GlyphReplay', 'CraftingReplay', 'AdvancedReplay')) {
+        & dotnet run --project (Join-Path $PSScriptRoot "$contentReplay\$contentReplay.csproj") -c Release -- "$evidence\server\MODAC2.Server.exe" $GameDirectory ($Port + 160)
+        if ($LASTEXITCODE -ne 0) { throw "$contentReplay failed." }
+    }
+    Write-Output "Gameplay replay evidence: $evidence"
+    return
+}
 # Local host controls: starts its own loopback server so stdin commands and multiple clients can be checked together.
 & dotnet "$evidence\gameplay\GameplayReplay.dll" host-tools $Port "$evidence\server\MODAC2.Server.exe" "$evidence\host-tools\characters.json" $GameDirectory
 if ($LASTEXITCODE -ne 0) { throw 'Host-tools replay failed.' }
@@ -151,6 +160,8 @@ if ($LASTEXITCODE -ne 0) { throw 'NPC catalog/terrain checks failed.' }
 if ($LASTEXITCODE -ne 0) { throw 'Vault glyph replay failed.' }
 & dotnet run --project (Join-Path $PSScriptRoot 'CraftingReplay\CraftingReplay.csproj') -c Release -- "$evidence\server\MODAC2.Server.exe" $GameDirectory ($Port + 160)
 if ($LASTEXITCODE -ne 0) { throw 'Crafting replay failed.' }
+& dotnet run --project (Join-Path $PSScriptRoot 'AdvancedReplay\AdvancedReplay.csproj') -c Release -- "$evidence\server\MODAC2.Server.exe" $GameDirectory ($Port + 180)
+if ($LASTEXITCODE -ne 0) { throw 'Advanced gameplay replay failed.' }
 # The launcher: its name, version and build count, and a window that draws at any size.
 if (-not $SkipLauncherCheck) {
     & (Join-Path $PSScriptRoot 'Run-LauncherCheck.ps1') -OutputDir "$evidence\launcher"

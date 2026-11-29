@@ -293,6 +293,7 @@ internal sealed partial class GameServer
         var (ok, message) = CharacterBackups.Make(_characters.FilePath, DateTime.Now);
         if (!ok) { Log.Warn($"Host: {message} {character.Name} was not reset."); return; }
         Log.Info(message);
+        RemoveGroundItems(character.Id);
         _characters.ResetProgress(character);
         Log.Info($"Host: reset {character.Name} (was {was}); it starts again at level 1 at its starting place. " +
                  "The backup above keeps it as it was.");

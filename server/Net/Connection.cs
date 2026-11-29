@@ -71,7 +71,9 @@ internal sealed class Connection
     public bool MovementReports { get; set; }
     public HashSet<string> ChatChannels { get; } = new(StringComparer.OrdinalIgnoreCase) { "general", "trade", "lfg" };
     /// <summary>Beneficial effects over time at work on the player (heals); they end at death or logout.</summary>
-    public List<ActiveEffect> Effects { get; } = new();
+    private readonly List<ActiveEffect> _idleEffects = new();
+    public List<ActiveEffect> Effects => Playing?.Effects ?? _idleEffects;
+    public float StunnedUntil { get; set; }
     public float NextChannelMessage { get; set; }
 
     /// <summary>Until this time creatures do not start a fight with the player (it has just arrived: login, resurrection, recall, portal).</summary>
@@ -87,14 +89,19 @@ internal sealed class Connection
     public bool Attacking { get; set; }
     public float NextAttack { get; set; }
     public float NextPotionUse { get; set; }
+    public float NextEmote { get; set; }
     public float NextScene { get; set; }
-    public ushort BehaviorStamp { get; set; }
     /// <summary>
-    /// The stamp of the character object's public stat updates (0x1006A), counted apart from <see cref="BehaviorStamp"/>: the
-    /// 2002 game orders behaviours, modes and attack stories by that one, and a gap in it (0.4.24-0.4.26 spent it on the level)
-    /// made attack animations disappear.
+    /// The character object's visual ordering stamp: one sequence for every visual update about it (behaviours, modes, attack
+    /// stories, its body, its public stats such as the level), as the object description's single "visual ordering stamp"
+    /// field and AC2RE's <c>visualOrderStamp</c> have it. Every update that takes a number goes to everyone who sees the
+    /// character, and a new viewer is given the current number in the object's description, so no one's sequence has a gap.
+    /// (0.4.27-0.4.31 counted the level apart; once a fight had moved this sequence on, a level-up's number looked old to the
+    /// game, the level stayed, and the experience bar stood full until the next login.)
     /// </summary>
-    public ushort QualityStamp { get; set; }
+    public ushort BehaviorStamp { get; set; }
+    /// <summary>When to send the experience once more after a level-up, so the bar is redrawn against the new level (0: no).</summary>
+    public float ExperienceAgainAt { get; set; }
     public uint CombatMode { get; set; } = 0x40000001;
     public Dictionary<ulong, int> NpcTopicIndex { get; } = new();
     /// <summary>When each NPC last greeted this player, and when the next greeting may come (see GameServer.GreetNearby).</summary>

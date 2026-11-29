@@ -11,6 +11,7 @@
     <Compile Include="..\..\server\PlayerProgression.cs" Link="PlayerProgression.cs" />
     <!-- The skills scenario reads the installed game data with the server's own readers, so the expected costs and rules come from the files. -->
     <Compile Include="..\..\server\SkillDefinition.cs" Link="SkillDefinition.cs" />
+    <Compile Include="..\..\server\ProfessionRules.cs" Link="ProfessionRules.cs" />
     <Compile Include="..\..\server\WState.cs" Link="WState.cs" />
     <!-- The effects scenario reads each skill's effects from the installed data with the server's own reader. -->
     <Compile Include="..\..\server\SkillEffects.cs" Link="SkillEffects.cs" />

@@ -18,6 +18,8 @@ internal sealed partial class GameServer
         var item = character.Items.FirstOrDefault(item => item.Id == id);
         if (item is null)
         { client.Send(Script2002.Chat("That item is not in your backpack.")); return; }
+        if (item.Requirements.Refusal(character) is { } requirementError)
+        { client.Send(Script2002.Chat(requirementError)); return; }
         if (item.Equipped != 0)
         { client.Send(Script2002.Chat($"{item.Name} is already equipped.")); return; }
         // Double-clicking a weapon in the pack sends a use request, not an equip request: using a main-hand or off-hand

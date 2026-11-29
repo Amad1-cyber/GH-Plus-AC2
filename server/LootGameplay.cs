@@ -110,37 +110,66 @@ internal sealed partial class GameServer
     {
         if (_corpseLoot.Count >= 4096 || _world is null) return 0;
         var population = _world.Population;
-        // Its own observed table, else its kin's (Kingsland's rule for the kinds the captures never saw drop anything).
-        if (!population.LootBundles.TryGetValue(actor.Entity, out var table) &&
-            !(population.LootKin.TryGetValue(actor.Entity, out var kin) && population.LootBundles.TryGetValue(kin, out table)))
-            return 0;
-        var total = table.Sum(bundle => (long)bundle.Weight);
-        if (total <= 0) return 0;
-        // One draw from the table; a community event with more loot draws again (LiveWorldGameplay.cs), at most 8 items.
         var chosen = new List<SavedItem>();
-        for (var draw = 0; draw < CommunityLoot() && chosen.Count < 8; draw++)
+        // Its own observed table, else its kin's (Kingsland's rule for the kinds the captures never saw drop anything).
+        if ((population.LootBundles.TryGetValue(actor.Entity, out var table) ||
+             population.LootKin.TryGetValue(actor.Entity, out var kin) && population.LootBundles.TryGetValue(kin, out table)) &&
+            table.Sum(bundle => (long)bundle.Weight) is var total and > 0)
         {
-            var roll = Random.Shared.NextInt64(total);
-            ObservedLootBundle selected = table[^1];
-            foreach (var bundle in table)
+            // One draw from the table; a community event with more loot draws again (LiveWorldGameplay.cs), at most 8 items.
+            for (var draw = 0; draw < CommunityLoot() && chosen.Count < 8; draw++)
             {
-                if (roll < bundle.Weight) { selected = bundle; break; }
-                roll -= bundle.Weight;
+                var roll = Random.Shared.NextInt64(total);
+                ObservedLootBundle selected = table[^1];
+                foreach (var bundle in table)
+                {
+                    if (roll < bundle.Weight) { selected = bundle; break; }
+                    roll -= bundle.Weight;
+                }
+                chosen.AddRange(selected.Items.Take(8 - chosen.Count));
             }
-            chosen.AddRange(selected.Items.Take(8 - chosen.Count));
         }
-        var items = chosen.Select(template =>
-        {
-            var item = new SavedItem {
-                Id = 0x8191000000000000UL | (++_nextCorpseItem & 0x0000FFFFFFFFFFFFUL),
-                Entity = template.Entity, Visual = template.Visual, Implement = template.Implement,
-                Mask = template.Mask, Hand = template.Hand, Name = template.Name
-            };
-            item.TakeDefinitionFrom(template);
-            return item;
-        }).ToList();
+        var items = chosen.Select(template => CorpseItem(template, 0)).ToList();
+        // Kingsland's treasure on top: weapons, armour, shields and jewels in five grades (TreasureCatalog).
+        items.AddRange(RollTreasure(actor, owner).Take(8 - items.Count));
+        if (items.Count == 0) return 0;
         _corpseLoot[actor.Id] = new PendingCorpseLoot(owner.Id, items);
         return items.Count;
+    }
+
+    /// <summary>A corpse's copy of an item definition, in a treasure grade (0: as found).</summary>
+    private SavedItem CorpseItem(SavedItem template, int grade)
+    {
+        var item = new SavedItem {
+            Id = 0x8191000000000000UL | (++_nextCorpseItem & 0x0000FFFFFFFFFFFFUL),
+            Entity = template.Entity, Visual = template.Visual, Implement = template.Implement,
+            Mask = template.Mask, Hand = template.Hand, Name = TreasureCatalog.GradedName(template.Name, grade), LootGrade = grade
+        };
+        item.TakeDefinitionFrom(template);
+        return item;
+    }
+
+    /// <summary>For the tests (@treasure always): every kill drops treasure.</summary>
+    private bool _treasureAlways;
+    /// <summary>For the tests (@treasure always GRADE): every treasure in that grade (-1: rolled).</summary>
+    private int _treasureGrade = -1;
+
+    /// <summary>
+    /// Treasure for a kill (Kingsland's rule): 30% plus 1% a level of the creature (at most 65%), one grade better and twice
+    /// for a dungeon's warden, once for sure for a world event's creature; a community event with more loot doubles it.
+    /// </summary>
+    private IEnumerable<SavedItem> RollTreasure(WorldActor actor, SavedCharacter owner)
+    {
+        var treasure = _world!.Population.Treasure;
+        if (treasure.BaseItems == 0) yield break;
+        var warden = actor.WardenOf is not null;
+        var chance = _treasureAlways || warden || actor.Temporary ? 1.0 : Math.Min(0.65, 0.30 + actor.Level / 100.0);
+        var count = (warden ? 2 : 1) * Math.Max(1, CommunityLoot());
+        for (var i = 0; i < count; i++)
+        {
+            if (Random.Shared.NextDouble() >= chance) continue;
+            if (treasure.Roll(actor.Level, owner, warden ? 1 : 0, Random.Shared) is { } rolled) yield return CorpseItem(rolled.Item, _treasureGrade >= 0 ? _treasureGrade : rolled.Grade);
+        }
     }
 
     private void RemoveCorpseLoot(ulong id)
@@ -224,7 +253,7 @@ internal sealed partial class GameServer
                 Id = NextCharacterItemId(character), Entity = item.Entity, Visual = item.Visual,
                 Implement = item.Implement, Mask = item.Mask, Hand = item.Hand, Name = item.Name,
                 Quest = item.Quest, Quantity = item.Quantity, CraftedRecipe = item.CraftedRecipe,
-                CraftedBy = item.CraftedBy, CraftQuality = item.CraftQuality
+                CraftedBy = item.CraftedBy, CraftQuality = item.CraftQuality, LootGrade = item.LootGrade
             };
             owned.TakeDefinitionFrom(item);
             var packSlot = request.MoveData is null ? character.Items.Count(candidate => candidate.Equipped == 0)
@@ -262,16 +291,18 @@ internal sealed partial class GameServer
     {
         // Keep a saved high-water mark: consuming the last stack must not let its crafted replacement reuse the dead
         // object's identity and lifetime stamp. Older saves start after their highest existing starter-style identity.
-        var sequence = Math.Max(character.NextItemSequence, character.Items.Select(item => item.Id & 0xFF).DefaultIfEmpty(0UL).Max() + 1);
+        var sequence = Math.Max(character.NextItemSequence, character.Items.Concat(character.GroundItems.Select(d => d.Item))
+            .Select(item => item.Id & 0xFF).DefaultIfEmpty(0UL).Max() + 1);
         while (sequence <= byte.MaxValue)
         {
             var id = 0x8180000000000000UL | ((character.Id & 0xFFFFFFFFUL) << 8) | sequence;
-            if (character.Items.All(item => item.Id != id)) { character.NextItemSequence = sequence + 1; return id; }
+            if (character.Items.All(item => item.Id != id) && character.GroundItems.All(drop => drop.Item.Id != id))
+            { character.NextItemSequence = sequence + 1; return id; }
             sequence++;
         }
         ulong fallback;
         do fallback = 0x8130000000000000UL | (ulong)Random.Shared.NextInt64(1, 1L << 48);
-        while (character.Items.Any(item => item.Id == fallback));
+        while (character.Items.Any(item => item.Id == fallback) || character.GroundItems.Any(drop => drop.Item.Id == fallback));
         return fallback;
     }
 }

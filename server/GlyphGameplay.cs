@@ -44,6 +44,7 @@ internal sealed partial class GameServer
         client.Send(Script2002.Initialize(character));
         client.Send(Script2002.Chat($"The portal takes your {wanted} and opens to {place}.", 8));
         Log.Info($"{character.Name} opened {place} with {wanted}.");
+        RecordVaultOpened(client, character, wanted); // a retail shard quest for this vault (RetailQuestGameplay.cs)
         return true;
     }
 

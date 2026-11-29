@@ -82,14 +82,23 @@ internal static class HotbarScenario
         c.Script(Wire.SayRequest, Wire.Text($"@xp {MODAC2.Server.PlayerProgression.ForNumber(5).Experience}"));
         Check(c.WaitFor(() => Wire.ObjectStatValues(c.Inbox, id.id, 0x12E).Contains(5u), 3),
             "reaching level 5 tells the object its new level too, so the experience bar starts on the next level");
-        // Attack animations: the game orders a character's behaviours, modes and attack stories by one stamp. The level updates
-        // count apart, so that sequence has no gap (0.4.24-0.4.26 spent it on the level, and attack animations disappeared).
+        // One visual sequence (0.4.33, your report "when the bar is full, level up and start again from 0"): the object's
+        // description has a single visual ordering stamp, and every visual update about the character takes the next number:
+        // behaviours, modes, attack stories and the level alike. 0.4.27-0.4.31 counted the level apart, so after a fight a
+        // level-up's number looked old to the game, the level stayed and the bar stood full. Nothing about the object goes out
+        // before the scene is drawn (the game may not have it yet), so the sequence starts at 1 and has no gap or repeat.
         c.Drain();
         c.Script(Wire.EnterCombatRequest, []); c.Collect(0.6);
         c.Script(Wire.LeaveCombatRequest, []); c.Collect(0.6);
+        c.Script(Wire.SayRequest, Wire.Text($"@xp {MODAC2.Server.PlayerProgression.ForNumber(6).Experience - MODAC2.Server.PlayerProgression.ForNumber(5).Experience}"));
+        c.WaitFor(() => Wire.ObjectStatValues(c.Inbox, id.id, 0x12E).Contains(6u), 3); c.Collect(1.2);
         var ordered = Wire.VisualStamps(c.Transcript, id.id).ToList();
-        Check(ordered.Count >= 2 && ordered.SequenceEqual(Enumerable.Range(1, ordered.Count).Select(i => (ushort)i)),
-            $"the character's behaviour and mode stamps run 1, 2, 3… without a gap, apart from its level updates ({string.Join(", ", ordered)})");
+        Check(ordered.Count >= 5 && ordered.SequenceEqual(Enumerable.Range(1, ordered.Count).Select(i => (ushort)i)) &&
+              Wire.CreatedVisualStamps(c.Transcript, id.id).FirstOrDefault() == 0,
+            $"every visual update about the character, level-ups among fights, runs 1, 2, 3… from its description's 0, with no gap or repeat ({string.Join(", ", ordered)})");
+        var levelSix = c.Inbox.FindIndex(m => m.Length >= 24 && BitConverter.ToUInt32(m, 0) == 0x1006A && BitConverter.ToUInt32(m, 16) == 0x12E && BitConverter.ToUInt32(m, 20) == 6);
+        var experienceAfter = levelSix >= 0 && c.Inbox.Skip(levelSix + 1).Any(m => m.Length >= 16 && BitConverter.ToUInt32(m, 0) == 0x100D4 && BitConverter.ToUInt32(m, 4) == 0x12C);
+        Check(experienceAfter, "after the level-up's new level, the experience is sent again, so the bar is drawn against the new level (from 0)");
 
         // ---- the window and HUD layout: kept, and returned at the next login ---------------------------------------------
         c.Drain();
@@ -123,7 +132,7 @@ internal static class HotbarScenario
         Check(second.Layout.Count == 1 && second.Layout.TryGetValue(0, out var back) && back.Count == 6 &&
               uploaded.All(u => back.TryGetValue(u.Key, out var w) && w.SequenceEqual(u.Value)),
             "the layout comes back exactly as the game uploaded it, in the game's own bucket order: the HUD is restored");
-        Check(Wire.ObjectStatValues(c.Transcript.Skip(mark), id.id, 0x12E).Contains(5u), "and the object is told its level, 5, at this login too");
+        Check(Wire.ObjectStatValues(c.Transcript.Skip(mark), id.id, 0x12E).Contains(6u), "and the object is told its level, 6, at this login too");
         Check(Filled(second).SequenceEqual([1, 2, 5, 6, 7]), $"the bar has the five filled slots and nothing else ({string.Join(", ", Filled(second))})");
         Check(second.Hotbar[0] is null, "the starter slot the player emptied stays empty");
         Check(second.Hotbar[1] == (Skill, 0xCFUL) && second.Hotbar[2] == (Skill, 0x60UL), "the starter slots the player did not touch are kept");

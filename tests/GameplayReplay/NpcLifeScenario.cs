@@ -249,9 +249,24 @@ internal static class NpcLifeScenario
                 var substitute = accepted.Contains("(in Kingsland: ");
                 if (substitute) Check(accepted.Contains("never came to this world") && accepted.Contains("the nearest are"),
                     "a hunt for creatures this world lacks names a stand-in and where the nearest are");
-                Use(giver);
+                // Double-clicked again: each double-click adds its next hunt (a chain's next opens once the one before is taken;
+                // 0.4.34), and with nothing more to give, it says how far along each is (no kills yet).
                 var title = Regex.Match(accepted, @"^Hunt accepted: (?<title>.+?)\. ").Groups["title"].Value;
-                Check(client.WaitFor(() => Chats().Contains($"{title}: 0/{hunt.Goal} creatures defeated."), 3), "asked again, it counts the kills so far (none)");
+                var counting = $"{title}: 0/{hunt.Goal} creatures defeated.";
+                var added = new List<string>();
+                for (var click = 0; click < 6 && !Chats().Contains(counting); click++)
+                {
+                    Use(giver);
+                    client.WaitFor(() => Chats().Any(t => t.StartsWith("Hunt accepted: ")) || Chats().Contains(counting), 3);
+                    if (Chats().FirstOrDefault(t => t.StartsWith("Hunt accepted: ")) is { } next)
+                        added.Add(Regex.Match(next, @"^Hunt accepted: (?<title>.+?)\. ").Groups["title"].Value);
+                    else if (!Chats().Contains(counting)) break;
+                }
+                var reached = Math.Max(40u, level);
+                var others = own.Where(h => h.Title != title && h.Level <= reached).Select(h => h.Title).ToList();
+                Check(added.All(others.Contains) && (others.Count == 0 || added.Count > 0),
+                    $"double-clicked again, it adds its other hunts one by one ({(added.Count == 0 ? "none" : string.Join(", ", added))}; it has {others.Count} more)");
+                Check(Chats().Contains(counting), "and then, with nothing more to give, it counts the kills so far (none)");
                 if (substitute) Note("a stand-in hunt; its kill count is checked through a hunt with its own creatures");
                 else
                 {

@@ -44,6 +44,9 @@ $leaks = $files | Where-Object { $_ -match 'settings\.json$|characters|server\.l
 Check (@($leaks).Count -eq 0) "it holds none of this PC's files: settings, saved characters, backups, logs, set-aside copies, symbols, passwords, admins, bans ($(@($leaks) -join ', '))"
 $text = Get-ChildItem $unpacked -Recurse -File -Include *.json, *.md, *.txt | ForEach-Object { Get-Content $_.FullName -Raw }
 Check (-not ($text -match '10\.0\.0\.99|"Private"|privateaccount|PrivateAdmin|privatepest')) "no personal value appears in any packaged text file"
+# The compiler writes each program's symbol-file path into it; a folder under C:\Users\ would name the builder's Windows user.
+$named = @(Get-ChildItem $unpacked -Recurse -File -Include *.dll, *.exe | Where-Object { [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($_.FullName)) -match '(?i)[A-Z]:\\Users\\(?!Public\\)' } | ForEach-Object { $_.Name })
+Check ($named.Count -eq 0) "no program in it names a folder of the PC it was built on ($($named -join ', '))"
 $hasNpcCatalog = [version]($version -join '.') -ge [version]'0.4.19.0'
 if ($hasNpcCatalog) {
     $worldFile = Join-Path $unpacked 'server\content\world.json'

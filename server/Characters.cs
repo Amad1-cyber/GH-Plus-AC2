@@ -37,8 +37,10 @@ internal sealed class SavedCharacter
 
     /// <summary>The maximum health and vigor after vitae (the game's "cached maximum" stats 0x107 and 0x108): what health
     /// and vigor can actually reach.</summary>
-    [System.Text.Json.Serialization.JsonIgnore] public uint HealthCap => MODAC2.Server.Vitae.Cap(MaxHealth, VitaePenalty);
-    [System.Text.Json.Serialization.JsonIgnore] public uint VigorCap => MODAC2.Server.Vitae.Cap(MaxVigor, VitaePenalty);
+    [System.Text.Json.Serialization.JsonIgnore] public List<ActiveEffect> Effects { get; } = new();
+    [System.Text.Json.Serialization.JsonIgnore] public uint ProfessionMastery { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public uint HealthCap => Math.Max(1, (uint)SkillEffect.Modify(Effects, 0x40107, MODAC2.Server.Vitae.Cap(MaxHealth, VitaePenalty)));
+    [System.Text.Json.Serialization.JsonIgnore] public uint VigorCap => Math.Max(1, (uint)SkillEffect.Modify(Effects, 0x40108, MODAC2.Server.Vitae.Cap(MaxVigor, VitaePenalty)));
 
     public uint Level { get; set; } = 1;
     public uint Gold { get; set; }
@@ -69,6 +71,8 @@ internal sealed class SavedCharacter
     public bool HotbarCustomized { get; set; }
 
     public List<SavedItem> Items { get; set; } = new();
+    /// <summary>Items this character put on the ground. Kept in the same atomic save as inventory so a restart cannot duplicate a drop.</summary>
+    public List<SavedGroundItem> GroundItems { get; set; } = new();
     public Dictionary<uint, uint> CraftProgress { get; set; } = new();
     public HashSet<uint> KnownRecipes { get; set; } = new();
     public DateTimeOffset CraftReadyAt { get; set; }
@@ -87,6 +91,13 @@ internal sealed class SavedCharacter
     /// five words each (four position values and whether it is open). Sent back at login in the options profile (bit 0x10).
     /// </summary>
     public Dictionary<uint, Dictionary<uint, uint[]>> UiLayout { get; set; } = new();
+}
+
+internal sealed class SavedGroundItem
+{
+    public SavedItem Item { get; set; } = new();
+    public Placement Position { get; set; } = null!;
+    public ushort Instance { get; set; } = 1;
 }
 
 /// <summary>One quickslot: a skill (0x40000001), an item (0x40000002) or an enumeration entry (0x40000004) and its id.</summary>
@@ -125,6 +136,11 @@ internal sealed class SavedItem
     public uint CraftedRecipe { get; set; }
     public string CraftedBy { get; set; } = "";
     public int CraftQuality { get; set; }
+    /// <summary>Kingsland treasure's grade, 0 to 7 (<see cref="TreasureCatalog"/>): +1 weapon damage or armour each, named in the item's name.</summary>
+    public int LootGrade { get; set; }
+    /// <summary>What the item adds to weapon damage (held) or armour (worn, or a shield): its crafted quality and its treasure grade.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int Bonus => Math.Clamp(CraftQuality, 0, 3) + Math.Clamp(LootGrade, 0, TreasureCatalog.MaximumGrade);
     [System.Text.Json.Serialization.JsonIgnore] public uint CraftTrait { get; set; }
     [System.Text.Json.Serialization.JsonIgnore] public uint CraftTraitAmount { get; set; }
 
@@ -168,14 +184,18 @@ internal sealed class SavedItem
     /// <summary>The species the item's own description names ("usable by Humans and Lugians"); empty when it names none. Not saved.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public string[] UsableBy { get; set; } = [];
+    [System.Text.Json.Serialization.JsonIgnore]
+    public EquipmentRequirements Requirements { get; set; } = new();
 
     /// <summary>Copies what comes from the item's definition rather than the save (see the properties above).</summary>
     public void TakeDefinitionFrom(SavedItem template)
     {
-        NativeName = template.NativeName; Icon = template.Icon;
+        // A crafted or graded item keeps its own (literal) name; anything else is named by its definition's own text.
+        NativeName = CraftedRecipe != 0 || LootGrade > 0 ? null : template.NativeName; Icon = template.Icon;
         CraftTrait = template.CraftTrait; CraftTraitAmount = template.CraftTraitAmount;
         Preferred = template.Preferred; Secondary = template.Secondary; CombatMode = template.CombatMode;
         Worn = template.Worn; Precluded = template.Precluded; UsableBy = template.UsableBy;
+        Requirements = template.Requirements;
     }
 
     /// <summary>
@@ -269,9 +289,11 @@ internal sealed class CharacterStore
         character.Level = fresh.Level; character.Gold = 0;
         character.Experience = 0; character.AvailableExperience = 0; character.SkillCredits = fresh.SkillCredits;
         character.Skills = new(); character.SkillExperience = new(); character.UntrainingSkill = 0; character.SkillCooldowns = new();
+        character.Effects.Clear(); character.ProfessionMastery = 0;
         character.ActiveHunts = new(); character.HuntCompletions = new();
         character.Hotbar = new(); character.HotbarCustomized = false;
         character.Items = new(); character.StarterGearGranted = false; character.StarterPotionGranted = false;
+        character.GroundItems = new();
         character.CraftProgress = new(); character.KnownRecipes = new(); character.CraftReadyAt = default;
         character.Kingdom = ""; character.Patron = 0;
         Save();

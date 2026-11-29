@@ -31,8 +31,12 @@ internal static class ChatNpcScenario
         bool Heard(ReplayClient c, string text) => Wire.Chats(c.Inbox).Any(s => s.Contains(text, StringComparison.Ordinal));
         Collect(1);
         var options = Wire.Calls(a.Transcript).Where(c => c.Function == Wire.InitializeCall).Select(c => Wire.ReadOptions(c.Args)).Last();
-        Check(options.WellFormed && options.ChatFilters.Count == 4 && Enumerable.Range(0, 4).All(i => options.ChatFilters.GetValueOrDefault((uint)i) == uint.MaxValue),
-            "the 6330 options object supplies text categories for all four chat panes, with no trailing words");
+        // Since 0.4.33 the panes split the text (your "message box not to clutter"): tab 1 all but combat and log lines, tab 2 the
+        // combat log, tab 3 conversation and channels, tab 4 everything; every category still reaches at least one pane.
+        var filters = options.ChatFilters;
+        Check(options.WellFormed && filters.Count == 4 && filters.GetValueOrDefault(0u) == (uint.MaxValue & ~0x82u) && filters.GetValueOrDefault(1u) == 0x82u &&
+              (filters.GetValueOrDefault(2u) & 0x10) != 0 && (filters.GetValueOrDefault(2u) & 0x2) == 0 && filters.GetValueOrDefault(3u) == uint.MaxValue,
+            $"the 6330 options object gives the four chat panes their text categories, combat apart from tab 1, with no trailing words ({string.Join(", ", filters.Select(f => $"{f.Key}:{f.Value:X}"))})");
 
         (ulong Id, uint Cell, float X, float Y, float Z)? npc = null;
         foreach (var m in a.Transcript.Where(m => m.Length > 88 && BitConverter.ToUInt32(m) == Wire.CreateObject))

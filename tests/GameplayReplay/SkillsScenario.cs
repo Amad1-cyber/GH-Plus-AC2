@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using AC2RE.Definitions;
 using MODAC2.Server;
 
@@ -106,8 +106,20 @@ internal static class SkillsScenario
         m = Ask(Wire.TrainRequest, Wire.Integer(0x7FFFFFFF));
         Check(Said(m, "unavailable"), "an unknown skill is refused");
 
+        // ---- @raise: the same raise by chat (0.4.33, your "fix raising skills": the 2002 Skills window never sent one) -------
+        var firstRaise = table.CostToRaise(0, a.Cap)!.Value;
+        // The name the game shows: @skills lists it with the price of its next rank (the other trained skills cannot be raised).
+        m = Ask(Wire.SayRequest, Wire.Text("@skills"));
+        var aName = System.Text.RegularExpressions.Regex.Match(Heard(m), @"[:,] ([^:,(]+?) 1 \(next rank " + firstRaise + @" xp\)").Groups[1].Value;
+        Check(aName.Length > 0, $"@skills lists the trained skill at rank 1 with its next rank's price, {firstRaise} ({Heard(m)})");
+        m = Ask(Wire.SayRequest, Wire.Text($"@raise {aName}"));
+        var viaChat = Experience(m, (total, available));
+        Check(Said(m, $"{aName} is now rank 2") && Book(m).Ranks.GetValueOrDefault(a.Id) == 2 && viaChat.Available == available - firstRaise && viaChat.Total == total,
+            $"@raise {aName} raises it to rank 2 for the table's {firstRaise} experience, like the Skills window's Raise ({Heard(m)})");
+        available -= firstRaise;
+
         // ---- raising: each rank costs what the advancement table says ---------------------------------------
-        ulong spent = 0; uint rank = 1; var raised = 0;
+        ulong spent = firstRaise; uint rank = 2; var raised = 1;
         var costsMatch = true;
         while (true)
         {
@@ -133,6 +145,13 @@ internal static class SkillsScenario
         Check(Said(m, "Train this skill"), "a skill that is not trained cannot be raised");
         m = Ask(Wire.UntrainRequest, Wire.Integer(0xB0));
         Check(Said(m, "cannot be untrained"), $"a skill that cannot be untrained is refused ({Heard(m)})");
+        m = Ask(Wire.SayRequest, Wire.Text("@skills"));
+        Check(Said(m, $"{aName} {rank} (next rank {next} xp)") && Said(m, $"{available} experience to spend"),
+            $"@skills lists the trained skills with their rank and the next rank's price ({Heard(m)})");
+        m = Ask(Wire.SayRequest, Wire.Text($"@raise {aName}"));
+        Check(Said(m, $"costs {next} experience") && Book(m).Ranks.Count == 0, $"@raise refuses what you cannot afford, as the window does ({Heard(m)})");
+        m = Ask(Wire.SayRequest, Wire.Text("@raise Nothing Like It"));
+        Check(Said(m, "no skill named like"), $"@raise names only a trained skill ({Heard(m)})");
 
         // ---- untraining: it takes experience, which pays back what was spent -------------------------------------
         m = Ask(Wire.UntrainRequest, Wire.Integer(a.Id));

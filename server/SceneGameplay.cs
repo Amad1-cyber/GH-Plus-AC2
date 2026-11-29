@@ -49,15 +49,17 @@ internal sealed partial class GameServer
         {
             var other = peer.Playing!;
             if (!client.Visible.Add(other.Id)) continue;
+            // The object's description carries its visual sequence where it stands now and its combat mode, so this viewer's
+            // next number is everyone's next number (a separate mode message with the current number would look old).
             client.Send(new RawMessage(Op.CreateObject, OrderingType.UNORDERED,
-                _world.CreateObject(other, Position(other), other.Instance)));
+                _world.CreateObject(other, Position(other), other.Instance, peer.BehaviorStamp, peer.CombatMode)));
             client.Send(new RawMessage(Op.PlayerDescription, OrderingType.PRIVATE_ORDERED,
                 _world.PlayerDescription(other)));
-            client.Send(VisualLevel(peer));
             // Held items are objects of their own; worn clothing is part of the body the CreateObject above describes.
             foreach (var item in other.Items.Where(item => Apparel.IsHand(item.Equipped)))
                 if (client.Visible.Add(item.Id)) client.Send(Script2002.Item(other, item));
-            if (peer.CombatMode != PeaceMode) client.Send(Mode(other, peer.BehaviorStamp, peer.CombatMode));
+            // The level takes the next number: to the player and to all who see them, this viewer included.
+            if (peer.SceneReady) BroadcastLevel(peer);
         }
         client.NextScene = Elapsed + 1;
         GreetNearby(client);
@@ -129,7 +131,9 @@ internal sealed partial class GameServer
                 character.Vigor = character.VigorCap > missingVigor ? character.VigorCap - missingVigor : 1;
             client.Send(Script2002.Chat($"You reached level {current.Number}!", 8));
             client.Send(Script2002.Skills(character));
-            BroadcastLevel(client);
+            if (client.SceneReady) BroadcastLevel(client);
+            // The bar is drawn from the experience against the level: once the new level is in, the experience again.
+            client.ExperienceAgainAt = Elapsed + 0.75f;
         }
 
         Script2002.SendVitals(client, character);
@@ -143,14 +147,14 @@ internal sealed partial class GameServer
     /// A player's level as the object's public (visual) stat 0x12E (Level). The 2002 game's target panel and experience bar take
     /// the level from the object itself, which starts from the player record 0x8100110F; that record has no level (a creature's
     /// has: the Tanglefoot Vermin's 0x81000F81 holds 0x12E = 6), and the private copy in the description and in 0x10069 does not
-    /// reach them, so without this the game shows every player at level 1 and the experience bar stops at 100%. Its stamp is the
-    /// object's own count of stat updates (<see cref="Connection.QualityStamp"/>), never the behaviour stamp: spending that one
-    /// here left gaps in the sequence the game orders attack animations by, and they stopped showing (your report, 0.4.26).
+    /// reach them, so without this the game shows every player at level 1 and the experience bar stops at 100%. It takes the
+    /// next number of the object's one visual sequence (<see cref="Connection.BehaviorStamp"/>), so it must go to everyone who
+    /// sees the player (<see cref="BroadcastLevel"/>), and only once the game has the object (from the scene being drawn on).
     /// </summary>
     internal static RawMessage VisualLevel(Connection owner)
     {
         var character = owner.Playing!;
-        var stamp = ++owner.QualityStamp;
+        var stamp = ++owner.BehaviorStamp;
         return new(0x1006A, OrderingType.VISUAL_ORDERED, Script2002.Build(data =>
         {
             data.Write(character.Id); data.Write(character.Instance); data.Write(stamp); data.Write(0x12Eu); data.Write(character.Level);
@@ -196,6 +200,8 @@ internal sealed partial class GameServer
     {
         struck = null;
         if (_world is null || client.Playing is not { } character || character.Health == 0) return false;
+        if (Elapsed < client.StunnedUntil) return false;
+        if (Elapsed < client.NextAttack) { if (skill != 0) client.Send(Script2002.Chat("Wait for your previous attack to finish.")); return false; }
         // A duel opponent selected: player against player (DuelGameplay.cs); otherwise only creatures can be attacked.
         if (TryAttackDuelOpponent(client, character, skill, out var duelAttacked)) return duelAttacked;
         // Another player selected, outside a duel: Kingsland's PvP rules decide (PvpGameplay.cs).
@@ -227,31 +233,36 @@ internal sealed partial class GameServer
             client.Send(Script2002.Chat("Equip a weapon that supports this attack before using it."));
             return false;
         }
-        client.NextAttack = Elapsed + 1.5f; actor.Attacker = character.Id;
+        client.NextAttack = Elapsed + AttackInterval(character); actor.Attacker = character.Id;
         if (client.CombatMode != mode) SetPlayerMode(client, mode);
         BroadcastPlayer(client, AttackStory(character, ++client.BehaviorStamp, behavior, actor.Id, skill));
-        if (!CombatRules.PlayerHits(character, actor))
+        var ratings = CombatRatings(mode);
+        if (!CombatRules.PlayerHits(character, actor, ratings.Attack, ratings.Defense))
         {
             client.Send(Script2002.Chat($"Your attack misses {actor.Name}.", 2));
             return true;
         }
-        var normal = BalancedPlayerDamage((uint)(8 + character.Level * 2 + (skill == 0 ? 0 : character.Skills.GetValueOrDefault(skill) * 3)) + CraftWeaponBonus(character));
+        var normal = EffectDamage(character.Effects, BalancedPlayerDamage((uint)(8 + character.Level * 2 + (skill == 0 ? 0 : character.Skills.GetValueOrDefault(skill) * 3)) + CraftWeaponBonus(character)));
         var critical = RollCritical(skill != 0 && definition?.Id == skill && definition.CriticalStrikes);
         var damage = Math.Min(actor.Health, critical ? CriticalHits.Damage(normal) : normal);
         actor.Health -= damage;
+        ShowCreatureDamage(actor, character.Id, -(int)damage);
         SendCreatureHealth(actor);
         client.Send(Script2002.Chat(critical ? $"Critical hit! You hit {actor.Name} for {damage} damage." : $"You hit {actor.Name} for {damage} damage.", 2));
         if (actor.Health == 0) DefeatCreature(client, character, actor);
         else struck = actor;
+        if (skill != 0 && definition is not null) AreaAttack(client, character, definition, actor, normal);
         return true;
     }
 
     /// <summary>A creature's health for everyone who sees it: the bar over it and, for those who have it selected, the panel.</summary>
     private void SendCreatureHealth(WorldActor actor)
     {
+        // A public stat takes the creature's next visual number like its other visual updates (a 0 would look old once it fought).
+        var stamp = ++actor.VisualStamp;
         Broadcast(actor, new RawMessage(0x1006A, OrderingType.VISUAL_ORDERED, Script2002.Build(data =>
         {
-            data.Write(actor.Id); data.Write(actor.Instance); data.Write((ushort)0); data.Write(0x102u); data.Write(actor.Health);
+            data.Write(actor.Id); data.Write(actor.Instance); data.Write(stamp); data.Write(0x102u); data.Write(actor.Health);
         })));
         foreach (var observer in _clients.Values.Where(c => c.Playing is not null && c.Target == actor.Id && c.Visible.Contains(actor.Id)))
             observer.Send(Script2002.Selection(actor.Id, actor.Health, actor.Maximum));
@@ -398,6 +409,11 @@ internal sealed partial class GameServer
         {
             if (elapsed >= client.NextScene) RefreshScene(client);
             if (client.Attacking && elapsed >= client.NextAttack) Attack(client);
+            if (client.ExperienceAgainAt > 0 && elapsed >= client.ExperienceAgainAt)
+            {
+                client.ExperienceAgainAt = 0;
+                Script2002.SendExperience(client, client.Playing!);
+            }
         }
         var gone = new List<ulong>();
         foreach (var actor in _world.Population.Actors.Values.Where(a => a.IsCreature))
@@ -468,10 +484,11 @@ internal sealed partial class GameServer
                 continue;
             }
             var critical = RollCritical(false);
-            var balanced = BalancedCreatureDamage(actor.Damage); // the live world's balancing (LiveWorldGameplay.cs)
+            var balanced = EffectDamage(actor.Effects, BalancedCreatureDamage(actor.Damage));
             var full = critical ? CriticalHits.Damage(balanced) : balanced;
             // Kingsland's armour rule: what the character wears on the body takes part of the blow.
             var blow = ArmourRule.Reduce(full, ArmourOf(character));
+            ShowPlayerDamage(target, actor.Id, -(int)Math.Min(character.Health, blow));
             character.Health -= Math.Min(character.Health, blow);
             target.Send(Script2002.Chat((critical ? $"{actor.Name} critically hits you for {blow} damage!" : $"{actor.Name} hits you for {blow} damage.") +
                 (blow < full ? $" Your armour took {full - blow}." : ""), 2));
@@ -497,8 +514,8 @@ internal sealed partial class GameServer
             {
                 var character = client.Playing!;
                 var health = character.Health; var vigor = character.Vigor;
-                character.Vigor = Math.Min(character.VigorCap, character.Vigor + 5);
-                if (!client.Attacking) character.Health = Math.Min(character.HealthCap, character.Health + 2);
+                character.Vigor = Math.Min(character.VigorCap, character.Vigor + (uint)SkillEffect.Modify(character.Effects, client.Attacking ? 0x3010Cu : 0x30107u, 5));
+                if (!client.Attacking) character.Health = Math.Min(character.HealthCap, character.Health + (uint)SkillEffect.Modify(character.Effects, 0x30106, 2));
                 if (health != character.Health || vigor != character.Vigor) { Script2002.SendVitals(client, character); _positionsChanged = true; }
             }
         }

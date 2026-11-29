@@ -100,6 +100,8 @@ internal sealed partial class GameServer
         string message;
         if (request.Equip)
         {
+            if (item.Requirements.Refusal(character) is { } requirementError)
+            { client.Send(Script2002.Chat(requirementError)); return false; }
             var bag = character.Items.Where(candidate => candidate.Equipped == 0).ToList();
             if (item.Equipped != 0 || request.BagIndex >= bag.Count || bag[(int)request.BagIndex] != item ||
                 (item.Mask & request.Slot) == 0)
@@ -184,7 +186,7 @@ internal sealed partial class GameServer
             item.TakeDefinitionFrom(template);
             item.NativeName = nativeName ?? template.NativeName;
             item.Quantity = Math.Clamp(item.Quantity, 1, CraftCatalog.MaximumStack);
-            item.CraftQuality = Math.Clamp(item.CraftQuality, 0, 3);
+            item.CraftQuality = Math.Clamp(item.CraftQuality, 0, 3); item.LootGrade = Math.Clamp(item.LootGrade, 0, TreasureCatalog.MaximumGrade);
             if (item.CraftedRecipe != 0) item.NativeName = null;
             if (item.Name.Trim().Length == 0 || item.Name.Contains("{{")) item.Name = template.Name;
         }

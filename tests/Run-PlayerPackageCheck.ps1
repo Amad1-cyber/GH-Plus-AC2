@@ -21,6 +21,9 @@ $files = @(Get-ChildItem $unpacked -Recurse -File | ForEach-Object { $_.FullName
 Check ($files -contains 'MOD-AC2S Player.exe' -and $files -contains 'PLAYER-APP.md' -and $files -contains 'AC2RE-LICENSE.txt') 'it holds the player program, its guide and the licence of the library it uses'
 $host_ = @($files | Where-Object { $_ -match '(?i)MODAC2\.Server|MOD-AC2S\.exe$|world\.json|characters\.json|settings\.json|accounts\.json|\.pdb$|\.old$|server\.log' })
 Check ($host_.Count -eq 0) "it holds no server, no world and nothing of the host's ($($host_ -join ', '))"
+# The compiler writes each program's symbol-file path into it; a folder under C:\Users\ would name the builder's Windows user.
+$named = @(Get-ChildItem $unpacked -Recurse -File -Include *.dll, *.exe | Where-Object { [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($_.FullName)) -match '(?i)[A-Z]:\\Users\\(?!Public\\)' } | ForEach-Object { $_.Name })
+Check ($named.Count -eq 0) "no program in it names a folder of the PC it was built on ($($named -join ', '))"
 # Unpacked, the program runs: its own checks, then an unreachable world that it must report and not hang on.
 $report = Join-Path $WorkDir 'selftest.txt'
 $info = New-Object Diagnostics.ProcessStartInfo

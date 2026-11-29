@@ -5,6 +5,7 @@ using AC2RE.Definitions;
 
 var game = args.Length > 0 ? args[0] : @"C:\Program Files (x86)\Microsoft Games\Asheron's Call 2";
 using var portal = new DatReader(Path.Combine(game, "portal.dat"));
+if (args.Length > 2 && args[1] == "gameplay-audit") { GameplayAudit.Run(portal, game, args[2]); return; }
 if (args.Length > 2 && args[1] == "craft-audit") { CraftingAudit.Run(portal, game, args[2]); return; }
 if (args.Skip(1).Contains("terrain-probe"))
 {

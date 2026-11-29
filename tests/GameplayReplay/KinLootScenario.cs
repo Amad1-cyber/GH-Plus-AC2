@@ -23,6 +23,24 @@ internal static class KinLootScenario
         List<string> Chats() => Wire.Chats(c.Inbox).ToList();
 
         c.Drain(); Say($"@xp {MODAC2.Server.PlayerProgression.ForNumber(8).Experience}"); c.WaitFor(() => Chats().Any(t => t.StartsWith("You reached level")), 3);
+
+        // ---- Kingsland's treasure (0.4.34): every drawable weapon, armour and jewel in eight grades, on top of the tables ----
+        c.Collect(0.5); c.Drain(); Say("@treasure 30 3");
+        var given = c.WaitFor(() => Chats().Any(t => t.Contains("(treasure grade ")), 3) ? Chats().First(t => t.Contains("(treasure grade ")) : "";
+        Check(System.Text.RegularExpressions.Regex.IsMatch(given, @"^You are given Superior .+ \(treasure grade 3, entity 0x47[0-9A-F]{6};"),
+            $"a treasure in a grade carries the grade in its name ({given})");
+        var pack = Wire.CreatedIds(c.Inbox, 0x8180).LastOrDefault();
+        if (pack != 0)
+        {
+            c.Drain(); c.Script(Wire.ExamineRequestFunction, Wire.ExamineRequest(pack));
+            c.WaitFor(() => Wire.ExamineProfiles(c.Inbox).Any(), 3);
+            var lines = Wire.ExamineProfiles(c.Inbox).FirstOrDefault().Texts ?? [];
+            Check(lines.Any(t => t is not null && t.StartsWith("Treasure grade: Superior, +3 ")), $"examining it names its grade and bonus ({string.Join(" | ", lines.Skip(1).Take(6))})");
+        }
+        else Check(false, "the treasure is in the pack");
+        c.Drain(); Say("@treasure always 2");
+        Check(c.WaitFor(() => Chats().Any(t => t.StartsWith("Treasure: every kill")), 3), "a test can make every kill drop treasure (in grade 2, Fine)");
+
         c.Collect(10.5); // the arrival protection ends; then the creature can be fought
         c.Drain(); Say("@hunt kin");
         Check(c.WaitFor(() => Chats().Any(t => t.StartsWith("Hunting grounds:")), 4), "@hunt kin finds an easy creature of a kind with no loot table of its own");
@@ -54,6 +72,14 @@ internal static class KinLootScenario
             var listed = opened ? Wire.TryReadOpenedLoot(Wire.Calls(c.Inbox).First(x => x.Function == Wire.OpenedLootCall).Args, out _) : null;
             var count = listed is { } window ? window.Items.Count : 0;
             Check(count > 0, $"using the corpse opens the loot window with {count} item(s)");
+            // Taking everything puts the Fine treasure in the pack with its grade's name, and examining it says the grade.
+            c.Collect(1.2); c.Drain();
+            c.Script(Wire.TakeAllRequest, Wire.TakeAll(target, id.id));
+            c.Collect(2.0);
+            c.Drain(); Say("@items");
+            c.WaitFor(() => Chats().Any(t => t.Contains("Fine ")), 3);
+            var listedItems = string.Join(" | ", Chats());
+            Check(Chats().Any(t => t.Contains("Fine ")), $"the corpse held a Fine treasure, now in the pack ({(listedItems.Length > 200 ? listedItems[..200] : listedItems)})");
         }
 
         c.Drain();

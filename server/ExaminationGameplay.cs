@@ -171,13 +171,14 @@ internal sealed partial class GameServer
         var lines = new List<string> { where };
         if (item.Quantity > 1) lines.Add($"Quantity: {item.Quantity}.");
         if (item.CraftedRecipe != 0) lines.Add($"Crafted by {item.CraftedBy}, recipe {item.CraftedRecipe}; Kingsland quality bonus +{item.CraftQuality} weapon damage or armour.");
+        if (item.LootGrade > 0) lines.Add($"Treasure grade: {TreasureCatalog.Grades[Math.Min(item.LootGrade, TreasureCatalog.MaximumGrade)]}, +{item.LootGrade} {(item.Implement != 0 ? "weapon damage when held" : "armour when worn")} (Kingsland's rule).");
         var slots = EquipmentSlots.Where(s => (item.Mask & s.Slot) != 0).Select(s => s.Name).ToList();
         if (slots.Count > 0) lines.Add("Worn in: " + string.Join(", ", slots));
         // Clothing and armour fit only the bodies their worn table names.
         if (item.Worn is { Count: > 0 } worn) lines.Add($"Made for {Apparel.Wearers(worn)}.");
         if (item.UsableBy.Length > 0) lines.Add($"Usable by {ItemSpecies.Plural(item.UsableBy)}.");
-        if ((item.Mask & BodyArmourSlots) != 0) lines.Add($"Armour {Armour.Of(item.Name) + Math.Clamp(item.CraftQuality, 0, 3)} when worn (Kingsland's armour rule).");
-        else if (Armour.ShieldOf(item.Name) is { } shield) lines.Add($"Armour {shield + Math.Clamp(item.CraftQuality, 0, 3)} carried in the off hand (Kingsland's armour rule).");
+        if ((item.Mask & BodyArmourSlots) != 0) lines.Add($"Armour {Armour.Of(item.Name) + item.Bonus} when worn (Kingsland's armour rule).");
+        else if (Armour.ShieldOf(item.Name) is { } shield) lines.Add($"Armour {shield + item.Bonus} carried in the off hand (Kingsland's armour rule).");
         return lines;
     }
 

@@ -28,8 +28,15 @@ internal sealed partial class GameServer
         }
     }
 
-    /// <summary>The armour of everything the character wears on the body, and of a shield carried in the off hand.</summary>
-    private int ArmourOf(SavedCharacter character) =>
-        character.Items.Where(item => (item.Equipped & BodyArmourSlots) != 0).Sum(item => Armour.Of(item.Name) + Math.Clamp(item.CraftQuality, 0, 3)) +
-        character.Items.Where(item => item.Equipped == 0x80).Sum(item => Armour.ShieldOf(item.Name) is { } value ? value + Math.Clamp(item.CraftQuality, 0, 3) : 0);
+    /// <summary>The rings and the neck (jewelry): no armour of their own; a treasure's grade still counts (Kingsland's rule).</summary>
+    private const uint JewelrySlots = 0x700;
+
+    /// <summary>
+    /// The armour of everything the character wears on the body, of a shield carried in the off hand, and the treasure grade of
+    /// the jewelry worn (since 0.4.34 a graded ring or amulet adds its grade, the first effect jewelry has).
+    /// </summary>
+    private int ArmourOf(SavedCharacter character) => (int)SkillEffect.Modify(character.Effects, 0x40125,
+        character.Items.Where(item => (item.Equipped & BodyArmourSlots) != 0).Sum(item => Armour.Of(item.Name) + item.Bonus) +
+        character.Items.Where(item => item.Equipped == 0x80).Sum(item => Armour.ShieldOf(item.Name) is { } value ? value + item.Bonus : 0) +
+        character.Items.Where(item => (item.Equipped & JewelrySlots) != 0).Sum(item => Math.Clamp(item.LootGrade, 0, TreasureCatalog.MaximumGrade)));
 }

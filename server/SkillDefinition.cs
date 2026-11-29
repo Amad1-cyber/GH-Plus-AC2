@@ -24,6 +24,15 @@ internal sealed record SkillDefinition(uint Id, uint Curve, uint Species, uint L
     /// <summary>The effect records the skill puts on its target (root word 45's list) and on its user (word 31's).</summary>
     public uint[] TargetEffects { get; init; } = [];
     public uint[] UserEffects { get; init; } = [];
+    public uint[] RequiredEffects { get; init; } = [];
+    public uint[] BarringEffects { get; init; } = [];
+    /// <summary>The installed script class, rather than a translated display name.</summary>
+    public string ScriptName { get; init; } = "";
+    public string Profession => ProfessionRules.Family(ScriptName);
+    public uint NativeSpecies => ProfessionRules.Species(ScriptName) is var race and not 0 ? race : Species;
+    public bool IsProfessionAdept => Profession.Length > 0 && ScriptName.EndsWith(Profession + "Adept", StringComparison.Ordinal);
+    public uint ValidTargets { get; init; }
+    public float AreaRadius { get; init; }
 
     // The skill's own flags (AC2RE's Skill.Flag).
     public bool Untrainable => (Flags & 1) != 0;
@@ -31,7 +40,7 @@ internal sealed record SkillDefinition(uint Id, uint Curve, uint Species, uint L
     public bool CannotRaise => (Flags & 4) != 0;
     public bool NotTrainableByPlayer => (Flags & 8) != 0;
 
-    public static SkillDefinition? Read(byte[] bytes, uint expectedId, Func<StringInfo?, string> resolve)
+    public static SkillDefinition? Read(byte[] bytes, uint expectedId, Func<StringInfo?, string> resolve, string scriptName = "")
     {
         var members = WState.Read(bytes);
         if (members is null || members.Count == 0) return null;
@@ -52,9 +61,25 @@ internal sealed record SkillDefinition(uint Id, uint Curve, uint Species, uint L
         {
             Description = resolve(WState.Find(members, root[14])?.Text),
             ActiveFlags = root.Length == 52 ? root[51] : 0,
+            ScriptName = scriptName,
+            RequiredEffects = root.Length == 52 ? SkillEffect.ListRecords(members, root[24]) : [],
+            BarringEffects = root.Length == 52 ? SkillEffect.ListRecords(members, root[27]) : [],
+            ValidTargets = root.Length == 52 ? root[38] : 0,
+            AreaRadius = root.Length == 52 ? AreaOf(members, root[48]) : 0,
             TargetEffects = root.Length == 52 ? SkillEffect.ListRecords(members, root[45]) : [],
             UserEffects = root.Length == 52 ? SkillEffect.ListRecords(members, root[31]) : []
         };
+    }
+
+    private static float AreaOf(IReadOnlyList<WStateMember> members, uint listId)
+    {
+        var list = members.FirstOrDefault(m => m.Id == listId)?.Native;
+        if (list is null || list.Length < 1 || list[0] > 32 || list.Length != list[0] + 1) return 0;
+        // 6330 AttackHook: area radius word 0, flags word 15 (the installed 27/33-word subclasses).
+        return list.Skip(1).Select(id => members.FirstOrDefault(m => m.Id == id)?.Fields)
+            .Where(w => w is { Length: 27 or 33 } && (w[15] & 1) != 0)
+            .Select(w => BitConverter.UInt32BitsToSingle(w![0]))
+            .Where(r => float.IsFinite(r) && r is > 0 and <= 50).DefaultIfEmpty(0).Max();
     }
 }
 

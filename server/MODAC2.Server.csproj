@@ -10,7 +10,7 @@
     <Product>MOD-AC2S server</Product>
     <AssemblyTitle>MOD-AC2S server</AssemblyTitle>
     <Description>The MOD-AC2S game server for Asheron's Call 2: Fallen Kings, with the online-world bridge</Description>
-    <VersionPrefix>0.4.32</VersionPrefix>
+    <VersionPrefix>0.4.34</VersionPrefix>
     <BuildNumber Condition="'$(BuildNumber)' == ''">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\build.number').Trim())</BuildNumber>
     <FileVersion>$(VersionPrefix).$(BuildNumber)</FileVersion>
     <InformationalVersion>$(VersionPrefix)+build.$(BuildNumber)</InformationalVersion>
@@ -27,6 +27,7 @@
     <InternalsVisibleTo Include="NpcTests" />
     <InternalsVisibleTo Include="GlyphReplay" />
     <InternalsVisibleTo Include="CraftingReplay" />
+    <InternalsVisibleTo Include="AdvancedReplay" />
     <None Include="AC2RE-LICENSE.txt;PYREALIUM-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Update="content\world.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="content\events.json" CopyToOutputDirectory="PreserveNewest" />

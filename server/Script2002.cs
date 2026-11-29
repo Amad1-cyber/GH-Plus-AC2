@@ -55,9 +55,14 @@ internal static class Script2002
         data.Write(0u);
     }
 
+    /// <summary>
+    /// A line in the chat window (kind: the text category the chat panes filter on). The 2002 game prints the text exactly as
+    /// sent, without a line break of its own, so every line ends with one (your screenshot: "…the conversation.Wait a moment…"
+    /// ran into each other).
+    /// </summary>
     internal static RawMessage Chat(string text, uint kind = 1) => Call(0x82050011, Build(data =>
     {
-        Text(data, text); Integer(data, kind);
+        Text(data, text.EndsWith('\n') ? text : text + "\n"); Integer(data, kind);
     }));
 
     internal static string ReadText(AC2Reader data)
@@ -167,9 +172,15 @@ internal static class Script2002
         words.Add(0x1F); // all five native radar categories
         // The 6330 decoder at 0x594E3E reads FILTER_HASH into GameplayOptionsProfile+0x5C.
         // An absent/empty filter map leaves the four chat panes without any text categories.
-        // Pane ids are zero based; the buttons in the game are labelled 1 through 4.
+        // Pane ids are zero based; the buttons in the game are labelled 1 through 4. Each pane shows the text categories its
+        // mask names (TextType: Error 1, Combat 2, Admin 4, Standard 8, Say 0x10, Tell 0x20, Emote 0x40, Log 0x80,
+        // Broadcast 0x100, Fellowship 0x10000, Allegiance 0x20000, ChatEntry 0x40000, the channels 0x80000-0x400000).
+        // Since 0.4.33 (your "message box not to clutter"): tab 1 everything but the blow-by-blow combat lines, tab 2 the
+        // combat log, tab 3 conversation and channels only, tab 4 everything. The damage itself floats over the target.
+        const uint Combat = 0x2, Log = 0x80, Conversation = 0x10 | 0x20 | 0x40 | 0x10000 | 0x20000 | 0x40000 | 0x80000 | 0x100000 | 0x200000 | 0x400000;
         words.Add(4);
-        for (uint pane = 0; pane < 4; pane++) { words.Add(pane); words.Add(uint.MaxValue); }
+        foreach (var (pane, mask) in new (uint, uint)[] { (0, uint.MaxValue & ~(Combat | Log)), (1, Combat | Log), (2, Conversation), (3, uint.MaxValue) })
+        { words.Add(pane); words.Add(mask); }
         return words.ToArray();
     }
 
@@ -382,11 +393,20 @@ internal static class Script2002
                 Build(data => { data.Write(key); data.Write(value); })));
     }
 
+    /// <summary>
+    /// Total and available experience (stats 300 and 301): as 64-bit numbers (0x100D4), which the experience bar reads, and as
+    /// the 32-bit numbers the 2002 game also has under the same keys (later clients call them "OBSOLETE_TotalXP/AvailableXP";
+    /// the 2002 skills window asks its own script for the experience it may spend), capped at the largest 32-bit number.
+    /// </summary>
     internal static void SendExperience(Connection client, SavedCharacter character)
     {
         foreach (var (key, value) in new (uint, ulong)[] {
             (0x12C, character.Experience), (0x12D, character.AvailableExperience) })
+        {
             client.Send(new RawMessage(0x100D4, OrderingType.PRIVATE_ORDERED,
                 Build(data => { data.Write(key); data.Write(value); })));
+            client.Send(new RawMessage(0x10069, OrderingType.PRIVATE_ORDERED,
+                Build(data => { data.Write(key); data.Write((uint)Math.Min(value, uint.MaxValue)); })));
+        }
     }
 }

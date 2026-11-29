@@ -61,15 +61,20 @@ internal sealed class WorldData
         data.Write(1u); // region
     });
 
-    public byte[] CreateObject(SavedCharacter character, Placement at, ushort instance) => Build(data =>
+    /// <summary>
+    /// The character's object: its body, then its physics (instance, the visual ordering stamp the next visual update follows,
+    /// its combat mode, where it stands), then its description. A player entering starts at stamp 0 in peace; another player
+    /// who starts seeing them is given their stamp and mode as they are now (the connection's BehaviorStamp and CombatMode).
+    /// </summary>
+    public byte[] CreateObject(SavedCharacter character, Placement at, ushort instance, ushort visualStamp = 0, uint mode = 0x40000001u) => Build(data =>
     {
         data.Write(character.Id);
         data.Write(Appearance.VisualDesc(character));
 
         data.Write(0x8080u); // physics: position and mode present
         data.Write(instance);
-        data.Write((ushort)0); // visual ordering stamp
-        data.Write(0x40000001u); // mode
+        data.Write(visualStamp); // visual ordering stamp
+        data.Write(mode);
         data.Write(at.Cell);
         data.Write(at.X);
         data.Write(at.Y);
@@ -98,6 +103,8 @@ internal sealed class WorldData
             (0x107, character.HealthCap), (0x108, character.VigorCap),
             (0x12E, character.Level), (0xC1C, character.Gold),
             (0x122, (uint)character.Species), (0x123, (uint)character.Sex), (0x124, (uint)character.Class),
+            // The 32-bit copies of total and available experience (see Script2002.SendExperience).
+            (0x12C, (uint)Math.Min(character.Experience, uint.MaxValue)), (0x12D, (uint)Math.Min(character.AvailableExperience, uint.MaxValue)),
         })
             numbers[key] = value;
         WriteTable(data, numbers);

@@ -2,7 +2,18 @@
 namespace MODAC2.Server;
 
 /// <summary>What an effect does, as far as this server applies it.</summary>
-internal enum EffectKind { InstantVital, VitalOverTime, Stun }
+internal enum EffectKind { InstantVital, VitalOverTime, Stun, Modifier, Opening }
+
+internal sealed class ActiveEffect
+{
+    public required SkillEffect Effect { get; init; }
+    public required string Source { get; init; }
+    public required int Change { get; init; }
+    public float Magnitude { get; init; }
+    public required ulong Caster { get; init; }
+    public required float EndsAt { get; init; }
+    public float NextTick { get; set; }
+}
 
 /// <summary>
 /// One effect of a skill, read from the installed 2002 data. A skill's own record names its effects in lists of references
@@ -25,6 +36,12 @@ internal enum EffectKind { InstantVital, VitalOverTime, Stun }
 internal sealed record SkillEffect(uint Record, EffectKind Kind, uint Vital, bool Harmful, float Duration, float Tick,
     float LowLevel, float LowValue, float HighLevel, float HighValue, uint Class)
 {
+    public uint[] Stats { get; init; } = [];
+    public bool Multiplicative { get; init; }
+    public uint Type { get; init; }
+    public static bool ImplementedStat(uint stat) => stat is 0x40107 or 0x40108 or 0x40125 or 0x40128 or
+        0x30106 or 0x30107 or 0x3010B or 0x3010C or 0x30129 or 0x301F5 or
+        0x800001 or 0x800002 or 0x800007 or 0x800008 or 0x80000C or 0x80000D;
     public const uint StunClass = 0x37;
     private const uint HarmfulFlag = 0x02000000;
 
@@ -64,6 +81,38 @@ internal sealed record SkillEffect(uint Record, EffectKind Kind, uint Vital, boo
         if (w[32] == StunClass && Finite(w[30]) && F(w[30]) is > 0 and <= 60)
             return new SkillEffect(record, EffectKind.Stun, 0, true, F(w[30]), 0, 0, 0, 0, 0, StunClass);
         return null;
+    }
+
+    /// <summary>2002 ParameterizedNumericEffect: two (magnitude, level) pairs in words 33,36 and 34,37;
+    /// statList is word 29. Encoded stats retain their type: 0x30000 float, 0x40000 int, 0x800000 skill.</summary>
+    public static SkillEffect? Read(uint record, IReadOnlyList<WStateMember> members)
+    {
+        if (members.Count == 0) return null;
+        var w = members[0].Fields;
+        if (Read(record, w) is { } vital) return vital;
+        if (w.Length != 38) return null;
+        float F(int i) => BitConverter.UInt32BitsToSingle(w[i]);
+        if (!float.IsFinite(F(30)) || F(30) is <= 0 or > 3600) return null;
+        var statList = members.FirstOrDefault(m => m.Id == w[29])?.Native;
+        var stats = statList is { Length: > 0 } && statList[0] <= 32 && statList.Length == statList[0] + 1
+            ? statList.Skip(1).ToArray() : [];
+        var mode = w[3] & 0x1F;
+        if (stats.Any(ImplementedStat) && mode is 5 or 6 or 9 or 10 && new[] { 33, 34, 36, 37 }.All(i => float.IsFinite(F(i))))
+            return new SkillEffect(record, EffectKind.Modifier, 0, (w[10] & HarmfulFlag) != 0, F(30), 0,
+                F(37), F(34), F(36), F(33), w[32])
+                { Stats = stats, Multiplicative = (mode & 8) != 0, Type = w[0] };
+        // A zero-magnitude marker with a class is an opening/linker. Do not interpret an unknown numeric effect as a marker.
+        if (stats.Length == 0 && w[32] != 0 && F(33) == 0 && F(34) == 0 && F(37) == 0)
+            return new SkillEffect(record, EffectKind.Opening, 0, (w[10] & HarmfulFlag) != 0, F(30), 0, 0, 0, 0, 0, w[32]) { Type = w[0] };
+        return null;
+    }
+
+    public static double Modify(IEnumerable<ActiveEffect> effects, uint stat, double value)
+    {
+        var matching = effects.Where(e => e.Effect.Kind == EffectKind.Modifier && e.Effect.Stats.Contains(stat)).ToArray();
+        var additive = matching.Where(e => !e.Effect.Multiplicative).Sum(e => (double)e.Magnitude);
+        var multiplier = matching.Where(e => e.Effect.Multiplicative).Aggregate(1.0, (m, e) => m * e.Magnitude);
+        return Math.Clamp((value + additive) * multiplier, 0, 1_000_000);
     }
 
     /// <summary>The records a skill's list member names: its raw words <c>[count][member ids]</c>, each member a reference.</summary>

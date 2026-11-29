@@ -54,6 +54,12 @@ connect directly need no password.
 
 ## Chat commands
 
+**The chat window (since 0.4.33):** each message is on its own line. Tab 1 shows everything except the blow-by-blow combat
+lines, tab 2 is the combat log, tab 3 is conversation and the channels only, tab 4 shows everything. The damage of each hit
+(and each heal) floats over whoever took it; if you see none, turn on the damage numbers in the game's Options. Emotes come
+from the game's own emote menu, and you can drag an item from your pack onto the ground to drop it (double-click it to pick
+it up again; others nearby can too).
+
 Type these in the game's chat box:
 
 | Command | What it does |
@@ -64,7 +70,9 @@ Type these in the game's chat box:
 | `@news` | The storyline chapter, any raid or roaming boss under way, and when the next ones are due |
 | `@update` | What Kingsland's latest monthly update brought (new camps, dungeons, quests, equipment, balancing) and when the next one comes |
 | `@events` | Community events on now (more experience or loot, a boss) and the ones coming |
-| `@quests` | The quest you are on, how far along you are, and who to return to |
+| `@quests` | The quests you are on (up to 12), how far along each is, and who to return to |
+| `@quests abandon NAME` | Gives up a quest you are on; its giver can give it again (since 0.4.34) |
+| `@quests retail [WORD]` | Asheron's Call 2's own quests in Kingsland and who gives each (since 0.4.34) |
 | `@pvp` | Where players may fight each other (towns are safe; kingdom against kingdom in the Crownless Field) and where you stand |
 | `@territories` | Which kingdom holds the contested territories, and who is taking one |
 | `@host COMMAND` | Admin accounts only: the host's commands (`@host players`, `@host broadcast MESSAGE`, `@host teleport NAME to PLACE`, `@host kick NAME`, `@host ban NAME`...; `@host` lists them). Through the online world or on the host's PC |
@@ -89,6 +97,9 @@ Type these in the game's chat box:
 | `@allegiance`, `@a MESSAGE` | Your patron, vassals and monarch; speaks to your whole allegiance |
 | `@kingdom`, `@pledge`, `@renounce`, `@k MESSAGE` | Your kingdom and where each kingdom's nearest stone stands; beside a stone, `@pledge` joins its kingdom; `@k` speaks to its members |
 | `@trainable [WORD]` | The skills you could train now and their cost (and what you will soon); a word searches them |
+| `@skills [WORD]` | Your trained skills, their rank and what the next rank costs in experience (since 0.4.33) |
+| `@raise NAME [TIMES]` | Raises a trained skill with your available experience, once or up to 50 times, by the Skills window's own rules (since 0.4.33) |
+| `@effects` | The enchantments on you and how long they last (since 0.4.33) |
 | `@duel NAME` | Challenges a player within 20 m to a duel; they accept with `@duel` and your name. Nobody dies: it ends when one is down to 1 health |
 
 ## Host controls
@@ -194,8 +205,10 @@ Kingsland has events of its own (the 2002 game files have none). Everyone in the
   75 m south of Arwic, Bold Vermin Pilferers 75 m east of the Lugian halls, the Sunken Cellars (a portal in the portal
   halls), Teltawa's hunts *Beetles at the Door* and *Into the Sunken Cellars*, Hard Leather Boots and Studded Gauntlets at
   Harald the Trader, Broadswords from Thornling Rogues. Update 2, *Embers in the Deep*, comes on 28 December.
-- **Quests (0.4.30):** people with work greet you; double-click one to take a quest (one at a time), again to ask how far
-  along you are or to hand it in. Some ask you to defeat creatures, some to bring items the creatures leave on their corpses
+- **Quests (0.4.30; several at once since 0.4.34):** people with work greet you; double-click one to take a quest. If they
+  have more, they say so: double-click again for the next one (quest 1, then quest 2, …). Once you have them all, a
+  double-click says how far along you are, and when a quest is done, a double-click hands it in. Up to 12 quests at once,
+  from anyone. Asheron's Call 2's own quests are here too, in their original words (`@quests retail`). Some ask you to defeat creatures, some to bring items the creatures leave on their corpses
   for you (take them from the corpse's loot window), some to defeat a dungeon's warden; some pay with an item. Storyline quests
   come with their chapter, kingdom quests only to those pledged to a kingdom. `@quests` says where you are.
 - **Fights between players (0.4.30):** towns are safe (only agreed duels, `@duel NAME`); members of different kingdoms may

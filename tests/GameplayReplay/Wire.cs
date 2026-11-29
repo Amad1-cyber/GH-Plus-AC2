@@ -252,6 +252,8 @@ internal static partial class Wire
                 using var r = new AC2Reader(new MemoryStream(call.Args));
                 r.ReadBytes(24); // the object-graph header that wraps the string
                 text = new AC2RE.Definitions.StringInfo(r).literalValue;
+                // Each line ends with a line break for the game's chat window (0.4.33); the checks read the line itself.
+                if (text is not null && text.EndsWith('\n')) text = text[..^1];
             }
             catch (Exception) { }
             if (text is not null) yield return text;
@@ -567,9 +569,26 @@ internal static partial class Wire
     /// The visual ordering stamps of an object's behaviours, modes, attack stories, revival and body updates (0x1007F, 0x10080,
     /// 0x10082, 0x1009F, 0x100A8, 0x100A9: id, instance, stamp), in the order they came. The game orders these by that one stamp.
     /// </summary>
+    /// <summary>
+    /// The visual ordering stamps of every visual update about an object, in order: behaviours, modes, its body, attack stories
+    /// and its public stats (0x1006A, such as the level). They are one sequence (the object description's single stamp).
+    /// </summary>
     public static IEnumerable<ushort> VisualStamps(IEnumerable<byte[]> messages, ulong id) =>
-        messages.Where(p => p.Length >= 16 && U32(p, 0) is 0x1007F or 0x10080 or 0x10082 or 0x1009F or 0x100A8 or 0x100A9 && U64(p, 4) == id)
+        messages.Where(p => p.Length >= 16 && U32(p, 0) is 0x1006A or 0x1007F or 0x10080 or 0x10082 or 0x1009F or 0x100A0 or 0x100A8 or 0x100A9 && U64(p, 4) == id)
             .Select(p => BitConverter.ToUInt16(p, 14));
+
+    /// <summary>The visual ordering stamp an object's description (CreateObject) starts it at, for each description of it.</summary>
+    public static IEnumerable<ushort> CreatedVisualStamps(IEnumerable<byte[]> messages, ulong id) =>
+        messages.Where(p => p.Length >= 16 && U32(p, 0) == CreateObject && U64(p, 4) == id).Select(p => PlayerCreationStamp(p)).OfType<ushort>();
+
+    /// <summary>A player's CreateObject: id, body (VisualDesc), then physics flags 0x8080, instance, visual ordering stamp.</summary>
+    private static ushort? PlayerCreationStamp(byte[] p)
+    {
+        // The physics flags, then the instance and the stamp, then a combat mode (peace 0x40000001 or a 0x41… mode).
+        for (var at = 12; at + 12 <= p.Length; at += 2)
+            if (U32(p, at) == 0x8080u && (U32(p, at + 8) == 0x40000001u || U32(p, at + 8) >> 24 == 0x41)) return BitConverter.ToUInt16(p, at + 6);
+        return null;
+    }
 
     /// <summary>The window layout upload the 2002 game sends (0x8212000E), as recorded from it: a graph with UISaveLocations.</summary>
     public const uint LayoutUploadRequest = 0x8212000E;

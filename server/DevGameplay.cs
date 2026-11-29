@@ -96,6 +96,34 @@ internal sealed partial class GameServer
             client.Send(Script2002.Chat($"Critical hits: {words[1].ToLowerInvariant() switch { "always" => "always", "never" => "never", _ => "by chance" }} (development aid).", 8));
             return true;
         }
+        // @treasure always|off: every kill drops treasure (or by chance again); @treasure LEVEL [GRADE]: one treasure, rolled
+        // as for a creature of that level (or in that grade), straight into the pack. Development aids for the treasure tests.
+        if (words.Length >= 2 && words[0].Equals("@treasure", StringComparison.OrdinalIgnoreCase))
+        {
+            if (words[1].Equals("always", StringComparison.OrdinalIgnoreCase) || words[1].Equals("off", StringComparison.OrdinalIgnoreCase))
+            {
+                _treasureAlways = words[1].Equals("always", StringComparison.OrdinalIgnoreCase);
+                _treasureGrade = _treasureAlways && words.Length >= 3 && int.TryParse(words[2], out var fixedGrade) ? Math.Clamp(fixedGrade, 0, TreasureCatalog.MaximumGrade) : -1;
+                client.Send(Script2002.Chat($"Treasure: {(_treasureAlways ? "every kill" : "by chance")} (development aid).", 8));
+                return true;
+            }
+            if (!uint.TryParse(words[1], out var level) || level is 0 or > 200) { client.Send(Script2002.Chat("@treasure LEVEL [GRADE], or @treasure always|off.")); return true; }
+            if (character.Items.Count(i => i.Equipped == 0) >= 42) { client.Send(Script2002.Chat("Your backpack is full.")); return true; }
+            var forced = words.Length >= 3 && int.TryParse(words[2], out var g) ? Math.Clamp(g, 0, TreasureCatalog.MaximumGrade) : -1;
+            if (_world!.Population.Treasure.Roll(level, character, 0, Random.Shared) is not { } rolled)
+            { client.Send(Script2002.Chat("No treasure suits that level.")); return true; }
+            var grade = forced >= 0 ? forced : rolled.Grade;
+            var given = new SavedItem { Id = NextCharacterItemId(character), Entity = rolled.Item.Entity, Visual = rolled.Item.Visual,
+                Implement = rolled.Item.Implement, Mask = rolled.Item.Mask, Hand = rolled.Item.Hand,
+                Name = TreasureCatalog.GradedName(rolled.Item.Name, grade), LootGrade = grade };
+            given.TakeDefinitionFrom(rolled.Item);
+            character.Items.Add(given);
+            _characters.Save();
+            client.Send(Script2002.Item(character, given));
+            client.Send(Script2002.Initialize(character));
+            client.Send(Script2002.Chat($"You are given {given.Name} (treasure grade {grade}, entity 0x{given.Entity:X8}; development aid).", 8));
+            return true;
+        }
         // @item 47000FDC: a copy of an installed item definition in the pack (clothing, armour, the loot catalogue), for
         // testing what the game does with it. The item is made exactly as loot is.
         if (words.Length == 2 && words[0].Equals("@item", StringComparison.OrdinalIgnoreCase))

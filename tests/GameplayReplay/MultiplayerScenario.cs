@@ -51,6 +51,15 @@ internal static class MultiplayerScenario
         a.SceneRenderingComplete(); Settle(1.2);
         b.SceneRenderingComplete();
         Check(WaitBoth(() => CreatedFor(a, idB.id) && CreatedFor(b, idA.id), 4), "each player is shown the other's avatar");
+        // One visual sequence per character, shared by everyone who sees it (0.4.33): B is given A's number where it stands, and
+        // the level that follows takes the next one, for A as well, so neither A's game nor B's sees a gap or a repeat.
+        Settle(0.6);
+        var ownA = Wire.VisualStamps(a.Transcript, idA.id).ToList();
+        var startB = Wire.CreatedVisualStamps(b.Transcript, idA.id).FirstOrDefault();
+        var seenB = Wire.VisualStamps(b.Transcript, idA.id).ToList();
+        Check(ownA.Count >= 2 && ownA.SequenceEqual(Enumerable.Range(1, ownA.Count).Select(i => (ushort)i)) &&
+              seenB.Count >= 1 && seenB.SequenceEqual(Enumerable.Range(startB + 1, seenB.Count).Select(i => (ushort)i)) && seenB.All(ownA.Contains),
+            $"A's visual updates run 1, 2, 3… for A ({string.Join(", ", ownA)}); B, shown A at {startB}, gets the next ones ({string.Join(", ", seenB)})");
         Check(b.Transcript.Count(p => p.Length >= 4 && BitConverter.ToUInt32(p, 0) == 0x10068) >= 2,
             "B receives A's player description as well as its own");
         IEnumerable<ulong> ItemsOfA(ReplayClient viewer) =>

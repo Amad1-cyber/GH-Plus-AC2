@@ -355,6 +355,18 @@ internal static class CombatScenario
             foreach (var h in hits) { left -= h; expected.Add(left); }
             Check(series.SequenceEqual(expected), $"the creature's health updates follow each hit: {string.Join(" > ", series)}");
 
+            // The damage number over the creature (0.4.33, your "damage counter points"): one story per hit on the creature, in the
+            // 2002 layout (PhysicsStory flags 2 and the attacker, one StoryHookData of type 1: the creature, result 0x40000008,
+            // minus the damage), 52 bytes.
+            var stories = log.Where(p => p.Length == 52 && BitConverter.ToUInt32(p, 0) == 0x100A8 && BitConverter.ToUInt64(p, 4) == c.Iid &&
+                    BitConverter.ToUInt32(p, 16) == 2 && BitConverter.ToUInt64(p, 20) == playerId && BitConverter.ToUInt32(p, 28) == 1 &&
+                    BitConverter.ToUInt32(p, 32) == 0x981 && BitConverter.ToUInt64(p, 36) == c.Iid && BitConverter.ToUInt32(p, 44) == 0x40000008)
+                .Select(p => -BitConverter.ToInt32(p, 48)).ToList();
+            Check(stories.SequenceEqual(hits.Select(h => (int)h)), $"each hit floats its damage over the creature ({string.Join(", ", stories)})");
+            var creatureStamps = Wire.VisualStamps(log, c.Iid).ToList();
+            Check(creatureStamps.Count >= hits.Count * 2 && creatureStamps.Zip(creatureStamps.Skip(1)).All(p => p.Second == (ushort)(p.First + 1)),
+                $"the creature's visual updates (damage stories, health, swings, death) run on one sequence without a gap ({creatureStamps.First()}..{creatureStamps.Last()})");
+
             // Only the blows of the creature being fought: another creature that wanders in and joins hits for its own damage.
             var kill = chats.Select(t => Regex.Match(t, @"^You defeated (?<name>.+?)(?:,| and) earned (?<xp>\d+) experience")).FirstOrDefault(m => m.Success);
             var foe = kill?.Groups["name"].Value ?? "";
