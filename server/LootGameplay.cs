@@ -1,0 +1,275 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Single-item pickup follows the real 6330 request recorded on 2026-11-28 and its own inventory scripts.
+// The other container actions retain the reference layouts until captured from the 2002 game.
+using AC2RE.Definitions;
+
+namespace MODAC2.Server;
+
+internal readonly record struct LootRequest(uint Function, ulong Container, ulong Player, ulong? Item)
+{
+    public uint SourceSlot { get; init; }
+    public uint TargetSlot { get; init; }
+    public byte[]? MoveData { get; init; }
+    public ulong? UseTarget { get; init; }
+
+    private const uint Open = 0x820E000C, Close = 0x820E0047, Take = 0x820E0036,
+        TakeAll = 0x820E0068, Transmute = 0x820E006C;
+
+    public static bool LooksLikeLoot(uint function, byte[] bytes) =>
+        function is Open or Close or TakeAll or Transmute ||
+        function == Take && bytes.Length >= 88 && Word(bytes, 24) == 42 && (Word(bytes, 84) >> 16) == 0x8140;
+
+    public static bool TryRead(uint function, byte[] bytes, out LootRequest request)
+    {
+        request = default;
+        if (function is Open or Close)
+        {
+            if (bytes.Length != 12 || Word(bytes, 0) != 2) return false;
+            var container = Identity(bytes, 4);
+            if (container is 0 or ulong.MaxValue) return false;
+            request = new LootRequest(function, container, 0, null);
+            return true;
+        }
+
+        if (function == TakeAll)
+        {
+            if (bytes.Length != 100 || !Words(bytes, 0, [5, 1, 1, 0x44000100, 0, 0x20EF0000, 14])) return false;
+            var f = Enumerable.Range(0, 14).Select(i => Word(bytes, 28 + i * 4)).ToArray();
+            var container = Pair(f, 6); var player = Pair(f, 12);
+            var expected = new uint[14]; expected[2] = 1; expected[8] = uint.MaxValue; expected[11] = uint.MaxValue;
+            foreach (var i in new[] { 6, 7, 12, 13 }) expected[i] = f[i];
+            byte[] tags = [2, 2, 2, 2, 2, 2, 0x82, 0xCD, 1, 2, 2, 1, 0x82, 0xCD];
+            if (!f.SequenceEqual(expected) || !Tags(bytes, 84, tags) || bytes[98] != 0 || bytes[99] != 0 ||
+                container is 0 or ulong.MaxValue || container == player || player is 0 or ulong.MaxValue) return false;
+            request = new LootRequest(function, container, player, null);
+            return true;
+        }
+
+        if (function == Transmute)
+        {
+            if (bytes.Length != 104 || !Words(bytes, 0, [5, 1, 1, 0x44000100, 0, 0x234B0000, 15])) return false;
+            var f = Enumerable.Range(0, 15).Select(i => Word(bytes, 28 + i * 4)).ToArray();
+            var container = Pair(f, 8); var player = Pair(f, 13);
+            var expected = new uint[15]; expected[2] = uint.MaxValue; expected[3] = 1; expected[10] = uint.MaxValue;
+            foreach (var i in new[] { 8, 9, 13, 14 }) expected[i] = f[i];
+            byte[] tags = [2, 2, 1, 2, 2, 2, 2, 2, 0x82, 0xCD, 1, 2, 2, 0x82, 0xCD];
+            if (!f.SequenceEqual(expected) || !Tags(bytes, 88, tags) || bytes[103] != 0 ||
+                container is 0 or ulong.MaxValue || container == player || player is 0 or ulong.MaxValue) return false;
+            request = new LootRequest(function, container, player, null);
+            return true;
+        }
+
+        // One 42-word InvMoveDesc (not the later client's 51). Graph ids belong to the client and vary per request.
+        if (function != Take || bytes.Length != 240 || !Words(bytes, 0, [5, 1]) || Word(bytes, 8) is 0 or uint.MaxValue ||
+            !Words(bytes, 12, [0x44000100, 0, 0x01F80000, 42]) || bytes[238] != 0 || bytes[239] != 0) return false;
+        var fields = Enumerable.Range(0, 42).Select(i => Word(bytes, 28 + i * 4)).ToArray();
+        var identitySlots = new HashSet<int> { 2, 7, 13, 23, 26, 29, 35 };
+        for (var i = 0; i < 42; i++)
+        {
+            var tag = bytes[196 + i];
+            if (identitySlots.Contains(i) ? tag is not (0x82 or 0x84) :
+                identitySlots.Contains(i - 1) ? tag != 0xCD : tag is not (2 or 4)) return false;
+        }
+        var owner = Pair(fields, 2); var source = Pair(fields, 13); var item = Pair(fields, 35);
+        // Only a whole single item from a creature into the player's pack is supported here. Client metadata never
+        // grants an item: ownership, source ordinal, distance, contents and capacity are checked against server state.
+        if (Pair(fields, 7) != owner || Pair(fields, 29) != source || Pair(fields, 23) != item ||
+            Pair(fields, 26) != owner || fields[1] >= 32 || fields[32] != fields[1] ||
+            fields[9] >= 42 || fields[19] != fields[9] || fields[41] != fields[9] ||
+            fields[10] != 0x24 || fields[12] != 0x1F || fields[18] != 1 || fields[21] != 1 ||
+            fields[33] != 0 || fields[37] != 0 || fields[38] != 1 || fields[39] != 0 ||
+            source is 0 or ulong.MaxValue || source == owner || owner is 0 or ulong.MaxValue ||
+            item is 0 or ulong.MaxValue || item == owner || item == source) return false;
+        request = new LootRequest(function, source, owner, item) {
+            SourceSlot = fields[1], TargetSlot = fields[9], MoveData = (byte[])bytes.Clone()
+        };
+        return true;
+    }
+
+    private static uint Word(byte[] data, int offset) => BitConverter.ToUInt32(data, offset);
+    private static ulong Identity(byte[] data, int offset) => BitConverter.ToUInt64(data, offset);
+    private static ulong Pair(uint[] data, int offset) => data[offset] | ((ulong)data[offset + 1] << 32);
+    private static bool Words(byte[] data, int offset, uint[] expected) =>
+        data.Length >= offset + expected.Length * 4 && expected.Select((value, index) => Word(data, offset + index * 4) == value).All(value => value);
+    private static bool Tags(byte[] data, int offset, byte[] expected) =>
+        data.Length >= offset + expected.Length && data.AsSpan(offset, expected.Length).SequenceEqual(expected);
+}
+
+internal sealed class PendingCorpseLoot(ulong owner, List<SavedItem> items)
+{
+    public ulong Owner { get; } = owner;
+    public List<SavedItem> Items { get; } = items;
+}
+
+internal sealed partial class GameServer
+{
+    private readonly Dictionary<ulong, PendingCorpseLoot> _corpseLoot = new();
+    private ulong _nextCorpseItem;
+
+    private int DropCorpseLoot(WorldActor actor, SavedCharacter owner)
+    {
+        if (_corpseLoot.Count >= 4096 || _world is null) return 0;
+        var population = _world.Population;
+        // Its own observed table, else its kin's (Kingsland's rule for the kinds the captures never saw drop anything).
+        if (!population.LootBundles.TryGetValue(actor.Entity, out var table) &&
+            !(population.LootKin.TryGetValue(actor.Entity, out var kin) && population.LootBundles.TryGetValue(kin, out table)))
+            return 0;
+        var total = table.Sum(bundle => (long)bundle.Weight);
+        if (total <= 0) return 0;
+        // One draw from the table; a community event with more loot draws again (LiveWorldGameplay.cs), at most 8 items.
+        var chosen = new List<SavedItem>();
+        for (var draw = 0; draw < CommunityLoot() && chosen.Count < 8; draw++)
+        {
+            var roll = Random.Shared.NextInt64(total);
+            ObservedLootBundle selected = table[^1];
+            foreach (var bundle in table)
+            {
+                if (roll < bundle.Weight) { selected = bundle; break; }
+                roll -= bundle.Weight;
+            }
+            chosen.AddRange(selected.Items.Take(8 - chosen.Count));
+        }
+        var items = chosen.Select(template =>
+        {
+            var item = new SavedItem {
+                Id = 0x8191000000000000UL | (++_nextCorpseItem & 0x0000FFFFFFFFFFFFUL),
+                Entity = template.Entity, Visual = template.Visual, Implement = template.Implement,
+                Mask = template.Mask, Hand = template.Hand, Name = template.Name
+            };
+            item.TakeDefinitionFrom(template);
+            return item;
+        }).ToList();
+        _corpseLoot[actor.Id] = new PendingCorpseLoot(owner.Id, items);
+        return items.Count;
+    }
+
+    private void RemoveCorpseLoot(ulong id)
+    {
+        if (!_corpseLoot.Remove(id, out var reward)) return;
+        foreach (var client in _clients.Values.Where(client => client.Playing?.Id == reward.Owner))
+        {
+            foreach (var item in reward.Items) client.Send(DestroyObject(item.Id));
+            client.Send(Script2002.ClosedLoot(id));
+        }
+    }
+
+    private void OpenCorpse(Connection client, WorldActor actor)
+    {
+        if (client.Playing is not { } character || character.Health == 0)
+        { client.Send(Script2002.Chat("You must be alive to loot a creature.")); return; }
+        if (actor.Health != 0 || WorldPopulation.Distance(Position(character), actor.At) > 4)
+        { client.Send(Script2002.Chat("Move within four meters of a defeated creature to loot it.")); return; }
+        if (!_corpseLoot.TryGetValue(actor.Id, out var reward) || reward.Owner != character.Id)
+        { client.Send(Script2002.Chat("This creature has no loot available to you.")); return; }
+
+        foreach (var item in reward.Items) client.Send(Script2002.CorpseItem(actor, item));
+        client.Send(Script2002.OpenedLoot(actor.Id, reward.Items.Select(item => item.Id)));
+    }
+
+    private bool UseCorpseItem(Connection client, ulong itemId, ulong useTarget)
+    {
+        if (itemId >> 48 != 0x8191) return false;
+        var character = client.Playing!;
+        var corpse = _corpseLoot.FirstOrDefault(pair => pair.Value.Items.Any(item => item.Id == itemId));
+        if (corpse.Value is null)
+        {
+            client.Send(Script2002.ItemUsed(character.Id, itemId, useTarget));
+            client.Send(Script2002.Chat("That corpse item is no longer available."));
+            return true;
+        }
+        var source = (uint)corpse.Value.Items.FindIndex(item => item.Id == itemId);
+        var target = (uint)character.Items.Count(item => item.Equipped == 0);
+        // A double-click sends UsageDesc instead of InvMoveDesc. Supply the same checked move completion, then finish
+        // the use while the old corpse object still exists so the game can clear its busy state.
+        HandleLootRequest(client, new LootRequest(0x820E0036, corpse.Key, character.Id, itemId) {
+            SourceSlot = source, TargetSlot = target, UseTarget = useTarget,
+            MoveData = Script2002.CorpsePickup(character.Id, corpse.Key, itemId, source, target)
+        });
+        return true;
+    }
+
+    private void HandleLootRequest(Connection client, LootRequest request)
+    {
+        if (request.Function == 0x820E0047)
+        { client.Send(Script2002.ClosedLoot(request.Container)); return; }
+        if (request.Function == 0x820E006C)
+        { client.Send(Script2002.Chat("Transmuting corpse loot is not implemented.")); return; }
+        if (client.Playing is not { } character || character.Health == 0 || request.Player != 0 && request.Player != character.Id ||
+            !_corpseLoot.TryGetValue(request.Container, out var reward) || reward.Owner != character.Id ||
+            !_world!.Population.Actors.TryGetValue(request.Container, out var actor) || actor.Health != 0 ||
+            !client.Visible.Contains(request.Container) || WorldPopulation.Distance(Position(character), actor.At) > 4)
+        { RejectLoot(client, request, "This loot request is no longer valid."); return; }
+
+        if (request.Function == 0x820E000C)
+        {
+            foreach (var item in reward.Items) client.Send(Script2002.CorpseItem(actor, item));
+            client.Send(Script2002.OpenedLoot(actor.Id, reward.Items.Select(item => item.Id)));
+            return;
+        }
+
+        var pending = request.Item is { } itemId
+            ? reward.Items.Where(item => item.Id == itemId).ToArray()
+            : reward.Items.ToArray();
+        if (pending.Length == 0)
+        { RejectLoot(client, request, "There is no loot left in this container."); return; }
+        if (request.MoveData is not null && (request.SourceSlot >= reward.Items.Count || reward.Items[(int)request.SourceSlot].Id != request.Item))
+        { RejectLoot(client, request, "The corpse contents have changed. Open it again before taking the item."); return; }
+
+        var collected = 0;
+        foreach (var item in pending)
+        {
+            if (character.Items.Count(candidate => candidate.Equipped == 0) >= 42)
+            { RejectLoot(client, request, "Your backpack is full. The remaining loot stays on the creature."); break; }
+            var owned = new SavedItem {
+                Id = NextCharacterItemId(character), Entity = item.Entity, Visual = item.Visual,
+                Implement = item.Implement, Mask = item.Mask, Hand = item.Hand, Name = item.Name
+            };
+            owned.TakeDefinitionFrom(item);
+            var packSlot = request.MoveData is null ? character.Items.Count(candidate => candidate.Equipped == 0)
+                : (int)Math.Min(request.TargetSlot, (uint)character.Items.Count(candidate => candidate.Equipped == 0));
+            character.Items.Add(owned);
+            if (request.MoveData is not null) PutInBag(character, owned, packSlot);
+            _characters.Save();
+            reward.Items.Remove(item);
+            client.Send(Script2002.Item(character, owned));
+            // The client's MoveItem_Done removes the original from the corpse list and adds splitItemID to the pack.
+            // The new object must exist before that call; the original must still exist until the call has run.
+            if (request.MoveData is not null) client.Send(Script2002.LootMoved(request, owned, (uint)packSlot));
+            if (request.UseTarget is { } target) client.Send(Script2002.ItemUsed(character.Id, item.Id, target));
+            client.Send(DestroyObject(item.Id));
+            var remaining = reward.Items.Select(left => left.Id).ToArray();
+            client.Send(remaining.Length == 0 ? Script2002.ClosedLoot(request.Container) : Script2002.OpenedLoot(request.Container, remaining));
+            collected++;
+        }
+        if (collected > 0)
+        {
+            if (request.MoveData is null) client.Send(Script2002.Initialize(character));
+            client.Send(Script2002.Chat(collected == 1 ? "Loot collected." : $"Collected {collected} loot items." , 8));
+        }
+        if (reward.Items.Count == 0) _corpseLoot.Remove(request.Container);
+    }
+
+    private static void RejectLoot(Connection client, LootRequest request, string reason)
+    {
+        if (request.MoveData is not null) client.Send(Script2002.LootMoved(request, error: 1032));
+        if (request.UseTarget is { } target) client.Send(Script2002.ItemUsed(client.Playing!.Id, request.Item!.Value, target));
+        client.Send(Script2002.Chat(reason));
+    }
+
+    private static ulong NextCharacterItemId(SavedCharacter character)
+    {
+        // Existing starter gear uses the low byte for a slot; the next available id in this
+        // namespace is selected against the saved inventory to avoid reusing a removed item.
+        var sequence = character.Items.Select(item => item.Id & 0xFF).DefaultIfEmpty(0UL).Max() + 1;
+        while (sequence <= byte.MaxValue)
+        {
+            var id = 0x8180000000000000UL | ((character.Id & 0xFFFFFFFFUL) << 8) | sequence;
+            if (character.Items.All(item => item.Id != id)) return id;
+            sequence++;
+        }
+        ulong fallback;
+        do fallback = 0x8130000000000000UL | (ulong)Random.Shared.NextInt64(1, 1L << 48);
+        while (character.Items.Any(item => item.Id == fallback));
+        return fallback;
+    }
+}

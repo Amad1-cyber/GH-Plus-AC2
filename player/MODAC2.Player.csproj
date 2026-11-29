@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>MOD-AC2S Player</AssemblyName>
+    <RootNamespace>MODAC2.Player</RootNamespace>
+    <Product>MOD-AC2S Player</Product>
+    <AssemblyTitle>MOD-AC2S Player</AssemblyTitle>
+    <Description>MOD-AC2S Player: sign in to a Kingsland world and play Asheron's Call 2: Fallen Kings (no hosting)</Description>
+    <ApplicationIcon>..\src\Assets\modac2.ico</ApplicationIcon>
+    <!-- The version is the launcher's (src\MODAC2.csproj), so a release bumps it in one place; the build count is build.number's. -->
+    <VersionPrefix>$([System.Text.RegularExpressions.Regex]::Replace($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\src\MODAC2.csproj')), '(?s)^.*?&lt;VersionPrefix&gt;([^&lt;]+)&lt;/VersionPrefix&gt;.*$', '$1'))</VersionPrefix>
+    <BuildNumber Condition="'$(BuildNumber)' == ''">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\build.number').Trim())</BuildNumber>
+    <FileVersion>$(VersionPrefix).$(BuildNumber)</FileVersion>
+    <InformationalVersion>$(VersionPrefix)+build.$(BuildNumber)</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+  <!-- The joining bridge, compiled in from the server's source (so this program holds no server), and the launcher's look. -->
+  <ItemGroup>
+    <Compile Include="..\server\Tunnel\TunnelClient.cs" Link="Linked\TunnelClient.cs" />
+    <Compile Include="..\server\Tunnel\BridgeAuth.cs" Link="Linked\BridgeAuth.cs" />
+    <Compile Include="..\server\Tunnel\AccountPasswords.cs" Link="Linked\AccountPasswords.cs" />
+    <Compile Include="..\server\Tunnel\TunnelLink.cs" Link="Linked\TunnelLink.cs" />
+    <Compile Include="..\src\Palette.cs" Link="Linked\Palette.cs" />
+    <Compile Include="..\src\Crest.cs" Link="Linked\Crest.cs" />
+  </ItemGroup>
+
+  <!-- AC2RE (MIT): BridgeAuth reads the game's login datagram with it. -->
+  <ItemGroup>
+    <ProjectReference Include="..\third_party\ac2re\src\AC2RE-master\src\AC2RE.Definitions\AC2RE.Definitions.csproj" />
+  </ItemGroup>
+
+</Project>

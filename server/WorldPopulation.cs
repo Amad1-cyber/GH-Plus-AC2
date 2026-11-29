@@ -1,0 +1,710 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Placement metadata and basic native object framing follow Pyrealium.
+using System.Globalization;
+using System.Text.Json;
+using AC2RE.Definitions;
+using StringInfo = AC2RE.Definitions.StringInfo;
+
+namespace MODAC2.Server;
+
+internal sealed class WorldActor
+{
+    public ulong Id;
+    public uint Entity, Visual, Type;
+    public Placement At = null!;
+    public Placement SpawnAt = null!;
+    public float[] Orientation = [1, 0, 0, 0];
+    public float Scale = 1;
+    public string Name = "";
+    public StringInfo? NativeName;
+    public uint Maximum = 100, Health = 100, Damage = 5, Level = 1, Xp = 10;
+
+    /// <summary>
+    /// How far (metres) the creature notices a player, and how far from its spawn point it will chase one (0: no limit beyond
+    /// the general one). Both come from the recovered creature profile.
+    /// </summary>
+    public float Perception, Homesick, NextAggroCheck;
+    public bool IsCreature => (Type & 0xFFFF0000) == 0x10000 && (Type & 0xFFFF) == 0x4F;
+    public bool IsNpc => (Type & 0xFFFF) == 0x4F && !IsCreature;
+    public bool IsPortal => Type == 0x70081;
+    public bool IsLifestone => Type == 0x50081;
+    public float RespawnAt, NextAttack;
+    /// <summary>Effects of players' skills at work on the creature (damage over time), and until when it is stunned.</summary>
+    public List<ActiveEffect> Effects = new();
+    public float StunnedUntil;
+    public ulong Attacker;
+    public ushort Instance = 1;
+    public ushort VisualStamp;
+    public uint Mode = 0x40000001;
+    public Placement? Destination;
+    /// <summary>A dungeon's exit portal: one place per portal hall; the traveller goes to the hall nearest their own town.</summary>
+    public List<(string Hall, Placement At)>? HallExits;
+    public uint RequiredLevel = 1;
+    public uint StoreTemplate;
+    /// <summary>The object's own text from the installed data (stat 258, Description): a teaching stone's lesson.</summary>
+    public string Description = "";
+    /// <summary>Made by a world event (a raider or a roaming boss): it does not come back after it dies or the event ends.</summary>
+    public bool Temporary;
+    /// <summary>The dungeon this creature is the warden (boss) of, or null (see DungeonBossGameplay.cs).</summary>
+    public string? WardenOf;
+    /// <summary>The vault glyph this creature hoards and may drop; the glyph a vault's entrance opens for (VaultGlyphs.cs).</summary>
+    public string? Glyph, RequiredGlyph;
+    public List<string> Topics = new();
+    public List<StoreOffer> StoreOffers = new();
+    // Original content identity stays on the server when a later NPC needs a compatible 2002 entity on the wire.
+    public uint NpcSourceEntity;
+    public string NpcOrigin = "", NpcRole = "";
+    public bool RebuiltNpc;
+    public byte[]? NpcVisual;
+
+    public RawMessage Create() => new(Op.CreateObject, OrderingType.UNORDERED, Script2002.Build(data =>
+    {
+        data.Write(Id);
+        if (NpcVisual is not null) data.Write(NpcVisual);
+        else { data.Write(2u); data.Write(Visual); }
+        data.Write(0x8080u); data.Write(Instance); data.Write(VisualStamp); data.Write(Mode);
+        data.Write(At.Cell); data.Write(At.X); data.Write(At.Y); data.Write(At.Z);
+        foreach (var value in Orientation) data.Write(value);
+        data.Write(0UL);
+        data.Write(0x02000086u); // entity, selectable bitfield, localized name and scale
+        data.Write(Entity); data.Write(2u);
+        (NativeName ?? new StringInfo(Name)).write(data);
+        data.Write(Scale);
+    }));
+}
+
+internal sealed class WorldPopulation
+{
+    public Dictionary<ulong, WorldActor> Actors { get; } = new();
+    public Dictionary<uint, SkillDefinition> Skills { get; } = new();
+    /// <summary>The effects the skills name that this server applies (heals, damage, over time, stuns), by record.</summary>
+    public Dictionary<uint, SkillEffect> Effects { get; } = new();
+    /// <summary>The rooms of the dungeons that have something placed in them (see <see cref="DungeonCells"/>).</summary>
+    public DungeonCells Dungeons { get; private set; } = new();
+    public Dictionary<uint, SkillAdvancement> SkillAdvancement { get; } = new();
+    public AnimationCatalog Animations { get; private set; } = null!;
+    public SurfacePlacement Surfaces { get; private set; } = null!;
+    public int SurfaceAdjusted { get; private set; }
+    public List<ulong> SurfaceUnresolved { get; } = new();
+    /// <summary>Placements brought down from a roof, rock or treetop to the ground (SurfacePlacement.PlaceCaptured): id, name, metres, cell.</summary>
+    public List<(ulong Id, string Name, float Metres, uint Cell)> SurfaceLowered { get; } = new();
+    public List<HuntQuest> HuntQuests { get; } = new();
+    /// <summary>Every dungeon with its portals (see <see cref="DungeonPortals"/>).</summary>
+    public List<DungeonPortals.Dungeon> DungeonList { get; private set; } = new();
+    /// <summary>The vaults' glyphs (see <see cref="VaultGlyphs"/>).</summary>
+    public VaultGlyphs Glyphs { get; private set; } = new();
+    /// <summary>The live world's content updates (see <see cref="LiveWorld"/>).</summary>
+    public LiveWorld Live { get; private set; } = LiveWorld.Empty;
+    /// <summary>Hunts whose giver is placed but whose creatures the 2002 world does not have.</summary>
+    public List<HuntQuest> HuntsWithoutTargets { get; } = new();
+
+    /// <summary>An NPC's own identity: the original entity of a reconstructed NPC, else the entity it is.</summary>
+    public static uint NpcIdentity(WorldActor npc) => npc.NpcSourceEntity != 0 ? npc.NpcSourceEntity : npc.Entity;
+    public Dictionary<uint, List<ObservedLootBundle>> LootBundles { get; } = new();
+    /// <summary>A creature kind without an observed table → the kind whose table it drops from (Kingsland's rule: kin, else level).</summary>
+    public Dictionary<uint, uint> LootKin { get; } = new();
+    public int LootByKinKinds { get; private set; }
+    /// <summary>Words that say nothing about a creature's kind ("Brave Crawlspace Vermin" is a Vermin, not a "Brave").</summary>
+    private static readonly HashSet<string> LootKinIgnored = new(StringComparer.OrdinalIgnoreCase)
+        { "Brave", "Elder", "Young", "Old", "Great", "Greater", "Lesser", "Dread", "Dark", "Lost", "Wild", "Giant", "Small", "Large", "the", "of" };
+    public HashSet<uint> TradeableItems { get; } = new();
+    public Dictionary<uint, SavedItem> ItemTemplates { get; } = new();
+    public NpcPopulation.Coverage NpcCoverage { get; private set; } = new(0, 0, 0, 0);
+    public SavedItem? HealthPotion { get; private set; }
+    public Dictionary<SpeciesType, List<SavedItem>> Weapons { get; } = new();
+    private readonly Dictionary<uint, List<WorldActor>> _blocks = new();
+    internal static uint Hex(string? value) => Convert.ToUInt32((value ?? "0").Replace("0x", ""), 16);
+    private static ulong LongHex(string? value) => Convert.ToUInt64((value ?? "0").Replace("0x", ""), 16);
+    private static string? S(JsonElement row, string key) => row.TryGetProperty(key, out var value) && value.ValueKind != JsonValueKind.Null ? value.ToString() : null;
+    private static float F(JsonElement row, string key, float fallback = 0) => float.TryParse(S(row, key), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : fallback;
+    private static uint U(JsonElement row, string key, uint fallback = 0) => uint.TryParse(S(row, key), out var value) ? value : fallback;
+
+    public static WorldPopulation Load(string gameDirectory)
+    {
+        var population = new WorldPopulation();
+        var path = Path.Combine(AppContext.BaseDirectory, "content", "world.json");
+        if (!File.Exists(path)) { Log.Warn("No content/world.json found: world population is unavailable."); return population; }
+        using var document = JsonDocument.Parse(File.ReadAllBytes(path));
+        using var portal = new DatReader(Path.Combine(gameDirectory, "portal.dat"));
+        using var cells = new DatReader(Path.Combine(gameDirectory, "cell_1.dat"));
+        using var language = new DatReader(Path.Combine(gameDirectory, "local_English.dat"));
+        population.HealthPotion = LoadDevelopmentPotion(portal);
+        var qualities = new Dictionary<uint, CBaseQualities?>();
+        var names = new Dictionary<uint, StringTable?>();
+        string Lookup(StringInfo info)
+        {
+            if (info.literalValue is not null) return info.literalValue;
+            if (!names.TryGetValue(info.tableDid.id, out var table))
+            {
+                table = null;
+                if (language.contains(info.tableDid))
+                    try { using var reader = new AC2Reader(new MemoryStream(language.readFileBytes(info.tableDid))); table = new StringTable(reader); }
+                    catch (Exception) { /* Some localized tables use unsupported layouts. */ }
+                names[info.tableDid.id] = table;
+            }
+            return table?.strings.GetValueOrDefault(info.stringId)?.strings.FirstOrDefault() ?? "";
+        }
+        // A weapon's name is a template such as "{{item}} " whose blanks are variables, themselves strings
+        // (the base name lives in another table). Fill them in so the text reads as a name: "Short Bow", not "{{item}} ".
+        // Strings carry small grammar tags the game interprets itself, such as "Sapling Bow[E]"; the server's own text drops them.
+        string Resolve(StringInfo? info) =>
+            System.Text.RegularExpressions.Regex.Replace(Expand(info, 0), @"\s*\[[A-Za-z]{1,4}\]", "").Trim();
+        string Expand(StringInfo? info, int depth)
+        {
+            if (info is null || depth > 4) return "";
+            var template = Lookup(info);
+            if (!template.Contains("{{")) return template;
+            var values = (info.variables ?? new()).Values
+                .Select(v => Expand(v.valString, depth + 1)).Where(text => text.Trim().Length > 0).ToList();
+            var next = 0;
+            var filled = System.Text.RegularExpressions.Regex.Replace(template, @"\{\{[^}]*\}\}", _ => next < values.Count ? values[next++] : "");
+            return System.Text.RegularExpressions.Regex.Replace(filled, @"\s+", " ").Trim();
+        }
+        var combat = document.RootElement.GetProperty("creatures").EnumerateArray()
+            .Where(r => S(r, "entity") is { Length: > 0 })
+            .GroupBy(r => Hex(S(r, "entity"))).ToDictionary(g => g.Key, g => g.Last());
+        var npcProfiles = document.RootElement.GetProperty("npcDialogue").GetProperty("profiles").EnumerateArray()
+            .Where(r => U(r, "entity") != 0)
+            .GroupBy(r => U(r, "entity")).ToDictionary(g => g.Key, g => g.Last());
+        var skipped = 0;
+        var ownLooks = new HashSet<ulong>();
+        // One placement row checked against the installed data, with the name the installed data gives it; null when the
+        // 2002 game cannot show it.
+        (WorldActor Actor, string Installed)? Place(JsonElement row)
+        {
+            var entity = Hex(S(row, "entity")); var visual = Hex(S(row, "visual")); var cell = Hex(S(row, "cell"));
+            var cellRecord = (cell & 0xFFFF) < 0x100 ? (cell & 0xFFFF0000) | 0xFFFF : cell;
+            if (!portal.contains(new DataId(entity)) || !cells.contains(new DataId(cellRecord))) return null;
+            if (!qualities.TryGetValue(entity, out var quality))
+            {
+                quality = null;
+                var id = new DataId(0x81000000 | (entity & 0xFFFFFF));
+                if (portal.contains(id))
+                    try { using var reader = new AC2Reader(new MemoryStream(portal.readFileBytes(id))); quality = new CBaseQualities(reader); }
+                    catch (Exception) { /* Never apply a guessed quality layout. */ }
+                qualities[entity] = quality;
+            }
+            if (quality is null) return null;
+            // The look the capture saw, when the installed data has it; otherwise the object's own installed look. A later
+            // client drew some 2002 objects with models the 2002 game does not have.
+            var ownLook = false;
+            if (!portal.contains(new DataId(visual)))
+            {
+                visual = OwnVisual(portal, quality);
+                if (visual == 0) return null;
+                ownLook = true;
+            }
+            uint Stat(uint key, uint fallback) => quality.ints?.TryGetValue((IntStat)key, out var value) == true && value > 0 ? (uint)value : fallback;
+            var storeTemplate = quality.dids?.TryGetValue((DataIdStat)312, out var storeDid) == true ? storeDid.id : 0;
+            var actor = new WorldActor {
+                Id = LongHex(S(row, "iid")), Entity = entity, Visual = visual, Type = Stat(0x14, 1),
+                At = new Placement(cell, F(row, "x"), F(row, "y"), F(row, "z"), 0),
+                Orientation = [F(row, "qw", 1), F(row, "qx"), F(row, "qy"), F(row, "qz")],
+                Scale = F(row, "scale", 1), NativeName = quality.weenieDesc?.name,
+                // A capture's "%hash%" name is an unresolved string reference, not a name.
+                Name = S(row, "name") is { Length: > 0 } name && name != "-" && !name.StartsWith('%') ? name : Resolve(quality.weenieDesc?.name),
+                Level = Stat(0x12E, 1), Maximum = Stat(0x100, 100), StoreTemplate = storeTemplate
+            };
+            actor.SpawnAt = actor.At;
+            if (actor.Scale is <= 0 or > 100 || !float.IsFinite(actor.Scale)) actor.Scale = 1;
+            if (actor.Name.Length == 0) actor.Name = actor.IsCreature ? "Creature" : actor.IsPortal ? "Portal" : actor.IsNpc ? "Citizen" : "World object";
+            if (combat.TryGetValue(entity, out var profile))
+            {
+                actor.Maximum = U(profile, "health", actor.Maximum); actor.Damage = U(profile, "damage", 5);
+                actor.Xp = U(profile, "xp", 10); actor.Level = U(profile, "level", actor.Level);
+                actor.Perception = F(profile, "perception"); actor.Homesick = F(profile, "homesick");
+            }
+            if (actor.IsNpc && npcProfiles.TryGetValue(entity, out var npcProfile) && npcProfile.TryGetProperty("topics", out var topics))
+                actor.Topics = topics.EnumerateArray()
+                    .Where(topic => S(topic, "kind") == "information_only")
+                    .Select(topic => S(topic, "text"))
+                    .Where(text => !string.IsNullOrWhiteSpace(text))
+                    .Select(text => text!)
+                    .ToList();
+            actor.Maximum = Math.Max(1, actor.Maximum); actor.Health = actor.Maximum;
+            // What the object says about itself (stat 258): a teaching stone's lesson, a kingdom stone's purpose. The 2002
+            // release left some stones with a developer placeholder, which is not repeated to players.
+            var description = quality.stringInfos?.TryGetValue((StringInfoStat)258, out var described) == true ? Resolve(described) : "";
+            actor.Description = description.StartsWith("DUMMY TEXT", StringComparison.OrdinalIgnoreCase) ? "" : description;
+            if (!float.IsFinite(actor.At.X) || !float.IsFinite(actor.At.Y) || !float.IsFinite(actor.At.Z)) return null;
+            if (ownLook) ownLooks.Add(actor.Id);
+            return (actor, Resolve(quality.weenieDesc?.name));
+        }
+        foreach (var row in document.RootElement.GetProperty("objects").EnumerateArray())
+        {
+            if (Place(row) is { } placed) population.Actors.TryAdd(placed.Actor.Id, placed.Actor);
+            else skipped++;
+        }
+        // Placements the captures saw of objects the 2002 game has (tools/prepare_content.py): only NPC-type ones, whose
+        // installed name agrees with any name the capture gave them. The 2002 release has no vendors, trainers or
+        // citizens at all; its NPCs are teaching stones, kingdom stones, altars, shrines and a few named characters.
+        static string Plain(string name) => System.Text.RegularExpressions.Regex.Replace(name, @"\s*\[[A-Za-z]{1,4}\]", "").Trim().ToLowerInvariant();
+        var captured = new HashSet<ulong>();
+        if (document.RootElement.TryGetProperty("capturedObjects", out var capturedRows))
+            foreach (var row in capturedRows.EnumerateArray())
+            {
+                var placed = Place(row);
+                // The vaults' own portals, each in its vault's entrance room on the surface: the place entries the glyphs open
+                // (VaultGlyphs.cs). The captures name them ("Oriad Vault Dungeon"); the 2002 data has their rooms.
+                if (placed is { Actor: { IsPortal: true } vaultPortal } && vaultPortal.Name.Contains(" Vault", StringComparison.OrdinalIgnoreCase))
+                { population.Actors.TryAdd(vaultPortal.Id, vaultPortal); continue; }
+                if (placed is not { Actor: { IsNpc: true } actor, Installed: var installed }) continue;
+                var given = S(row, "name");
+                if (given is { Length: > 0 } && given != "-" && !given.StartsWith('%') && Plain(given) != Plain(installed)) continue;
+                if (population.Actors.TryAdd(actor.Id, actor)) captured.Add(actor.Id);
+            }
+        population.NpcCoverage = NpcPopulation.Add(population.Actors, document.RootElement, portal, cells,
+            row => Place(row)?.Actor, Resolve);
+        population.Surfaces = new SurfacePlacement(portal, cells);
+        foreach (var actor in population.Actors.Values)
+        {
+            // The captured height picks the surface only when a 2002 surface is near it; else the ground (SurfacePlacement.PlaceCaptured).
+            if (population.Surfaces.PlaceCaptured(actor.At, out var lowered) is { } grounded)
+            {
+                if (grounded.Cell != actor.At.Cell || MathF.Abs(grounded.Z - actor.At.Z) > 0.01f) population.SurfaceAdjusted++;
+                if (lowered > 0) population.SurfaceLowered.Add((actor.Id, actor.Name, lowered, grounded.Cell));
+                actor.At = actor.SpawnAt = grounded;
+            }
+            else population.SurfaceUnresolved.Add(actor.Id);
+        }
+        // Merge overlapping reference snapshots of the same landmark or actor.
+        var occupied = new Dictionary<(uint, uint, int, int, int), ulong>();
+        foreach (var actor in population.Actors.Values.ToList())
+        {
+            var key = (actor.NpcSourceEntity != 0 ? actor.NpcSourceEntity : actor.Entity, actor.At.Cell,
+                (int)(actor.At.X / 3), (int)(actor.At.Y / 3), (int)(actor.At.Z / 3));
+            if (!occupied.TryAdd(key, actor.Id)) population.Actors.Remove(actor.Id);
+        }
+        // The live world's content updates (content/updates.json): new creature camps and dungeons, and clearings, before the
+        // dungeons are found so a new one gets its portal in the halls and its warden like any other.
+        population.Live = LiveWorld.Load(Path.Combine(AppContext.BaseDirectory, "content", "updates.json"));
+        var liveDone = population.Live.ApplyPlacements(population, LiveWorld.Today, problem => Log.Warn("Live world: " + problem));
+        if (population.Live.Updates.Count > 0)
+            Log.Info($"Live world: {population.Live.Arrived(LiveWorld.Today).Count()} of {population.Live.Updates.Count} content update(s) have arrived " +
+                     $"(today {LiveWorld.Today:yyyy-MM-dd}); {liveDone.Camps} new creature camp(s) with {liveDone.Creatures} creature(s) in all, " +
+                     $"{liveDone.Dungeons} new dungeon(s), {liveDone.Cleared} creature(s) cleared away.");
+        foreach (var actor in population.Actors.Values)
+        {
+            var block = actor.At.Cell >> 16;
+            if (!population._blocks.TryGetValue(block, out var list)) population._blocks[block] = list = new();
+            list.Add(actor);
+        }
+        // The rooms of every dungeon something is placed in, for distances, sight and chases underground.
+        var underground = population.Actors.Values.Where(actor => DungeonCells.IsIndoor(actor.At.Cell)).Select(actor => actor.At.Cell >> 16).ToHashSet();
+        // Include configured vault entrance rooms even if the later capture's portal definition is unavailable in 2002.
+        underground.UnionWith(VaultGlyphs.EntranceLandblocks(Path.Combine(AppContext.BaseDirectory, "content", "glyphs.json")));
+        population.Dungeons = DungeonCells.Load(cells, underground);
+        foreach (var row in document.RootElement.GetProperty("routes").EnumerateArray())
+        {
+            if (!population.Actors.TryGetValue(LongHex(S(row, "portal")), out var actor) || !actor.IsPortal) continue;
+            var cell = Hex(S(row, "dest_cell"));
+            var record = (cell & 0xFFFF) < 0x100 ? (cell & 0xFFFF0000) | 0xFFFF : cell;
+            if (!cells.contains(new DataId(record))) continue;
+            var destination = new Placement(cell, F(row, "dest_x"), F(row, "dest_y"), F(row, "dest_z"), (byte)U(row, "heading"));
+            actor.Destination = population.Surfaces.NearestGround(destination) ?? destination;
+            actor.RequiredLevel = U(row, "level", 1);
+        }
+        // Portals into every dungeon from a hall beside each town, and out again (content/dungeons.json).
+        population.DungeonList = DungeonPortals.Add(population, portal, cells, Path.Combine(AppContext.BaseDirectory, "content", "dungeons.json"));
+        // Vault glyphs: made from the 2002 Test Glyph, dropped by the creatures the data says hoard them, opening the vaults' portals.
+        population.Glyphs = VaultGlyphs.Load(population, portal, Path.Combine(AppContext.BaseDirectory, "content", "glyphs.json"));
+        foreach (var row in document.RootElement.GetProperty("skills").EnumerateArray())
+        {
+            var id = Hex(S(row, "id")); var record = new DataId(Hex(S(row, "record")));
+            if (!portal.contains(record)) continue;
+            try {
+                var definition = SkillDefinition.Read(portal.readFileBytes(record), id, Resolve);
+                if (definition is not null) population.Skills.TryAdd(id, definition);
+            } catch (Exception) { /* An unsupported native skill is withheld. */ }
+        }
+        // The effect records the skills' lists name (target and user effects): heals, damage, over time, stuns.
+        foreach (var effectRecord in population.Skills.Values.SelectMany(s => s.TargetEffects.Concat(s.UserEffects)).Distinct())
+        {
+            var record = new DataId(effectRecord);
+            if (!portal.contains(record)) continue;
+            try
+            {
+                if (WState.Read(portal.readFileBytes(record)) is { Count: > 0 } effectMembers &&
+                    SkillEffect.Read(effectRecord, effectMembers[0].Fields) is { } effect)
+                    population.Effects[effectRecord] = effect;
+            }
+            catch (Exception) { /* an effect this server cannot read is simply not applied */ }
+        }
+        // Each skill names its own advancement table (what a skill must have spent to reach each rank); read them
+        // from the installed data rather than trusting a table from a different build.
+        foreach (var curve in population.Skills.Values.Select(skill => skill.Curve).Where(curve => curve != 0).Distinct())
+        {
+            var record = new DataId(curve);
+            if (!portal.contains(record)) continue;
+            try
+            {
+                if (MODAC2.Server.SkillAdvancement.Read(curve, portal.readFileBytes(record)) is { } table)
+                    population.SkillAdvancement[curve] = table;
+            }
+            catch (Exception) { /* A damaged table leaves its skills unraisable. */ }
+        }
+        var creatureEntities = population.Actors.Values.Where(actor => actor.IsCreature).Select(actor => actor.Entity).ToHashSet();
+        // A giver is known by its own identity: a reconstructed NPC carries a compatible 2002 entity on the wire and its
+        // original one on the server (NpcSourceEntity), and hunts name the original.
+        var npcEntities = population.Actors.Values.Where(actor => actor.IsNpc).Select(NpcIdentity).ToHashSet();
+        foreach (var row in document.RootElement.GetProperty("huntQuests").EnumerateArray())
+        {
+            var npc = U(row, "npc");
+            var targets = row.GetProperty("targets").EnumerateArray()
+                .Select(value => uint.TryParse(value.ToString(), out var id) ? id : 0)
+                .Where(id => id != 0).Distinct().ToArray();
+            if (npc == 0 || !npcEntities.Contains(npc) || targets.Length == 0) continue;
+            var quest = new HuntQuest(
+                U(row, "id"), npc, S(row, "title") ?? "Hunt", S(row, "text") ?? "",
+                U(row, "goal"), U(row, "level"), U(row, "prerequisite"), U(row, "limit_seconds"),
+                U(row, "repeat_seconds"), U(row, "xp_basis_points"), U(row, "xp_cap"), targets);
+            // A hunt for creatures the 2002 world does not have waits for a stand-in (GameServer.ActivateNpcs).
+            if (targets.Any(creatureEntities.Contains)) population.HuntQuests.Add(quest);
+            else population.HuntsWithoutTargets.Add(quest);
+        }
+        var lootItems = new Dictionary<uint, SavedItem>();
+        foreach (var row in document.RootElement.GetProperty("lootItems").EnumerateArray())
+        {
+            var entity = Hex(S(row, "entity")); var visual = Hex(S(row, "visual"));
+            if (entity == 0 || visual == 0 || !portal.contains(new DataId(entity)) || !portal.contains(new DataId(visual))) continue;
+            var id = new DataId(0x81000000 | (entity & 0xFFFFFF));
+            if (!portal.contains(id)) continue;
+            try
+            {
+                using var reader = new AC2Reader(new MemoryStream(portal.readFileBytes(id)));
+                var quality = new CBaseQualities(reader);
+                uint Stat(uint key, uint fallback) => quality.ints?.TryGetValue((IntStat)key, out var value) == true && value >= 0 ? (uint)value : fallback;
+                var name = Resolve(quality.weenieDesc?.name);
+                if (string.IsNullOrWhiteSpace(name)) name = S(row, "name") ?? "Item";
+                var item = new SavedItem {
+                    Entity = entity, Visual = visual, Name = name, NativeName = quality.weenieDesc?.name,
+                    Icon = quality.weenieDesc?.iconDid.id ?? 0,
+                    Implement = Stat(4000, 0), Mask = Stat(0x113, 0), Hand = Stat(0x114, 1), CombatMode = Stat(602, 0),
+                    Preferred = Stat(0x11A, 0), Secondary = Stat(0x115, 0), Precluded = Stat(283, 0),
+                    Worn = WornTable(portal, entity),
+                    // The item's own description says which species can use it ("usable by Humans and Lugians").
+                    UsableBy = ItemSpecies.UsableBy(DescriptionOf(quality, Resolve))
+                };
+                lootItems.TryAdd(entity, item);
+                population.ItemTemplates.TryAdd(entity, item);
+                if ((item.Mask & 0x7FF) != 0) population.TradeableItems.Add(entity);
+            }
+            catch (Exception) { /* Do not offer an item whose installed qualities cannot be read. */ }
+        }
+        var incompleteLoot = 0;
+        foreach (var row in document.RootElement.GetProperty("lootBundles").EnumerateArray())
+        {
+            var entity = Hex(S(row, "monster"));
+            var weight = U(row, "observed_count");
+            var ids = S(row, "items")?.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(value => uint.TryParse(value, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var id) ? id : 0)
+                .ToArray() ?? [];
+            if (entity == 0 || weight is 0 or > 100000 || ids.Length is 0 or > 32 || ids.Any(id => !lootItems.ContainsKey(id)))
+            { incompleteLoot++; continue; }
+            if (!population.LootBundles.TryGetValue(entity, out var bundles)) population.LootBundles[entity] = bundles = [];
+            bundles.Add(new ObservedLootBundle(weight, ids.Select(id => lootItems[id]).ToArray()));
+        }
+        // Kingsland's rule for the creatures the captures never saw drop anything (your report: "creatures have no loot"): they
+        // drop from their kin's table, a kind with one whose name shares a word with theirs ("Tanglefoot Vermin", "Brave
+        // Crawlspace Vermin"), nearest in level; with no kin, from the kind with a table nearest their level.
+        static HashSet<string> NameWords(string name) => name.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Where(w => w.Length > 2 && !LootKinIgnored.Contains(w)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var tabled = population.Actors.Values.Where(a => a.IsCreature && population.LootBundles.ContainsKey(a.Entity))
+            .GroupBy(a => a.Entity).Select(g => (Entity: g.Key, Words: NameWords(g.First().Name), Level: g.Min(a => a.Level))).ToList();
+        var byKin = 0;
+        foreach (var kind in population.Actors.Values.Where(a => a.IsCreature && !population.LootBundles.ContainsKey(a.Entity)).GroupBy(a => a.Entity))
+        {
+            var sample = kind.First(); var words = NameWords(sample.Name);
+            int Apart((uint Entity, HashSet<string> Words, uint Level) t) => Math.Abs((int)t.Level - (int)sample.Level);
+            var kin = tabled.Where(t => t.Words.Overlaps(words)).OrderBy(Apart).ThenBy(t => t.Entity).FirstOrDefault();
+            if (kin.Entity != 0) byKin++;
+            else kin = tabled.OrderBy(Apart).ThenBy(t => t.Entity).FirstOrDefault();
+            if (kin.Entity != 0) population.LootKin[kind.Key] = kin.Entity;
+        }
+        population.LootByKinKinds = byKin;
+        foreach (var (race, definitions) in new (SpeciesType, (uint Entity, uint Visual, uint Implement)[])[] {
+            (SpeciesType.Human, [(0x470007EE, 0x1F0004F8, 2), (0x470007ED, 0x1F000063, 4), (0x470007E0, 0x1F0002A6, 0x200000)]),
+            (SpeciesType.Lugian, [(0x47000809, 0x1F000057, 2), (0x47000807, 0x1F000321, 0x1000), (0x47000808, 0x1F000618, 0x40000)]),
+            (SpeciesType.Tumerok, [(0x470007F5, 0x1F0002B9, 2), (0x470007F6, 0x1F0002AE, 0x8000), (0x470007F7, 0x1F00005D, 8)])
+        }) {
+            population.Weapons[race] = new();
+            foreach (var (entity, visual, implement) in definitions) {
+                var qualityId = new DataId(0x81000000 | (entity & 0xFFFFFF));
+                if (!portal.contains(new DataId(entity)) || !portal.contains(new DataId(visual)) || !portal.contains(qualityId)) continue;
+                try {
+                    using var reader = new AC2Reader(new MemoryStream(portal.readFileBytes(qualityId)));
+                    var quality = new CBaseQualities(reader);
+                    population.Weapons[race].Add(new SavedItem { Entity = entity, Visual = visual, Implement = implement,
+                        Mask = (uint)(quality.ints?.GetValueOrDefault((IntStat)0x113, 0x40) ?? 0x40),
+                        Hand = (uint)(quality.ints?.GetValueOrDefault((IntStat)0x114, 1) ?? 1), Name = Resolve(quality.weenieDesc?.name),
+                        CombatMode = (uint)(quality.ints?.GetValueOrDefault((IntStat)602, 0) ?? 0),
+                        NativeName = quality.weenieDesc?.name, Icon = quality.weenieDesc?.iconDid.id ?? 0,
+                        Preferred = (uint)(quality.ints?.GetValueOrDefault((IntStat)0x11A, 0x40) ?? 0x40),
+                        Secondary = (uint)(quality.ints?.GetValueOrDefault((IntStat)0x115, 0) ?? 0),
+                        UsableBy = ItemSpecies.UsableBy(DescriptionOf(quality, Resolve)) });
+                    var weapon = population.Weapons[race][^1];
+                    population.ItemTemplates.TryAdd(entity, weapon);
+                    population.TradeableItems.Add(entity);
+                } catch (Exception) { /* Do not grant an incompatible item. */ }
+            }
+        }
+        if (population.HealthPotion is { } potion) population.ItemTemplates.TryAdd(potion.Entity, potion);
+        LoadWearables(population, portal, Resolve);
+        var merchantOffers = 0;
+        foreach (var actor in population.Actors.Values.Where(actor => actor.IsNpc && actor.StoreTemplate != 0))
+        {
+            var id = new DataId(actor.StoreTemplate);
+            if (!portal.contains(id)) continue;
+            try
+            {
+                var words = portal.readFileBytes(id).Chunk(4).Where(bytes => bytes.Length == 4)
+                    .Select(bytes => BitConverter.ToUInt32(bytes)).ToArray();
+                for (var i = 0; i + 9 < words.Length; i++)
+                {
+                    if (words[i] != 0x380F0000 || words[i + 1] != 8) continue;
+                    var definition = words[i + 3];
+                    var price = BitConverter.UInt32BitsToSingle(words[i + 5]);
+                    var currency = words[i + 7];
+                    if (currency != 0x47001108 || !float.IsFinite(price) || price <= 0 || price > 1_000_000_000 ||
+                        !population.ItemTemplates.TryGetValue(definition, out var item)) continue;
+                    actor.StoreOffers.Add(new StoreOffer(definition, Math.Ceiling(price), item.Name));
+                }
+                merchantOffers += actor.StoreOffers.Count;
+            }
+            catch (Exception) { actor.StoreOffers.Clear(); /* An unknown store record is not exposed. */ }
+        }
+        Log.Info($"Population: {population.Actors.Count} compatible placements ({population.Actors.Values.Count(a => a.IsCreature)} creatures, {population.Actors.Values.Count(a => a.IsNpc)} NPCs, {population.Actors.Values.Count(a => a.IsPortal)} portals); {skipped} incompatible rows skipped; " +
+                 $"{captured.Count(population.Actors.ContainsKey)} NPC placements from the captures ({population.Actors.Values.Count(a => a.IsNpc && a.Description.Length > 0)} NPCs with their own text); " +
+                 $"{ownLooks.Count(population.Actors.ContainsKey)} drawn with their own installed look because the capture's model is not in this game's data.");
+        Log.Info($"NPC coverage: {population.NpcCoverage.Represented}/{population.NpcCoverage.Definitions} definitions placed; " +
+                 $"{population.Actors.Values.Count(a => a.IsNpc && a.RebuiltNpc)} compatible reconstructions; " +
+                 $"{population.NpcCoverage.Gathered} definitions given authored town gathering locations; " +
+                 $"{population.NpcCoverage.Conflicts} conflicting reference placements withheld; " +
+                 $"{population.NpcCoverage.Withheld.Count} installed definitions not placed because the game cannot run their class as an NPC " +
+                 $"({string.Join(", ", population.NpcCoverage.Withheld.Select(w => $"{NpcPopulation.Plain(w.Name)} 0x{w.Entity:X8}"))}).");
+        var raisable = population.Skills.Values.Count(skill => !skill.CannotRaise && population.SkillAdvancement.ContainsKey(skill.Curve));
+        Log.Info($"Skills: {population.Skills.Count} native definitions, {population.SkillAdvancement.Count} advancement tables read from the installed data ({raisable} skills can be raised with experience); {population.Actors.Values.Count(a => a.Destination is not null)} checked portal destinations.");
+        var bySpecies = population.ItemTemplates.Values.Where(i => i.UsableBy.Length > 0).ToList();
+        Log.Info($"Weapons by species: {bySpecies.Count} item definitions name in their own text which species can use them" +
+                 (bySpecies.Count > 0 ? $" (for example {bySpecies[0].Name}: {ItemSpecies.Plural(bySpecies[0].UsableBy)})." : "."));
+        var withEffects = population.Skills.Values.Count(s => s.TargetEffects.Concat(s.UserEffects).Any(population.Effects.ContainsKey));
+        Log.Info($"Skill effects: {population.Effects.Count} effect records applied from the installed data " +
+                 $"({population.Effects.Values.Count(e => e.Kind == EffectKind.InstantVital)} instant, " +
+                 $"{population.Effects.Values.Count(e => e.Kind == EffectKind.VitalOverTime)} over time, " +
+                 $"{population.Effects.Values.Count(e => e.Kind == EffectKind.Stun)} stuns), used by {withEffects} skills.");
+        Log.Info($"Hunts: {population.HuntQuests.Count} authored quests have a loaded giver and at least one loaded target creature; " +
+                 $"{population.HuntsWithoutTargets.Count} more have a giver but hunt creatures the 2002 world does not have.");
+        Log.Info($"Loot: {population.LootBundles.Count} observed creature tables with installed item definitions; {incompleteLoot} incomplete bundles withheld. Captured frequencies are not retail drop odds.");
+        Log.Info($"Loot by kin (Kingsland's rule): {population.LootKin.Count} creature kinds the captures never saw drop anything " +
+                 $"({population.Actors.Values.Count(a => a.IsCreature && population.LootKin.ContainsKey(a.Entity))} placed creatures) drop from " +
+                 $"their kin's table ({population.LootByKinKinds} kinds by a shared name, the rest by level); " +
+                 $"{population.Actors.Values.Count(a => a.IsCreature && !population.LootBundles.ContainsKey(a.Entity) && !population.LootKin.ContainsKey(a.Entity))} creatures drop nothing.");
+        Log.Info($"Consumables: development health potion {(population.HealthPotion is null ? "disabled" : "enabled after exact DAT validation")}; other item effects remain unsupported.");
+        // A landblock's indoor cells are a dungeon's rooms when the portal hall leads there or nothing stands outdoors in it;
+        // otherwise they are buildings on the surface (the vaults' entrance rooms, each the one indoor cell of its landblock).
+        var outdoorBlocks = population.Actors.Values.Where(a => !DungeonCells.IsIndoor(a.At.Cell)).Select(a => a.At.Cell >> 16).ToHashSet();
+        DungeonLandblocks = underground.Where(b => !outdoorBlocks.Contains(b) || population.DungeonList.Any(d => d.Landblock == b)).ToHashSet();
+        SurfaceRooms = population.Glyphs.Vaults.Where(v => v.Entrance is not null).Select(v => v.Entrance!.At.Cell).ToHashSet();
+        Log.Info($"Sight: in {DungeonLandblocks.Count} landblocks the indoor cells are dungeons, cut off from the outdoors; elsewhere they are " +
+                 $"buildings' rooms, which see the street and are seen from it ({underground.Count - DungeonLandblocks.Count} of them hold something).");
+        Log.Info($"Dungeons: {underground.Count} landblocks with something placed underground ({population.Dungeons.Count} rooms read from the installed data), " +
+                 $"{population.Actors.Values.Count(a => a.IsCreature && DungeonCells.IsIndoor(a.At.Cell))} creatures and {population.Actors.Values.Count(a => a.IsNpc && DungeonCells.IsIndoor(a.At.Cell))} NPCs in them; " +
+                 $"{population.DungeonList.Count} dungeons have a portal in {population.DungeonList.SelectMany(d => d.Entrances).Select(e => e.Hall).Distinct().Count()} portal hall(s) and an exit back.");
+        Log.Info($"Apparel: {population.Wearables.Count} wearable item definitions ({population.Wearables.Values.Count(w => w.Worn is not null)} with a worn look by species), " +
+                 $"{population.LootBundles.Values.SelectMany(b => b).SelectMany(b => b.Items).Select(i => i.Entity).Distinct().Count(e => population.Wearables.ContainsKey(e))} of them in creature loot.");
+        Log.Info($"DAT vendors: {population.Actors.Values.Count(actor => actor.StoreOffers.Count > 0)} installed NPC stores with {merchantOffers} supported offers.");
+        population.Animations = AnimationCatalog.Load(portal, population.Actors.Values.Select(a => a.Visual)
+            .Concat(new uint[] { 0x1F000023, 0x1F000024, 0x1F000025, 0x1F000079, 0x1F000026, 0x1F00007A }));
+        population.Surfaces.Freeze(population.Actors.Values.SelectMany(a => a.Destination is { } d ? new[] { a.At, d } : new[] { a.At }));
+        Log.Info($"Surfaces: {population.SurfaceAdjusted} placements corrected to installed terrain or collision floors; " +
+                 $"{population.Surfaces.DecodedMeshes} room meshes decoded; {population.Surfaces.UnsupportedMeshes} unsupported meshes; " +
+                 $"{population.SurfaceUnresolved.Count} placements retain their recorded position because no verified standing surface was found.");
+        var broughtDown = population.SurfaceLowered;
+        Log.Info($"Surfaces, right ground: {broughtDown.Count} captured placements whose height no 2002 surface matches now stand on the ground " +
+                 $"instead of the roof, rock or treetop nearest that height ({broughtDown.Count(l => population.Actors.TryGetValue(l.Id, out var a) && a.IsNpc)} people, " +
+                 $"{broughtDown.Count(l => population.Actors.TryGetValue(l.Id, out var a) && a.IsCreature)} creatures); the most: " +
+                 string.Join(", ", broughtDown.OrderByDescending(l => l.Metres).Take(5).Select(l => $"{l.Name} {l.Metres:0.0} m at 0x{l.Cell:X8}")) + ".");
+        return population;
+    }
+
+    /// <summary>Clothing, armour and jewelry the installed data defines, by entity (see <see cref="LoadWearables"/>).</summary>
+    public Dictionary<uint, SavedItem> Wearables { get; } = new();
+
+    /// <summary>
+    /// The model an object is drawn with by its own installed records: its physics object (stat 1, PhysObj), either a
+    /// visual itself or a physics entity (an EntityDesc: <c>[flags]</c>, then by flag 0x1 its id, 0x2 its type, 0x4 a
+    /// runtime id of two words and 0x8 the data id, here the visual; AC2RE's EntityDesc reader). 0 when there is none the
+    /// data has.
+    /// </summary>
+    internal static uint OwnVisual(DatReader portal, CBaseQualities quality)
+    {
+        if (quality.dids?.TryGetValue((DataIdStat)1, out var physics) != true || !portal.contains(physics)) return 0;
+        var visual = 0u;
+        if (physics.id >> 24 == 0x1F) visual = physics.id;
+        else if (physics.id >> 24 == 0x47)
+        {
+            var words = portal.readFileBytes(physics);
+            var at = 0;
+            uint Word() { var value = at + 4 <= words.Length ? BitConverter.ToUInt32(words, at) : 0; at += 4; return value; }
+            var flags = Word();
+            var id = (flags & 1) != 0 ? Word() : physics.id;
+            if ((flags & 2) != 0) Word();
+            if ((flags & 4) != 0) { Word(); Word(); }
+            if ((flags & 8) != 0 && id == physics.id) visual = Word();
+        }
+        return visual >> 24 == 0x1F && portal.contains(new DataId(visual)) ? visual : 0;
+    }
+
+    /// <summary>An item's worn-appearance table from its weenie state (record 0x71 plus the entity's low 24 bits), or null.</summary>
+    internal static Dictionary<uint, uint>? WornTable(DatReader portal, uint entity)
+    {
+        var state = new DataId(0x71000000 | (entity & 0xFFFFFF));
+        if (!portal.contains(state)) return null;
+        try { return Apparel.ReadWornTable(portal.readFileBytes(state), state.id); }
+        catch (Exception) { return null; }
+    }
+
+    /// <summary>An item's own description text (string stat 258), or "".</summary>
+    private static string DescriptionOf(CBaseQualities quality, Func<StringInfo?, string> resolve) =>
+        quality.stringInfos?.TryGetValue((StringInfoStat)258, out var described) == true ? resolve(described) : "";
+
+    /// <summary>
+    /// Every item the installed data lets a character wear outside the hands (stat 275 names a body or jewelry slot), as an
+    /// item template: its name, icon, slots, precluded slots and worn table from its own records, and the model it is drawn
+    /// with from its physics object (stat 1, PhysObj: a physics entity [flags 0x0B][id][type][visual] or a visual itself).
+    /// Loot already gave some of these a template; those keep it.
+    /// </summary>
+    private static void LoadWearables(WorldPopulation population, DatReader portal, Func<StringInfo?, string> resolve)
+    {
+        foreach (var did in portal.dids.Where(d => d.id >> 24 == 0x81).ToList())
+        {
+            var entity = 0x47000000 | (did.id & 0xFFFFFF);
+            if (!portal.contains(new DataId(entity))) continue;
+            try
+            {
+                using var reader = new AC2Reader(new MemoryStream(portal.readFileBytes(did)));
+                var quality = new CBaseQualities(reader);
+                uint Stat(uint key, uint fallback) => quality.ints?.TryGetValue((IntStat)key, out var value) == true && value >= 0 ? (uint)value : fallback;
+                var mask = Stat(275, 0);
+                if ((mask & Apparel.AllSlots & ~Apparel.HandSlots) == 0) continue;
+                if (population.ItemTemplates.TryGetValue(entity, out var known)) { population.Wearables[entity] = known; continue; }
+                var visual = OwnVisual(portal, quality);
+                if (visual == 0) continue;
+                var name = resolve(quality.weenieDesc?.name);
+                var item = new SavedItem {
+                    Entity = entity, Visual = visual, Name = string.IsNullOrWhiteSpace(name) ? "Item" : name,
+                    NativeName = quality.weenieDesc?.name, Icon = quality.weenieDesc?.iconDid.id ?? 0,
+                    Mask = mask, Hand = Stat(276, 1), Preferred = Stat(282, 0), Secondary = Stat(277, 0),
+                    Precluded = Stat(283, 0), Worn = WornTable(portal, entity)
+                };
+                population.ItemTemplates[entity] = item;
+                population.Wearables[entity] = item;
+            }
+            catch (Exception) { /* An item whose installed records cannot be read is not offered. */ }
+        }
+    }
+
+    private static SavedItem? LoadDevelopmentPotion(DatReader portal)
+    {
+        const uint definition = 0x47001745, visual = 0x1F000E3F, physical = 0x47001773;
+        const uint icon = 0x20000268, qualities = 0x81001745;
+        try
+        {
+            if (!portal.contains(new DataId(definition)) || !portal.contains(new DataId(visual)) ||
+                !portal.contains(new DataId(physical)) || !portal.contains(new DataId(icon)) ||
+                !portal.contains(new DataId(qualities))) return null;
+            var descriptor = portal.readFileBytes(new DataId(qualities));
+            if (descriptor.Length != 288 || Fingerprint(descriptor) != 0xEFFEB5EC9E8B026AUL) return null;
+            using var expectedStream = new MemoryStream();
+            using (var writer = new BinaryWriter(expectedStream, System.Text.Encoding.UTF8, leaveOpen: true))
+                foreach (var value in new uint[] { 0x0B, physical, 0x40000001, visual }) writer.Write(value);
+            if (!portal.readFileBytes(new DataId(physical)).AsSpan().SequenceEqual(expectedStream.ToArray())) return null;
+            return new SavedItem { Entity = definition, Visual = visual, Name = "Health Potion", Mask = 0 };
+        }
+        catch (Exception) { return null; }
+    }
+
+    private static ulong Fingerprint(byte[] bytes)
+    {
+        var hash = 0xcbf29ce484222325UL;
+        foreach (var value in bytes) hash = unchecked((hash ^ value) * 0x100000001b3UL);
+        return hash;
+    }
+
+    /// <summary>Places an actor made while the server runs (a world event's), so scenes show it like any other.</summary>
+    public void Add(WorldActor actor)
+    {
+        Actors[actor.Id] = actor;
+        var block = actor.At.Cell >> 16;
+        if (!_blocks.TryGetValue(block, out var list)) _blocks[block] = list = new();
+        list.Add(actor);
+    }
+
+    /// <summary>Takes an actor out of the world (its scenes drop it at their next refresh).</summary>
+    public void Remove(ulong id)
+    {
+        if (!Actors.Remove(id, out var actor)) return;
+        foreach (var list in _blocks.Values) list.Remove(actor);
+    }
+
+    /// <summary>
+    /// Actors within <paramref name="radius"/>. With <paramref name="sight"/> it measures what a player can see
+    /// (<see cref="SightDistance"/>: a building's rooms and the street outside see each other), else the distance creatures and
+    /// NPCs use (<see cref="Distance"/>).
+    /// </summary>
+    public IEnumerable<WorldActor> Near(Placement at, float radius = 180, bool sight = false)
+    {
+        var bx = (int)(at.Cell >> 24); var by = (int)((at.Cell >> 16) & 255);
+        for (var x = Math.Max(0, bx - 2); x <= Math.Min(255, bx + 2); x++)
+            for (var y = Math.Max(0, by - 2); y <= Math.Min(255, by + 2); y++)
+                if (_blocks.TryGetValue((uint)(x << 8 | y), out var actors))
+                    foreach (var actor in actors)
+                        if ((sight ? SightDistance(at, actor.At) : Distance(at, actor.At)) <= radius) yield return actor;
+    }
+
+    /// <summary>
+    /// The landblocks whose indoor cells are dungeon rooms, cut off from any outdoors: the dungeons with portals, and landblocks
+    /// where something is placed indoors and nothing outdoors. In every other landblock the indoor cells are a building's rooms.
+    /// </summary>
+    internal static HashSet<uint> DungeonLandblocks { get; private set; } = new();
+    internal static HashSet<uint> SurfaceRooms { get; private set; } = new();
+
+    /// <summary>
+    /// How far apart two places are for what a player sees and who sees whom. Like <see cref="Distance"/>, except that a
+    /// building's rooms (indoor cells of a landblock that is not a dungeon) share their landblock's frame with the outdoors, so
+    /// stepping into a building no longer makes every creature, NPC and player outside vanish, nor hides the people inside.
+    /// Creatures' senses keep <see cref="Distance"/>: they do not notice anyone through a wall.
+    /// </summary>
+    internal static float SightDistance(Placement from, Placement to)
+    {
+        var distance = Distance(from, to);
+        if (!float.IsPositiveInfinity(distance)) return distance;
+        if (OutdoorGrid.IsIndoor(from.Cell) && !SurfaceRooms.Contains(from.Cell) && DungeonLandblocks.Contains(from.Cell >> 16) ||
+            OutdoorGrid.IsIndoor(to.Cell) && !SurfaceRooms.Contains(to.Cell) && DungeonLandblocks.Contains(to.Cell >> 16)) return distance;
+        var x = to.X - from.X + ((int)(to.Cell >> 24) - (int)(from.Cell >> 24)) * 160;
+        var y = to.Y - from.Y + ((int)((to.Cell >> 16) & 255) - (int)((from.Cell >> 16) & 255)) * 160;
+        var z = to.Z - from.Z;
+        return MathF.Sqrt(x * x + y * y + z * z);
+    }
+
+    internal static float Distance(Placement from, Placement to)
+    {
+        var a = from.Cell & 65535; var b = to.Cell & 65535;
+        var outdoors = a is > 0 and <= 64 && b is > 0 and <= 64;
+        // The rooms of one dungeon share their landblock's frame; other places that are not both outdoors cannot be compared.
+        if (!outdoors && from.Cell != to.Cell && !DungeonCells.SameDungeon(from.Cell, to.Cell)) return float.PositiveInfinity;
+        var x = to.X - from.X; var y = to.Y - from.Y;
+        if (outdoors) {
+            x += ((int)(to.Cell >> 24) - (int)(from.Cell >> 24)) * 160;
+            y += ((int)((to.Cell >> 16) & 255) - (int)((from.Cell >> 16) & 255)) * 160;
+        }
+        var z = to.Z - from.Z;
+        return MathF.Sqrt(x * x + y * y + z * z);
+    }
+}
+
+internal sealed record HuntQuest(uint Id, uint Npc, string Title, string Text, uint Goal, uint Level,
+    uint Prerequisite, uint LimitSeconds, uint RepeatSeconds, uint XpBasisPoints, uint XpCap, uint[] Targets);
+
+internal sealed record ObservedLootBundle(uint Weight, SavedItem[] Items);
+internal sealed record StoreOffer(uint Definition, double Price, string Name);

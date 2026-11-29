@@ -1,0 +1,17 @@
+bin/
+obj/
+.vs/
+*.user
+*.log
+node_modules/
+.wrangler/
+TestResults/
+dist/
+release/
+artifacts/
+characters.json
+accounts.json
+admins.json
+bans.json
+*.pem
+cloud/worker-configuration.d.ts

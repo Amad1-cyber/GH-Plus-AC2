@@ -1,0 +1,95 @@
+namespace MODAC2;
+
+internal static class Program
+{
+    private static bool _quiet;
+    private static bool _dialogShown;
+    private static int _problems;
+
+    /// <summary>Where unexpected errors are written: a file next to the user's other app data, not a stack-trace dialog.</summary>
+    public static string ErrorLogPath { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppInfo.Name, "error.log");
+
+    /// <summary>
+    /// <c>--play</c> starts the server and the game as soon as the window opens (the desktop shortcut uses it).
+    /// <c>--make-shortcut</c> puts that shortcut on the desktop and exits; <c>--update-shortcut</c> renames an existing one
+    /// for this version and build (nothing happens if there is none).
+    /// <c>--snapshot FILE.png [--settings] [--activity] [--host-controls] [--height N]</c> saves a picture without showing the window;
+    /// the exit code is 3 if anything went wrong while drawing it.
+    /// </summary>
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        _quiet = args.Contains("--snapshot", StringComparer.OrdinalIgnoreCase);
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += (_, e) => Report(e.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Report(e.ExceptionObject as Exception);
+
+        if (args.Contains("--make-shortcut", StringComparer.OrdinalIgnoreCase))
+        {
+            try
+            {
+                Console.Out.WriteLine(Shortcuts.CreatePlay());
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Could not create the shortcut: " + ex.Message, AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return 1;
+            }
+        }
+
+        // build.cmd runs this after every build, so the shortcut's name keeps showing the build it starts. Quiet by design.
+        if (args.Contains("--update-shortcut", StringComparer.OrdinalIgnoreCase))
+        {
+            try
+            {
+                Console.Out.WriteLine(Shortcuts.UpdateExisting() ?? "No desktop shortcut to update.");
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                Report(ex);
+                return 1;
+            }
+        }
+
+        Application.SetHighDpiMode(HighDpiMode.SystemAware);
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+
+        var snapshot = Array.FindIndex(args, a => a.Equals("--snapshot", StringComparison.OrdinalIgnoreCase));
+        if (snapshot >= 0 && snapshot + 1 < args.Length)
+        {
+            var height = Array.FindIndex(args, a => a.Equals("--height", StringComparison.OrdinalIgnoreCase));
+            var clientHeight = height >= 0 && height + 1 < args.Length && int.TryParse(args[height + 1], out var h) ? h : 0;
+            using var form = new MainForm();
+            form.SaveSnapshot(args[snapshot + 1], args.Contains("--settings", StringComparer.OrdinalIgnoreCase), clientHeight,
+                args.Contains("--activity", StringComparer.OrdinalIgnoreCase), args.Contains("--host-controls", StringComparer.OrdinalIgnoreCase));
+            return _problems > 0 ? 3 : 0;
+        }
+
+        Application.Run(new MainForm(autoPlay: args.Contains("--play", StringComparer.OrdinalIgnoreCase)));
+        return 0;
+    }
+
+    /// <summary>Records an unexpected error and, once per run, says so in plain words. The program keeps going.</summary>
+    private static void Report(Exception? exception)
+    {
+        if (exception is null) return;
+        _problems++;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(ErrorLogPath)!);
+            File.AppendAllText(ErrorLogPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {AppInfo.VersionLine}{Environment.NewLine}{exception}{Environment.NewLine}{Environment.NewLine}");
+            if (_quiet || _dialogShown) return;
+            _dialogShown = true;
+            MessageBox.Show($"Something went wrong: {exception.Message}\n\nThe details were saved to:\n{ErrorLogPath}\n\n{AppInfo.Name} will keep running.",
+                AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        catch (Exception)
+        {
+            // Nothing more can be done about a failure to report a failure.
+        }
+    }
+}

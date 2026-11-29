@@ -1,0 +1,54 @@
+namespace MODAC2.Server;
+
+/// <summary>
+/// Dungeon bosses, Kingsland's own (the 2002 data marks no boss): each dungeon's strongest creature (highest level, then most
+/// health) is its warden, an "Elder" one: <see cref="WardenLevels"/> more levels, <see cref="WardenHealth"/> times the health and
+/// experience, <see cref="WardenDamage"/> times the damage, a little larger. Everyone in the world hears when one is defeated, and it
+/// returns after <see cref="WardenRespawnSeconds"/> instead of the usual 30. <c>@dungeons</c> names each dungeon's warden.
+/// </summary>
+internal sealed partial class GameServer
+{
+    private const uint WardenLevels = 3;
+    private const float WardenHealth = 4, WardenDamage = 1.5f, WardenScale = 1.3f;
+    private const float WardenRespawnSeconds = 600;
+
+    /// <summary>The warden of each dungeon, by its landblock.</summary>
+    private readonly Dictionary<uint, WorldActor> _wardens = new();
+
+    private void CrownDungeonBosses()
+    {
+        if (_world is null) return;
+        foreach (var dungeon in _world.Population.DungeonList)
+        {
+            var strongest = _world.Population.Actors.Values
+                .Where(a => a.IsCreature && !a.Temporary && a.At.Cell >> 16 == dungeon.Landblock && DungeonCells.IsIndoor(a.At.Cell))
+                .OrderByDescending(a => a.Level).ThenByDescending(a => a.Maximum).FirstOrDefault();
+            if (strongest is null) continue;
+            strongest.Name = "Elder " + strongest.Name;
+            strongest.NativeName = null;
+            strongest.Level += WardenLevels;
+            strongest.Maximum = (uint)Math.Round(strongest.Maximum * WardenHealth);
+            strongest.Health = strongest.Maximum;
+            strongest.Damage = (uint)Math.Max(1, Math.Round(strongest.Damage * WardenDamage));
+            strongest.Xp = (uint)Math.Round(strongest.Xp * WardenHealth);
+            strongest.Scale *= WardenScale;
+            strongest.WardenOf = dungeon.Name;
+            _wardens[dungeon.Landblock] = strongest;
+        }
+        Log.Info($"Dungeon bosses: {_wardens.Count} dungeons have a warden (each one's strongest creature as an Elder one: " +
+                 $"+{WardenLevels} levels, {WardenHealth}x health and experience, {WardenDamage}x damage; back after {WardenRespawnSeconds / 60:0} minutes).");
+    }
+
+    /// <summary>The warden a dungeon has, for @dungeons.</summary>
+    private string WardenLine(uint landblock) =>
+        _wardens.TryGetValue(landblock, out var warden) ? $" Its warden: {warden.Name}, level {warden.Level}{(warden.Health == 0 ? " (defeated; back soon)" : "")}." : "";
+
+    /// <summary>A warden's defeat, told to everyone in the world.</summary>
+    private void AnnounceWardenDefeat(SavedCharacter character, WorldActor actor)
+    {
+        if (actor.WardenOf is not { } dungeon) return;
+        var text = $"{character.Name} has defeated {actor.Name}, the warden of {dungeon}!";
+        foreach (var listener in _clients.Values.Where(c => c.SceneReady && c.Playing is not null)) listener.Send(Script2002.Chat(text, 8));
+        Log.Info(text);
+    }
+}

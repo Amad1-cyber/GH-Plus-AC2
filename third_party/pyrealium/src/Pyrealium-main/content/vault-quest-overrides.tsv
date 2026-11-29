@@ -1,0 +1,711 @@
+vault_id	field	key	value	source
+# Hand-edited: what you know that the importer could not resolve (tools/import_vault_quests.py reads it first; an override always wins). See content/README.md.
+# 183	start_npc	iid	0x8140a9448481d316	seen in game at Arwic, 2026-11-03
+17	step	1	kill 1 Gurog Emissary	AC2 Vault quests/darkstone (2003 guide) and quests/db 17: kill a Gurog Emissary near the Choker
+17	step	2	loot Faded Darkstone	AC2 Vault quests/darkstone (2003 guide) and quests/db 17: loot a Darkstone off his body (the item: wsl_darkstonefaded, 'Return this to the Ancestor Head')
+17	step	3	give Faded Darkstone to Ancestor Head	AC2 Vault quests/darkstone (2003 guide) and quests/db 17: return the Darkstone to the Ancestor Head
+17	step	4	effect 0x6f00020f 86400	AC2 Vault quests/darkstone (2003 guide) and quests/db 17: cursed with Burun Deceit; 86400 s is the DAT eff_burundeceit.wc duration table (the guide's screenshot shows 23:55 left)
+17	step	5	effect 0x6f000212 86400	AC2 Vault quests/darkstone (2003 guide) and quests/db 17: cursed with Darkstone Skin; 86400 s is the DAT eff_darkstoneskin.wc duration table
+17	step	6	kill 1 Burun Immortal	AC2 Vault quests/darkstone (2003 guide) and quests/db 17: kill a Burun Immortal at the Choker
+17	step	7	talk Ancestor Head	AC2 Vault quests/darkstone (2003 guide) and quests/db 17: return to the Ancestor Head
+17	step	8	lift 0x6f00020f	AC2 Vault quests/darkstone (2003 guide) and quests/db 17: the curses are lifted at the reward
+17	step	9	lift 0x6f000212	AC2 Vault quests/darkstone (2003 guide) and quests/db 17: the curses are lifted at the reward
+17	item	Faded Darkstone	0x4700109b	DAT wsl_darkstonefaded.entity (its name string 'Faded Darkstone')
+17	start_npc	entity	0x470012f5	DAT wsl_ancestordarkstone.entity (its table ancestordarkstone.stt 0x2500145e holds this quest's lines: offer 2ae6122c 'bring its Darkstone back to me'); not placed in the prepared world
+17	reward_item	Darkstone	0x47001180	DAT wsl_darkstone.entity (darkstone.stt 0x2500145f 'Darkstone[E]'); AC2 Vault quests/db 17 reward; walkthrough 'Take the restored Darkstone as well'
+17	reward_note	Upon use, has 2 stages, total duration is 6 hours:	the Darkstone item's own use description, not a reward item	AC2 Vault quests/db 17 reward (item text)
+17	reward_note	1st 3 hours: Reduces natural armor by 10, but absorbs incoming damage 50% of the time. Also if that damage absorbs is less than 135 you will receive a heal.	the Darkstone item's own use description, not a reward item	AC2 Vault quests/db 17 reward (item text)
+17	reward_note	After the 1st effect wears off the user gains 10 armor for 3 hours.	the Darkstone item's own use description, not a reward item	AC2 Vault quests/db 17 reward (item text)
+17	line	offer	0x2500145e:0x2ae6122c	DAT ancestordarkstone.stt 2ae6122c: 'The Burun worship creatures known as Gurogs ... bring its Darkstone back to me for study.' (the offer)
+17	line	3	0x2500145e:0x23a2182c	DAT ancestordarkstone.stt 23a2182c: 'Ha! You mortal weaklings are so easily fooled. ... Take this curse as your payment, and drag your wretched ...' (the walkthrough's first quote)
+17	line	3	0x2500145e:0xebaec9c5	DAT ancestordarkstone.stt ebaec9c5: '... wait ... I can help you ...' (the walkthrough's second quote)
+17	line	3	0x2500145e:0x22e513e4	DAT ancestordarkstone.stt 22e513e4: 'Quickly... I cannot fight off the Burun's corruption long. The curse can be lifted, but only if you slay a Burun Immortal. ...' (the walkthrough's third quote)
+17	line	turn	0x2500145e:0xbb4290f6	DAT ancestordarkstone.stt bb4290f6: 'Well done. I can break the curse now. Take the restored Darkstone as well before the Burun find it!' (the walkthrough's turn-in quote)
+49	start_npc	entity	0x47001900	DAT wsl_karuarmorsmithslament.entity (name string 'Karu Geddon, Apprentice Armorsmith[nm]' in karuarmorsmithslament.stt 25006db8); AC2 Vault quests/db 49 start NPC Karu Geddon
+49	npc	Darvain Geddon	0x470018ff	DAT wsl_darvainarmorsmithslament.entity (name string 'Darvain Geddon, Master Armorsmith[nm]' in darvainarmorsmithslament.stt 25006db7); AC2 Vault quests/db 49: give the Worn Note to Darvain
+49	item	Worn Note	0x470018f3	DAT wsl_wornnote_armorsmithslament.entity (name string 'Worn Note[E]', table 25006dab)
+49	item	Golden Thread	0x470018ef	DAT wsl_goldenthread_armorsmithslament.entity (name string 'Golden Thread[E]', table 25006da3; the Vault calls it 'Gold Thread')
+49	item	Tyrant's Claw	0x47000f46	DAT wsl_trophytyrantclaw.entity (name string "Tyrant's Claw[E]", table 25000ef2); AC2 Vault quests/db 49: 'Bring me the claw from a tyrant'
+49	step	1	receive Worn Note	AC2 Vault quests/db 49 walkthrough: Karu gives you the Worn Note; DAT karuarmorsmithslament.stt 25086db8 2ae6122c 'Seek him out and deliver this note to him'
+49	step	2	give Worn Note to Darvain Geddon	AC2 Vault quests/db 49 walkthrough: 'When you give the Worn Note to Darvain'; DAT darvainarmorsmithslament.stt 251c6db7 bc8db3a2
+49	step	3	receive Golden Thread from Darvain Geddon	AC2 Vault quests/db 49 walkthrough: Darvain gives the golden thread ('Take this golden thread as a token'); DAT 251c6db7 bc8db3a2
+49	step	4	give Golden Thread to Karu Geddon	AC2 Vault quests/db 49 walkthrough: 'You are given a Gold Thread to take back to Karu'; DAT karuarmorsmithslament.stt 25126db8 8fa01c85
+49	step	5	give Tyrant's Claw to Karu Geddon	AC2 Vault quests/db 49 walkthrough: 'When you give the Tyrant Claw to Karu'; DAT karuarmorsmithslament.stt 25146db8 0b697c3d
+49	line	weak	0x25066db8:0x5bdbfe19	DAT karuarmorsmithslament.stt overlay 25066db8 5bdbfe19: Karu's own refusal to a player below the level ('I'm sorry, but you do not appear to be strong enough to be of assistance to me.')
+49	line	offer	0x25086db8:0x2ae6122c	DAT karuarmorsmithslament.stt overlay 25086db8: Karu's offer (identical to the Vault walkthrough quote)
+49	line	2	0x251c6db7:0xbc8db3a2	DAT darvainarmorsmithslament.stt overlay 251c6db7: Darvain on receiving the Worn Note ('I knew Karu would be safe. Take this golden thread...')
+49	line	4	0x25126db8:0x8fa01c85	DAT karuarmorsmithslament.stt overlay 25126db8: Karu on the thread ('I am reassured knowing he is still alive... Bring me the claw from a tyrant.')
+49	line	turn	0x25146db8:0x0b697c3d	DAT karuarmorsmithslament.stt overlay 25146db8: Karu on the claw ('Incredible! Your strength is indeed great. Take this recipe...')
+49	reward_recipe		0x6f001f53	DAT rcp_hauberkarmorsmithslament.wc (Tyrant Plate Hauberk recipe; eff_bestowrecipe_hauberkarmorsmithslament.stt 25006d88 'You have recieved a recipe for producing a Tyrant Plate Hauberk.'); AC2 Vault quests/db 49: 'You are given a recipe for Tyrant Plate Hauberk'
+49	ignore	crafting	yes	AC2 Vault quests/db 49: 'gather the ingredients and craft the armor' is what the player does with the recipe after the quest (the recipe is the reward, reward_recipe); the DAT rcp_hauberkarmorsmithslament.wc / crafting recipes are outside the quest steps
+49	reward_note	Tyrant Plate Hauberk - +100 hp, +50 vig, Tyrant's Blessing ( equivalent to 25 points of Mastery, stackable )	the stats of the armor crafted from the recipe (reward_recipe), not a reward item	AC2 Vault quests/db 49 reward
+49	reward_note	AR90, CD15, Value 5000	the stats of the armor crafted from the recipe (reward_recipe), not a reward item	AC2 Vault quests/db 49 reward
+51	start_npc	entity	0x47001898	AC2Hero hero_npcs 'Shi Sumakhe (2.3S_72.7E)' related quest 'Omishan Soulbound Weapon' (Vault spells it Sumakno at 2.3 S 72.7E); DAT entity 'Shi Sumakhe' 0x47001898
+60	npc	Mistress of Shadows	0x47001ab6	DAT wsl_mistressofshadows.entity (names 47001ab6; placed once in the prepared world)
+60	npc	Servant of the Empire	0x47001ab7	DAT wsl_servantoftheempire.entity (names 47001ab7; placed once)
+60	npc	Hand of Asheron	0x47001ab5	DAT wsl_handofasheron.entity (names 47001ab5; placed once)
+60	npc	Great Deru Shrine	0x470006f6	DAT qu_derushrine.entity (names 470006f6; name string 'Great Deru Shrine' in table 25000fb6)
+60	item	Akkilea's Talisman	0x47001c1a	DAT wsl_akkileastalisman.entity (names 47001c1a)
+60	step	1	talk Akkilea	AC2 Vault quests/db 60 walkthrough: 'Upon speaking with Akkilea'
+60	step	2	receive Akkilea's Talisman	AC2 Vault quests/db 60 walkthrough: 'You will also receive Akkilea's Talisman'
+60	step	3	give Akkilea's Talisman to Mistress of Shadows	AC2 Vault quests/db 60 walkthrough: 'head to the Mistress of Shadows in Ikeras (10.8N, 62.2E)'; she rejects it
+60	step	4	receive Akkilea's Talisman from Mistress of Shadows	AC2 Vault quests/db 60 walkthrough: the player still has the talisman for the next NPCs (a rejected hand-in)
+60	step	5	give Akkilea's Talisman to Servant of the Empire	AC2 Vault quests/db 60 walkthrough: 'head to the Servant of the Empire in Ikeras (9.5N, 63.1E)'; she rejects it
+60	step	6	receive Akkilea's Talisman from Servant of the Empire	AC2 Vault quests/db 60 walkthrough: the player still has the talisman (a rejected hand-in)
+60	step	7	give Akkilea's Talisman to Hand of Asheron	AC2 Vault quests/db 60 walkthrough: 'head to the Hand of Asheron in Ikeras (10.1N, 62.1E)'; he rejects it
+60	step	8	receive Akkilea's Talisman from Hand of Asheron	AC2 Vault quests/db 60 walkthrough: the player still has the talisman (a rejected hand-in)
+60	step	9	give Akkilea's Talisman to Great Deru Shrine	AC2 Vault quests/db 60 walkthrough: 'You gave the Akkilea's Talisman to the Great Deru Shrine' at the Deru Tree 28.1N, 55.1E
+60	step	10	receive Akkilea's Talisman from Great Deru Shrine	AC2 Vault quests/db 60 walkthrough: 'You received the Akkilea's Talisman from the Great Deru Shrine'
+60	step	11	give Akkilea's Talisman to Akkilea	AC2 Vault quests/db 60 walkthrough: 'Return to Akkilea'; his reply 'The talisman! It lives!'
+60	line	offer	0x25006ff9:0x83989cdb	DAT akkilea.stt (25006ff9) key 83989cdb: 'Greetings, adventurer. I must ask you in all humility for a personal favor...'
+60	line	3	0x25007030:0x8f8cca2a	DAT mistressofshadows.stt (25007030) key 8f8cca2a: 'Oh? And why should I waste my power on a failure?'
+60	line	5	0x25007031:0x8f8cca2a	DAT servantoftheempire.stt (25007031) key 8f8cca2a: 'Sadly, the one you call Akkilea has not submitted his will to the Dominion.'
+60	line	7	0x2500702f:0x8f8cca2a	DAT handofasheron.stt (2500702f) key 8f8cca2a: 'What? The traitor Akkilea calls on us for absolution?'
+60	line	9	0x25000fb6:0x8f8cca2a	DAT table 25000fb6 (Great Deru Shrine) key 8f8cca2a: 'You place the talisman on the altar. ...'
+60	line	turn	0x25006ff9:0x71af023b	DAT akkilea.stt key 71af023b: 'Ah, youngling, you return... The talisman! It lives!'
+60	journal	3	0x2500707d:0x317a621d	DAT questakkilea.stt (2500707d) key 317a621d: 'Bring the Talisman to the Mistress of Shadows.'
+60	journal	5	0x2500707d:0xb17a621c	DAT questakkilea.stt key b17a621c: 'Bring the Talisman to the Servant of the Empire.'
+60	journal	7	0x2500707d:0x317a621c	DAT questakkilea.stt key 317a621c: 'Bring the Talisman to the Hand of Asheron.'
+60	journal	9	0x2500707d:0xb17a621f	DAT questakkilea.stt key b17a621f: 'Akkilea has been rejected by three Powers.'
+60	journal	11	0x2500707d:0x317a621f	DAT questakkilea.stt key 317a621f: 'Return the Talisman to Akkilea.'
+65	ignore	random	yes	AC2 Vault quests/db 65 'Starting the Quest': 'The quest is given randomly by killing group bloodstones' (the random is the start, not the reward)
+65	reward_item	Shard of Enlightenment	0x47001e27	AC2 Vault quests/db 65 reward: 'You are given a Shard of enlightenment as reward'; DAT 'Shard of Enlightenment' 0x47001e27
+67	start_npc	entity	0x47001d98	DAT wsl_radiantpriestess.entity (names 47001d98; table radiantpriestess.stt 25007120 name 'Radiant Temple High Priestess'); placed once in the prepared world
+67	npc	Radiant Temple High Priestess	0x47001d98	DAT wsl_radiantpriestess.entity (names 47001d98)
+67	npc	Star Beacon	0x470020ad	DAT wsl_starbeacon.entity (names 470020ad; starbeacon.stt 250073ea); placed once; the walkthrough's 'Hero Star on Arramora'
+67	step	1	talk Radiant Temple High Priestess	AC2 Vault quests/db 67 'Starting the Quest': talk to the High Priestess at the Radiant Temple (4.9s 38.6e)
+67	step	2	craft Star of Heroes	AC2 Vault quests/db 67 walkthrough: 'You must then create a Star of Heroes' (6 Radiant Stars; DAT rcp_starofheroes.wc 6f001f99, table radiantenlightenmentrecipes.stt 25007119 'Craft the legendary Star of Heroes.')
+67	step	3	give Star of Heroes to Star Beacon	AC2 Vault quests/db 67 walkthrough: 'take it to the Hero Star on Arramora and hand it in'; DAT starbeacon.stt 29302f94 'The Star Beacon absorbs the Star of Heroes'
+67	line	offer	0x25007120:0x2fe893c2	DAT radiantpriestess.stt (25007120) key 2fe893c2: 'The High Priestess does not move or speak, but ... the nearby Orb'
+67	line	3	0x250073ea:0x29302f94	DAT starbeacon.stt (250073ea) key 29302f94: 'The Star Beacon absorbs the Star of Heroes ...'
+89	item	Dead Drudge Bouquet	0x470021b2	DAT wsl_deaddrudgebouquet.entity (name string 'Dead Drudge Bouquet')
+89	object	Brom's Grave	0x470021c2	DAT wsl_bromsgrave.entity (name string "Brom's Grave")
+89	reward_item	Pumpkin Head Helm	0x470021b3	DAT wsl_pumpkinhead.entity (pumpkinhead.stt: three 'Pumpkin Head' names, one per race; Ikkabod: 'Here is Great Big Pumpkin of your own')
+89	step	1	use Dead Drudge Bouquet on Brom's Grave	AC2 Vault quests/db 89 walkthrough: 'take the flowers to Broms grave (18.8N 16.2E) and place them on the grave'; DAT questpumpkinheads.stt: 'place a bouquet of flowers on the grave'
+102	kill_target	Loyalist Lord Hierarch	0x470021cb	DAT wsl_undeadlordhierarchloyalist.entity (name 'Loyalist Undead Lord Hierarch'); interventionhahnain.stt 71c6cdbe 'slay one of the loyalist Hierarchs' (Archon Intervention III)
+102	start_npc	entity	0x470021d4	DAT wsl_interventionhahnain.entity (name 'Hahnain[mn]', interventionhahnain.stt 70c6cdbe: 'destroy 10 loyalist servants of Geraine' = Archon Intervention I)
+116	start_npc	entity	0x4700085a	DAT wsl_lodrogforsaken.entity (lodrogforsaken.stt 0x25001198 a8607cec 'Lodrog the Forsaken[mn]'); the Vault spells it 'Lodrog the Foresaken'
+116	kill_target	King	0x4700143e	DAT wsl_gurogmountainking.entity (name string 'King of the Mountain[E]', table 0x25001577); AC2 Vault quests/db 116: 'kill the King of the mountain'
+116	item	Satchel	0x470024c9	DAT wsl_satcheluncoverpast.entity (satcheluncoverpast.stt 0x2500775e: 'A worn satchel given to you by Lodrog')
+116	step	1	receive Satchel	AC2 Vault quests/db 116 Starting the Quest: 'He hands you a satchel'; DAT satcheluncoverpast.stt 'A worn satchel given to you by Lodrog'
+116	step	2	kill 1 King	AC2 Vault quests/db 116 Starting the Quest: 'you must kill the King of the mountain to gain access to the Goarata Undercrofts'
+116	reward_item	Vial of Paper Flesh	0x470024c8	DAT wsl_paperfleshvialuncoverpast.entity (paperfleshvialuncoverpast.stt a8607cec); AC2 Vault quests/db 116 reward; lodrogforsaken.stt 34cd0a92 'I will give you a vial of Paper Flesh'
+116	xp	percent	4,60000000	AC2 Vault quests/db 116 reward: 'XP reward is based on 4% needed to level. Min XP: 14 million. Max XP: 60 million' (the 60000000 XP line is the maximum; the 14 million minimum has no override field)
+116	object	Debris Pile 1	0x470024c3	DAT wsl_debris1uncoverpast.entity (debrisuncoverpast.stt 'Debris Pile'); AC2 Vault quests/db 116: five piles of debris, one piece of lore each
+116	step	3	use Satchel on Debris Pile 1	AC2 Vault quests/db 116: 'sift through these with your satchel to find the peices (use satchel like a key)'; five pieces of lore, DAT debris1..5uncoverpast
+116	object	Debris Pile 2	0x470024c4	DAT wsl_debris2uncoverpast.entity (debrisuncoverpast.stt 'Debris Pile'); AC2 Vault quests/db 116: five piles of debris, one piece of lore each
+116	step	4	use Satchel on Debris Pile 2	AC2 Vault quests/db 116: 'sift through these with your satchel to find the peices (use satchel like a key)'; five pieces of lore, DAT debris1..5uncoverpast
+116	object	Debris Pile 3	0x470024c5	DAT wsl_debris3uncoverpast.entity (debrisuncoverpast.stt 'Debris Pile'); AC2 Vault quests/db 116: five piles of debris, one piece of lore each
+116	step	5	use Satchel on Debris Pile 3	AC2 Vault quests/db 116: 'sift through these with your satchel to find the peices (use satchel like a key)'; five pieces of lore, DAT debris1..5uncoverpast
+116	object	Debris Pile 4	0x470024c6	DAT wsl_debris4uncoverpast.entity (debrisuncoverpast.stt 'Debris Pile'); AC2 Vault quests/db 116: five piles of debris, one piece of lore each
+116	step	6	use Satchel on Debris Pile 4	AC2 Vault quests/db 116: 'sift through these with your satchel to find the peices (use satchel like a key)'; five pieces of lore, DAT debris1..5uncoverpast
+116	object	Debris Pile 5	0x470024c7	DAT wsl_debris5uncoverpast.entity (debrisuncoverpast.stt 'Debris Pile'); AC2 Vault quests/db 116: five piles of debris, one piece of lore each
+116	step	7	use Satchel on Debris Pile 5	AC2 Vault quests/db 116: 'sift through these with your satchel to find the peices (use satchel like a key)'; five pieces of lore, DAT debris1..5uncoverpast
+116	reward_note	(Aplies an effect to your weapon that will lower your targets armor by 50. Destroye on use, effect lasts on weapon only one fight.)	the Vial of Paper Flesh's own description, not a second item	AC2 Vault quests/db 116 reward; DAT paperfleshvialuncoverpast.stt 6c459364: 'imbues the weapon with the ability to remove 50 points of armor from the first target struck'
+116	step	8	give Satchel to Lodrog the Forsaken	AC2 Vault quests/db 116: 'return to lodrog for your reward'; DAT lodrogforsaken.stt (0x25001198) ef02365d 'I can see that the satchel I gave you is loaded down. Give it to me and I shall reward you for your efforts.', 7d7f04c6 'Lodrog rifles through the items in the satchel.'
+116	line	turn	0x25001198:0x7d7f04c6	DAT lodrogforsaken.stt 7d7f04c6 'Lodrog rifles through the items in the satchel.' (the hand-in)
+116	line	turn	0x25001198:0x34cc0a92	DAT lodrogforsaken.stt 34cc0a92 'Impressive, you have found fragments of all of our important writings. ...' (the reward line; order of the reward lines read from their text)
+116	line	turn	0x25001198:0x34cd0a92	DAT lodrogforsaken.stt 34cd0a92 'For you though, I will give you a vial of Paper Flesh. ...' (the reward line)
+116	line	turn	0x25001198:0x34ca0a92	DAT lodrogforsaken.stt 34ca0a92 'Know that this will only work on the first enemy attacked, and there is only enough potion in the vial for one weapon.' (the vial's warning, after the gift)
+116	line	busy	0x25001198:0xef02365b	DAT string table 0x25001198 key 0xef02365b: Lodrog's 'not done yet' line for this quest: 'Why do you stand here without completing the task I have given you? Do you fear what lies in Goarata's undercrofts?'
+121	start_npc	entity	0x47002009	DAT wsl_thorstencragstonebughunt.entity (name 'Thorsten Cragstone[mn]'); thorstencragstonebughunt.stt a1e0a2e7 sends the player into the Olthoi hives (Bug Hunt)
+122	item	Wand of Cleansing	0x47002572	DAT entity name 'Wand of Cleansing' 0x47002572; AC2 Vault quests/db 122: 'He hands you the Cleansing Wand'
+122	npc	Shrine to Brother Volkama	0x47002313	DAT entity name 'Shrine to Brother Volkama' 0x47002313; AC2 Vault quests/db 122 walkthrough: 'Volkama (Northeast Naderu 37.8N 62.2E)'
+122	step	1	receive Wand of Cleansing	DAT amano-bal table 0x2500780c key 0x2a6b091e: 'Take this wand. Seek out a Tonk of pure spirit to bless it, and return to me.'; DAT wsl_wandcleansing.entity 0x47002572
+122	line	offer	0x2500780c:0x2a6b091e	DAT amano-bal (0x2500780c) key 0x2a6b091e: Amano-Bal's greeting, he gives the wand
+122	step	2	give Wand of Cleansing to Akkilea	AC2 Vault quests/db 122 walkthrough: 'Take the wand to Akkilea in Zu, once he gives the wand his blessing'
+122	journal	2	0x25007809:0x2e5c1e52	DAT questspiritguide.stt (0x25007809) key 0x2e5c1e52: Seek out a Tonk of pure spirit to bless the Wand of Cleansing.
+122	line	2	0x25006ff9:0x48c932df	DAT akkilea.stt (0x25006ff9) key 0x48c932df: 'What? Amano-Bal? Manifest here on Dereth! ...'
+122	line	2	0x25006ff9:0x48c934df	DAT akkilea.stt (0x25006ff9) key 0x48c934df: 'Akkilea shrugs.'
+122	line	2	0x25006ff9:0x48c936df	DAT akkilea.stt (0x25006ff9) key 0x48c936df: 'But who am I to say whether I am pure or debased ... Here, I will give you my blessing.'
+122	step	3	receive Wand of Cleansing from Akkilea	AC2 Vault quests/db 122 walkthrough: 'once he gives the wand his blessing return it to Amano-Bal' (the blessed wand stays with the player: it is offered to every shrine and handed on)
+122	step	4	give Wand of Cleansing to Amano-Bal	AC2 Vault quests/db 122 walkthrough: 'return it to Amano-Bal'
+122	journal	4	0x25007809:0x2e5f1e52	DAT questspiritguide.stt (0x25007809) key 0x2e5f1e52: Return the Wand of Cleansing to Amano-Bal.
+122	line	4	0x2500780c:0x2f3efbed	DAT amano-bal (0x2500780c) key 0x2f3efbed: 'Well done, child. Now the ritual can begin. You must seek out each of the 11 Tonk shrines in turn. Offer each the wand.'
+122	step	5	receive Wand of Cleansing from Amano-Bal	DAT amano-bal key 0x2f3efbed: 'Offer each the wand' (the shrines are offered the wand, so Amano-Bal hands it back)
+122	step	6	give Wand of Cleansing to Shrine to Palenqual	AC2 Vault quests/db 122 walkthrough: 'visit the Tumerok Shrines throughout omishan and hand them the wand' (Palenqual); DAT entity 'Shrine to Palenqual'
+122	journal	6	0x25007809:0x2e5e1e52	DAT questspiritguide.stt (0x25007809) key 0x2e5e1e52: Offer the Wand of Cleansing to the Shrine of Palenqual (the line names the shrine).
+122	line	6	0x250075dd:0x6b624382	DAT tonkshrines.stt (0x250075dd) key 0x6b624382: the Shrine to Palenqual offer vision/blessing (matched to the shrine by the vision's theme and its sibling references)
+122	step	7	receive Wand of Cleansing from Shrine to Palenqual	DAT tonkshrines.stt: the shrine gives the wand back ('The wand rolls off the shrine, rejected and unchanged' at Wharu); the wand is offered to the next shrine
+122	step	8	give Wand of Cleansing to Shrine to Brother Volkama	AC2 Vault quests/db 122 walkthrough: 'visit the Tumerok Shrines throughout omishan and hand them the wand' (Volkama); DAT entity 'Shrine to Brother Volkama'
+122	journal	8	0x25007809:0x2e591e52	DAT questspiritguide.stt (0x25007809) key 0x2e591e52: Offer the Wand of Cleansing to the Shrine of Volkama (the line names the shrine).
+122	line	8	0x250075dd:0x886e92ac	DAT tonkshrines.stt (0x250075dd) key 0x886e92ac: the Shrine to Brother Volkama offer vision/blessing (matched to the shrine by the vision's theme and its sibling references)
+122	line	8	0x250075dd:0x886e94ac	DAT tonkshrines.stt (0x250075dd) key 0x886e94ac: the Shrine to Brother Volkama offer vision/blessing (matched to the shrine by the vision's theme and its sibling references)
+122	step	9	receive Wand of Cleansing from Shrine to Brother Volkama	DAT tonkshrines.stt: the shrine gives the wand back ('The wand rolls off the shrine, rejected and unchanged' at Wharu); the wand is offered to the next shrine
+122	step	10	give Wand of Cleansing to Shrine to Brother Tanae	AC2 Vault quests/db 122 walkthrough: 'visit the Tumerok Shrines throughout omishan and hand them the wand' (Tanea); DAT entity 'Shrine to Brother Tanae'
+122	journal	10	0x25007809:0x2e581e52	DAT questspiritguide.stt (0x25007809) key 0x2e581e52: Offer the Wand of Cleansing to the Shrine of Brother Tanae (the line names the shrine).
+122	line	10	0x250075dd:0x437eb61b	DAT tonkshrines.stt (0x250075dd) key 0x437eb61b: the Shrine to Brother Tanae offer vision/blessing (matched to the shrine by the vision's theme and its sibling references)
+122	line	10	0x250075dd:0x427eb61b	DAT tonkshrines.stt (0x250075dd) key 0x427eb61b: the Shrine to Brother Tanae offer vision/blessing (matched to the shrine by the vision's theme and its sibling references)
+122	line	10	0x250075dd:0x42feb61b	DAT tonkshrines.stt (0x250075dd) key 0x42feb61b: the Shrine to Brother Tanae offer vision/blessing (matched to the shrine by the vision's theme and its sibling references)
+122	step	11	receive Wand of Cleansing from Shrine to Brother Tanae	DAT tonkshrines.stt: the shrine gives the wand back ('The wand rolls off the shrine, rejected and unchanged' at Wharu); the wand is offered to the next shrine
+122	step	12	give Wand of Cleansing to Shrine to Mother Audetanga	AC2 Vault quests/db 122 walkthrough: 'visit the Tumerok Shrines throughout omishan and hand them the wand' (Mother Aundetanga); DAT entity 'Shrine to Mother Audetanga'
+122	journal	12	0x25007809:0x2e5b1e52	DAT questspiritguide.stt (0x25007809) key 0x2e5b1e52: Offer the Wand of Cleansing to the Shrine of Mother Audetanga (the line names the shrine).
+122	line	12	0x250075dd:0x13aeff9f	DAT tonkshrines.stt (0x250075dd) key 0x13aeff9f: the Shrine to Mother Audetanga offer vision/blessing (matched to the shrine by the vision's theme and its sibling references)
+122	line	12	0x250075dd:0x13aeffff	DAT tonkshrines.stt (0x250075dd) key 0x13aeffff: the Shrine to Mother Audetanga offer vision/blessing (matched to the shrine by the vision's theme and its sibling references)
+122	step	13	receive Wand of Cleansing from Shrine to Mother Audetanga	DAT tonkshrines.stt: the shrine gives the wand back ('The wand rolls off the shrine, rejected and unchanged' at Wharu); the wand is offered to the next shrine
+122	step	14	give Wand of Cleansing to Shrine to Great Sister Rain	AC2 Vault quests/db 122 walkthrough: 'visit the Tumerok Shrines throughout omishan and hand them the wand' (Great Sister Rain); DAT entity 'Shrine to Great Sister Rain'
+122	journal	14	0x25007809:0x2e5a1e52	DAT questspiritguide.stt (0x25007809) key 0x2e5a1e52: Offer the Wand of Cleansing to the Shrine of Great Sister Rain (the line names the shrine).
+122	line	14	0x250075dd:0x0fd3bfbf	DAT tonkshrines.stt (0x250075dd) key 0x0fd3bfbf: the Shrine to Great Sister Rain offer vision/blessing (matched to the shrine by the vision's theme and its sibling references)
+122	line	14	0x250075dd:0x0fd38fbf	DAT tonkshrines.stt (0x250075dd) key 0x0fd38fbf: the Shrine to Great Sister Rain offer vision/blessing (matched to the shrine by the vision's theme and its sibling references)
+122	step	15	receive Wand of Cleansing from Shrine to Great Sister Rain	DAT tonkshrines.stt: the shrine gives the wand back ('The wand rolls off the shrine, rejected and unchanged' at Wharu); the wand is offered to the next shrine
+122	step	16	give Wand of Cleansing to Shrine to Great Sister Wind	AC2 Vault quests/db 122 walkthrough: 'visit the Tumerok Shrines throughout omishan and hand them the wand' (Sister Wind); DAT entity 'Shrine to Great Sister Wind'
+122	journal	16	0x25007809:0x2e551e52	DAT questspiritguide.stt (0x25007809) key 0x2e551e52: Offer the Wand of Cleansing to the Shrine of Great Sister Wind (the line names the shrine).
+122	line	16	0x250075dd:0x1383baaf	DAT tonkshrines.stt (0x250075dd) key 0x1383baaf: the Shrine to Great Sister Wind offer vision/blessing (matched to the shrine by the vision's theme and its sibling references)
+122	line	16	0x250075dd:0x13838aaf	DAT tonkshrines.stt (0x250075dd) key 0x13838aaf: the Shrine to Great Sister Wind offer vision/blessing (matched to the shrine by the vision's theme and its sibling references)
+122	step	17	receive Wand of Cleansing from Shrine to Great Sister Wind	DAT tonkshrines.stt: the shrine gives the wand back ('The wand rolls off the shrine, rejected and unchanged' at Wharu); the wand is offered to the next shrine
+122	step	18	give Wand of Cleansing to Shrine to Black Mother Earth	AC2 Vault quests/db 122 walkthrough: 'visit the Tumerok Shrines throughout omishan and hand them the wand' (Black Mother Earth); DAT entity 'Shrine to Black Mother Earth'
+122	journal	18	0x25007809:0x2e541e52	DAT questspiritguide.stt (0x25007809) key 0x2e541e52: Offer the Wand of Cleansing to the Shrine of Black Mother Earth (the line names the shrine).
+122	line	18	0x250075dd:0x63063e9f	DAT tonkshrines.stt (0x250075dd) key 0x63063e9f: the Shrine to Black Mother Earth offer vision/blessing (matched to the shrine by the vision's theme and its sibling references)
+122	line	18	0x250075dd:0x63063eff	DAT tonkshrines.stt (0x250075dd) key 0x63063eff: the Shrine to Black Mother Earth offer vision/blessing (matched to the shrine by the vision's theme and its sibling references)
+122	step	19	receive Wand of Cleansing from Shrine to Black Mother Earth	DAT tonkshrines.stt: the shrine gives the wand back ('The wand rolls off the shrine, rejected and unchanged' at Wharu); the wand is offered to the next shrine
+122	step	20	give Wand of Cleansing to Shrine to Blue Mother Heaven	AC2 Vault quests/db 122 walkthrough: 'visit the Tumerok Shrines throughout omishan and hand them the wand' (Blue Mother Heaven); DAT entity 'Shrine to Blue Mother Heaven'
+122	journal	20	0x25007809:0x2e5c7e52	DAT questspiritguide.stt (0x25007809) key 0x2e5c7e52: Offer the Wand of Cleansing to the Shrine of Blue Mother Heaven (the line names the shrine).
+122	line	20	0x250075dd:0x6f16e87b	DAT tonkshrines.stt (0x250075dd) key 0x6f16e87b: the Shrine to Blue Mother Heaven offer vision/blessing (matched to the shrine by the vision's theme and its sibling references)
+122	line	20	0x250075dd:0xaf16e87b	DAT tonkshrines.stt (0x250075dd) key 0xaf16e87b: the Shrine to Blue Mother Heaven offer vision/blessing (matched to the shrine by the vision's theme and its sibling references)
+122	step	21	receive Wand of Cleansing from Shrine to Blue Mother Heaven	DAT tonkshrines.stt: the shrine gives the wand back ('The wand rolls off the shrine, rejected and unchanged' at Wharu); the wand is offered to the next shrine
+122	step	22	give Wand of Cleansing to Shrine to Hazahtu, the Blind Eye	AC2 Vault quests/db 122 walkthrough: 'visit the Tumerok Shrines throughout omishan and hand them the wand' (Hazahtu, The Blind Eye); DAT entity 'Shrine to Hazahtu, the Blind Eye'
+122	journal	22	0x25007809:0x2e5c7c52	DAT questspiritguide.stt (0x25007809) key 0x2e5c7c52: Offer the Wand of Cleansing to the Shrine of Hazahtu the Blind Eye (the line names the shrine).
+122	line	22	0x250075dd:0x1b2e3b22	DAT tonkshrines.stt (0x250075dd) key 0x1b2e3b22: the Shrine to Hazahtu, the Blind Eye offer vision/blessing (matched to the shrine by the vision's theme and its sibling references)
+122	line	22	0x250075dd:0x1aae3b22	DAT tonkshrines.stt (0x250075dd) key 0x1aae3b22: the Shrine to Hazahtu, the Blind Eye offer vision/blessing (matched to the shrine by the vision's theme and its sibling references)
+122	step	23	receive Wand of Cleansing from Shrine to Hazahtu, the Blind Eye	DAT tonkshrines.stt: the shrine gives the wand back ('The wand rolls off the shrine, rejected and unchanged' at Wharu); the wand is offered to the next shrine
+122	step	24	give Wand of Cleansing to Shrine to Ezheret, Great Father Sea	AC2 Vault quests/db 122 walkthrough: 'visit the Tumerok Shrines throughout omishan and hand them the wand' (Ezereth, Great father Sea); DAT entity 'Shrine to Ezheret, Great Father Sea'
+122	journal	24	0x25007809:0x2e5c7a52	DAT questspiritguide.stt (0x25007809) key 0x2e5c7a52: Offer the Wand of Cleansing to the Shrine of Ezheret, Great Father Sea (the line names the shrine).
+122	line	24	0x250075dd:0x130f9434	DAT tonkshrines.stt (0x250075dd) key 0x130f9434: the Shrine to Ezheret, Great Father Sea offer vision/blessing (matched to the shrine by the vision's theme and its sibling references)
+122	line	24	0x250075dd:0x128f9434	DAT tonkshrines.stt (0x250075dd) key 0x128f9434: the Shrine to Ezheret, Great Father Sea offer vision/blessing (matched to the shrine by the vision's theme and its sibling references)
+122	step	25	receive Wand of Cleansing from Shrine to Ezheret, Great Father Sea	DAT tonkshrines.stt: the shrine gives the wand back ('The wand rolls off the shrine, rejected and unchanged' at Wharu); the wand is offered to the next shrine
+122	step	26	give Wand of Cleansing to Shrine to Wharu	AC2 Vault quests/db 122 walkthrough: 'visit the Tumerok Shrines throughout omishan and hand them the wand' (Shrine to Wharu); DAT entity 'Shrine to Wharu'
+122	journal	26	0x25007809:0x2e5c7852	DAT questspiritguide.stt (0x25007809) key 0x2e5c7852: Offer the Wand of Cleansing to the Shrine of Wharu (the line names the shrine).
+122	line	26	0x250075dd:0x2f37faad	DAT tonkshrines.stt (0x250075dd) key 0x2f37faad: the Shrine to Wharu offer vision/blessing (matched to the shrine by the vision's theme and its sibling references)
+122	step	27	receive Wand of Cleansing from Shrine to Wharu	DAT tonkshrines.stt: the shrine gives the wand back ('The wand rolls off the shrine, rejected and unchanged' at Wharu); the wand is offered to the next shrine
+122	step	28	give Wand of Cleansing to Amano-Bal	AC2 Vault quests/db 122 walkthrough: 'The Wharu shrine rejects the wand. Return the wand and Amano-Bal tells you to find a ritual object of Wharu.'
+122	journal	28	0x25007809:0x2e5c7652	DAT questspiritguide.stt (0x25007809) key 0x2e5c7652: Report Wharu's obstinacy to Amano-Bal.
+122	line	28	0x2500780c:0x2f3efb80	DAT amano-bal (0x2500780c) key 0x2f3efb80: 'Ah.... Wharu's spirit is refractory as ever ... find a ritual item of Wharu and bring it to me. I will hold the wand until your return.'
+122	step	29	kill 1 Burun-Ugruk Shaman	AC2Hero quest/omishan_spiritguide.html: 'proceed to the boss chamber and kill the Burun-Ugruk Shaman(Level 38), and loot the Wharu Fetish' (Vault says 'Burun Shaman'); DAT 'Burun-Ugruk Shaman' 0x47002577
+122	journal	29	0x25007809:0x2e5c7452	DAT questspiritguide.stt (0x25007809) key 0x2e5c7452: Find a ritual object of Wharu, and return it to Amano-Bal.
+122	step	30	loot Wharu Fetish	AC2 Vault quests/db 122 walkthrough: 'kill the Burun Shaman, and loot the Wharu Fetish'; DAT 'Wharu Fetish' 0x47002573
+122	journal	30	0x25007809:0x2e5c7452	DAT questspiritguide.stt (0x25007809) key 0x2e5c7452: Find a ritual object of Wharu, and return it to Amano-Bal.
+122	step	31	give Wharu Fetish to Amano-Bal	AC2 Vault quests/db 122 walkthrough: 'Return the Fetish to Amano-Bal to complete the quest.'
+122	journal	turn	0x25007809:0x2e5c7452	DAT questspiritguide.stt (0x25007809) key 0x2e5c7452: Find a ritual object of Wharu, and return it to Amano-Bal.
+122	line	turn	0x2500780c:0xc2b3ec4f	DAT amano-bal (0x2500780c) key 0xc2b3ec4f: Ah yes, this will do nicely. The ritual may proceed.
+122	line	turn	0x2500780c:0xc2b3e84f	DAT amano-bal (0x2500780c) key 0xc2b3e84f: the ritual chant
+122	line	turn	0x2500780c:0xc2b3ea4f	DAT amano-bal (0x2500780c) key 0xc2b3ea4f: Magic power swirls around Amano-Bal.
+122	line	turn	0x2500780c:0xc2b3e64f	DAT amano-bal (0x2500780c) key 0xc2b3e64f: The ritual is complete. The Burun poison has been partially cleansed.
+123	line	offer	0x25006ff9:0x83a89cdb	DAT akkilea.stt 25006ff9 83a89cdb: 'I have heard that the Spirit of Unaro nurtures an abiding hatred for the Burun...' (identical to the Vault quote)
+123	line	turn	0x25006ff9:0xf1af023a	DAT akkilea.stt 25006ff9 f1af023a: 'Interesting. The spirit is bound to the weapon, yet its song is twisted with hatred...'
+123	reward_note	Burun Slayer Imbue on Your Unaro Weapon	imbue applied to the handed-in weapon: no item reward; engine gap (a reward that modifies the player-chosen item)	AC2 Vault quests/db 123 reward
+123	reward_note	Does 60 extra damage to burun each hit.	the stat line of the imbue (reward_note above), not a reward item	AC2 Vault quests/db 123 reward
+123	item	Drum of Unaro	0x4700117d	DAT wsl_drumunaro.entity (name string 'Drum of Unaro[E]', table 250012db)
+123	item	Scepter of Unaro	0x4700117e	DAT wsl_scepterunaro.entity (name string 'Scepter of Unaro[E]', table 250012e0)
+123	item	Staff of Unaro	0x4700117f	DAT wsl_staffunaro.entity (name string 'Staff of Unaro[E]', table 250012e1)
+123	item	Celestrum of Unaro	0x47004249	DAT wsl_handunaro.entity (name string 'Celestrum of Unaro[E]', table 25008a8f)
+123	step	1	give Drum of Unaro|Scepter of Unaro|Staff of Unaro|Celestrum of Unaro to Akkilea	DAT akkilea.stt 25006ff9 83a89cdb: 'Bring me a weapon possessed of that spirit'; DAT questakkilea 2500707d 317aa21d 'Find a weapon of Unaro and give it to Akkilea.'; the four Unaro weapon entities (drum, scepter, staff, celestrum) are the weapons of Unaro (pass-2 batch 7 notes)
+123	journal	1	0x2500707d:0x317aa21d	DAT questakkilea.stt 2500707d 317aa21d: 'Find a weapon of Unaro and give it to Akkilea.'
+123	hold	reason	the reward imbues the handed-in weapon (engine gap): shipping would take the player's Unaro weapon and give nothing back	pass-2 batch 7 notes (imbue engine gap); remove when a reward that imbues the handed-in item exists
+125	start_npc	entity	0x4700265b	DAT wsl_eshivonmaps.entity (name string "Eshivon Ugim" in eshivonmaps.stt 2500786e; the Vault/AC2Hero spell it Ugin); AC2 Vault quests/db 125: Eshivon Ugin in the Arcanum Vault
+127	kill_target	Ascended Chaos Golem	0x47002706	DAT wsl_golemchaosascendant.entity (name 'Ascendant Chaos Golem'); AC2 Vault quests/db 127 Platform Two: 'kill the Ascended Chaos Golem'
+127	npc	Hammer of Light	0x470026f7	DAT wsl_hammeroflight.entity (name 'Hammer Of Light[E]')
+127	start_npc	entity	0x470026f7	DAT wsl_hammeroflight.entity (name 'Hammer Of Light[E]'); AC2 Vault quests/db 127: 'Speak with the Hammer of Light'
+127	step	1	talk Hammer of Light	AC2 Vault quests/db 127 walkthrough: 'Speak with the Hammer of Light' (DAT hammeroflight.stt)
+127	step	2	kill 1 Uplifted Chaos Golem	AC2 Vault quests/db 127 Platform One (wsl_golemchaosuplifted 0x47002705)
+127	step	3	kill 1 Ascended Chaos Golem	AC2 Vault quests/db 127 Platform Two (wsl_golemchaosascendant 0x47002706)
+127	step	4	kill 1 Resplendent Chaos Golem	AC2 Vault quests/db 127 Platform Three (wsl_golemchaosresplendent 0x47002707)
+127	step	5	kill 1 Exalted Chaos Golem	AC2 Vault quests/db 127 Platform Four (wsl_golemchaosexalted 0x47002704)
+127	step	6	kill 1 Supreme Chaos Golem	AC2 Vault quests/db 127 Platform Five (wsl_golemchaossupreme 0x47002708); the Chaos Rift use after it is not modelled
+127	step	7	talk Hammer of Light	AC2 Vault quests/db 127: 'Speak with the Hammer of Light again'
+127	line	offer	0x250078f2:0x2a6b097c	DAT hammeroflight.stt (0x250078f2) 2a6b097c, the Hammer's story in the order the Vault walkthrough quotes it
+127	line	offer	0x250078f2:0x2a6b097a	DAT hammeroflight.stt (0x250078f2) 2a6b097a, the Hammer's story in the order the Vault walkthrough quotes it
+127	line	offer	0x250078f2:0x2a6b0978	DAT hammeroflight.stt (0x250078f2) 2a6b0978, the Hammer's story in the order the Vault walkthrough quotes it
+127	line	offer	0x250078f2:0x2a6b0976	DAT hammeroflight.stt (0x250078f2) 2a6b0976, the Hammer's story in the order the Vault walkthrough quotes it
+127	line	offer	0x250078f2:0x2a6b0974	DAT hammeroflight.stt (0x250078f2) 2a6b0974, the Hammer's story in the order the Vault walkthrough quotes it
+127	line	offer	0x250078f2:0x2a6b0972	DAT hammeroflight.stt (0x250078f2) 2a6b0972, the Hammer's story in the order the Vault walkthrough quotes it
+127	line	offer	0x250078f2:0x2a6b0970	DAT hammeroflight.stt (0x250078f2) 2a6b0970, the Hammer's story in the order the Vault walkthrough quotes it
+127	line	offer	0x250078f2:0x2a6b096e	DAT hammeroflight.stt (0x250078f2) 2a6b096e, the Hammer's story in the order the Vault walkthrough quotes it
+127	line	offer	0x250078f2:0x2a6b096c	DAT hammeroflight.stt (0x250078f2) 2a6b096c, the Hammer's story in the order the Vault walkthrough quotes it
+127	line	offer	0x250078f2:0xea6b097c	DAT hammeroflight.stt (0x250078f2) ea6b097c, the Hammer's story in the order the Vault walkthrough quotes it
+127	line	offer	0x250078f2:0xee6b097c	DAT hammeroflight.stt (0x250078f2) ee6b097c, the Hammer's story in the order the Vault walkthrough quotes it
+127	line	turn	0x250078f2:0xef616600	DAT hammeroflight.stt (0x250078f2) ef616600, the Hammer's thanks and its three offers in the order the Vault walkthrough quotes it
+127	line	turn	0x250078f2:0xef616000	DAT hammeroflight.stt (0x250078f2) ef616000, the Hammer's thanks and its three offers in the order the Vault walkthrough quotes it
+127	line	turn	0x250078f2:0xef616200	DAT hammeroflight.stt (0x250078f2) ef616200, the Hammer's thanks and its three offers in the order the Vault walkthrough quotes it
+127	line	turn	0x250078f2:0xef616c00	DAT hammeroflight.stt (0x250078f2) ef616c00, the Hammer's thanks and its three offers in the order the Vault walkthrough quotes it
+127	line	turn	0x250078f2:0xef616e00	DAT hammeroflight.stt (0x250078f2) ef616e00, the Hammer's thanks and its three offers in the order the Vault walkthrough quotes it
+127	journal	2	0x250078ee:0x2e5c1e52	DAT questcleansechaosforge.stt (0x250078ee) 2e5c1e52 'Close the Chaos Rift which contaminates the forge.' (QuestCleanseChaosForge phases 1-6 all use it; the five golem kills are one beat)
+127	journal	turn	0x250078ee:0x2e5a1e52	DAT questcleansechaosforge.stt (0x250078ee) 2e5a1e52 'Return to the Hammer of Light.' (QuestCleanseChaosForge phase 7)
+128	ignore	chest	yes	AC2 Vault quests/db 128 walkthrough: the doors are dungeon geometry, no chest or lever step
+128	start_npc	entity	0x4700232f	AC2Hero quest/osteth_slaythewhiterabbit.html: 'hand it to Lahry'; DAT wsl_lahrywhiterabbit.entity 'Lahry' 0x4700232f
+128	step	1	kill 1 White Rabbit	AC2 Vault quests/db 128 walkthrough: 'strike down the white rabbit'; DAT wsl_rabbitwhite.entity 'White Rabbit' 0x4700082b
+128	step	2	loot White Rabbit Carcass	AC2 Vault quests/db 128 walkthrough: 'Once you have slain the White Rabbit, its corpse will be placed in your pack'; DAT 'White Rabbit Carcass' 0x47002323
+128	step	3	give White Rabbit Carcass to Lahry	AC2 Vault quests/db 128 walkthrough: 'Take this back to the surface and hand it to Lahry.'
+129	item	Drudgebane Sword	0x4700119d	DAT wsl_swordrashandrudgebane.entity (name string 'Drudgebane Sword'); DAT quest table 0x25007952: 'Place Rashan's Drudgebane sword on the Drudge Shrine.'
+129	npc	Rashan Twoblades	0x47000894	DAT wsl_spectrerashantwoblades.entity (name string 'Spectre of Rashan Twoblades')
+129	object	Drudge Shrine of Transcendence	0x4700279f	DAT wsl_drudgeshrinetranscendence.entity (name string 'Drudge Shrine of Transcendence')
+129	reward_item	Rashans Dramastic Sword	0x47002601	DAT wsl_sworddramasticrashan.entity (name string 'Rashan's Dramastic Sword'); AC2 Vault quests/db 129 walkthrough reward
+129	start_npc	entity	0x47000894	DAT wsl_spectrerashantwoblades.entity (name string 'Spectre of Rashan Twoblades'; its table 0x25000e4d holds the Drudge/Shrine of Transcendence speech); AC2 Vault quests/db 129 walkthrough
+129	step	1	receive Drudgebane Sword	DAT rashan twoblades table 0x25000e4d key 0xb83a6d67: 'Take this, my enchanted sword, place it on their bloody altar'; DAT wsl_swordrashandrudgebane.entity 0x4700119d
+129	step	2	use Drudgebane Sword on Drudge Shrine of Transcendence	AC2 Vault quests/db 129 walkthrough: 'you must simply place the Drudgebane Sword on the shrine'; DAT quest table 0x25007952
+129	step	3	talk Rashan Twoblades	AC2 Vault quests/db 129 walkthrough: 'Return to Rashan and tell him of your sucess'
+129	line	offer	0x25000e4d:0xb83a6d67	DAT rashan twoblades (0x25000e4d) key 0xb83a6d67: 'Ah! Aaah! No! The Drudges! They say they are becoming heroes! ...'
+129	line	turn	0x25000e4d:0xe89abc8b	DAT rashan twoblades (0x25000e4d) key 0xe89abc8b: 'Hehehe! You did it! Wonderful! ...here is your reward.'
+129	journal	2	0x25007952:0x2e5c1e52	DAT 7230 quest table 0x25007952 (Rashan's Last Word) key 0x2e5c1e52: 'Place Rashan's Drudgebane sword on the Drudge Shrine.'
+129	journal	turn	0x25007952:0x2e5f1e52	DAT 7230 quest table 0x25007952 key 0x2e5f1e52: 'Return to Rashan Twoblades for your reward.'
+129	line	busy	0x25000e4d:0x0a788e51	DAT Rashan table 0x25000e4d key 0x0a788e51 'No, no, no! You must go back, and desecrate the Drudges' Hero Shrine. I cannot rest until your mission is complete!': Rashan's line while the shrine is not yet desecrated
+129	line	2	0x25007976:0x23c165ee	DAT Drudge Shrine of Transcendence table 0x25007976 key 0x23c165ee 'You place Rashan's sword on the shrine. It looks a bit out of place, but you leave it there anyway.': the shrine's reply to Rashan's sword
+132	kill_target	Undying One	0x4700279d	DAT wsl_gurogancientundyingone.entity (name string 'Undying One')
+132	step	1	kill 1 Undying One	DAT questslayundyingone.stt (2500796b) 2e5c1e52 'Slay the Undying One.'; AC2 Vault quests/db 132: 'You must slay the Gurog Undying One'
+132	step	2	talk Gurog Supreme Warlord	DAT questslayundyingone.stt (2500796b) 2e5f1e52 'Return to the Gurog Supreme Warlord for your reward.'
+132	prerequisite		131	AC2 Vault quests/db 132 start: 'to recieve the quest after you have completed Slay Gurog Ancients' (Vault id 131 'Slay Gurog Ancients')
+132	line	offer	0x25007971:0x2a6b097a	DAT gurogsupremewarlord.stt (25007971) key 2a6b097a: 'It is good to see you again ... slay that foul beast that calls himself the Undying One' (the offer for this quest; the Ancients quest offers use 2a6b091e / 08b457ec / 65d595bc)
+132	line	turn	0x25007971:0xef616000	DAT gurogsupremewarlord.stt (25007971) key ef616000: 'The Undying One has been slain ... Take your reward from this chest of loot.' (matches the Vault's 'Treasure Chest loot' reward)
+132	journal	1	0x2500796b:0x2e5c1e52	DAT questslayundyingone.stt (2500796b) key 2e5c1e52 'Slay the Undying One.'
+132	journal	turn	0x2500796b:0x2e5f1e52	DAT questslayundyingone.stt (2500796b) key 2e5f1e52 'Return to the Gurog Supreme Warlord for your reward.'
+134	kill_target	Gurog Harren Oathbreaker	0x4700279c	DAT wsl_gurogbloodlordoathbreaker.entity (name 'Harren Oathbreaker[mn]'); guroghighshaman.stt 2a6b097a 'Slay the great warrior-chief Harren Oathbreaker'
+134	step	1	kill 1 Gurog Harren Oathbreaker	AC2 Vault quests/db 134 walkthrough: 'You must slay the Gurog Harren Oathbreaker'; DAT questslayoathbreaker.stt 2e5c1e52 'Slay the Oathbreaker.'
+134	line	offer	0x25007963:0x2a6b097a	DAT guroghighshaman.stt (0x25007963) 2a6b097a 'Slay the great warrior-chief Harren Oathbreaker and I will give you much wealth.'
+134	line	turn	0x25007963:0xef616000	DAT guroghighshaman.stt (0x25007963) ef616000 'Excellent, you have slain the Oathbreaker ... Take what you will from this chest of mine' (chosen over ef616600 'sack of treasure' by the Vault reward 'Treasure Chest loot')
+134	journal	1	0x2500796a:0x2e5c1e52	DAT questslayoathbreaker.stt (0x2500796a) 2e5c1e52 'Slay the Oathbreaker.'
+134	journal	turn	0x2500796a:0x2e5f1e52	DAT questslayoathbreaker.stt (0x2500796a) 2e5f1e52 'Return to the Gurog High Shaman for your reward.'
+140	item	Carrots	0x4700284c	DAT wsl_carrots.entity (carrots.stt 25007a10 a8607cec 'Carrots[e]')
+140	item	Brown Rabbit	0x47002879	DAT wsl_rabbitbrownloofyitem.entity (the item; rabbitbrownloofy.stt 25007a03 'This brown rabbit has a lop ear and a white patch around his left eye.')
+140	object	Loofy	0x47002899	DAT wsl_rabbitbrownloofy.entity (the creature; AC2 Vault quests/db 140: 'the one with the description lop ear and a white eye patch is loofy'); not placed in the prepared world
+140	step	1	talk Matto Olvidan	AC2 Vault quests/db 140: 'Now visit Matto Olvidan (17.8S, 17.9W). He gives you Carrots'
+140	step	2	receive Carrots from Matto Olvidan	AC2 Vault quests/db 140: 'He gives you Carrots to help you get back loofy'; DAT mattoolvidan.stt fb544d4a 'Here, take these carrots... they may help'
+140	step	3	use Carrots on Loofy	AC2 Vault quests/db 140: 'Get close enough and use carrots like a key on loofy'; DAT carrots.stt a7a02acf 'Loofy begins to eat the carrots, allowing you to pick him up by the nape of the neck.'
+140	step	4	receive Brown Rabbit from Loofy	AC2 Vault quests/db 140: 'You receive Brown rabbit in your pack' right after the carrots are used on Loofy (the rabbit comes from the use)
+140	line	offer	0x250079ee:0x05b14d6c	DAT mayalaolvidan.stt 05b14d6c: 'Loofy's gone! He's my rabbit! He ran away! ... he loves carrots.' (the offer)
+140	line	1	0x250079ed:0xfb544d4a	DAT mattoolvidan.stt 250079ed fb544d4a: '... Here, take these carrots... they may help' (Matto's visit)
+140	line	turn	0x250079ee:0xc1fa3991	DAT mayalaolvidan.stt c1fa3991: 'Loofy! You're back! I'm never going to let you go again!' (the hand-in)
+140	journal	1	0x250079e2:0x2e5c1e52	DAT questimperatorwildhare.stt 2e5c1e52 'Find, capture and return Loofy the Rabbit.' (phase 1 by key order 2e5c, 2e5f, 2e5e as QuestSlayAncients' phases 1-3)
+140	journal	3	0x250079e2:0x2e5f1e52	DAT questimperatorwildhare.stt 2e5f1e52 'These carrots may be helpful.' (phase 2: after Matto gives the carrots, the stage of the use step)
+140	journal	turn	0x250079e2:0x2e5e1e52	DAT questimperatorwildhare.stt 2e5e1e52 'Return Loofy to Mayala before he gets away.' (phase 3: after the capture, the stage of the hand-in)
+140	step	5	give Brown Rabbit to Mayala Olvidan	AC2 Vault quests/db 140: 'Turn brown Rabbit into Mayala Olvidan to complete this quest'
+140	line	3	0x25007a10:0xa7a02acf	DAT carrots.stt (0x25007a10) key a7a02acf: 'Loofy begins to eat the carrots, allowing you to pick him up by the nape of the neck.' (the carrots' use text; the first sourced for step 3 in the old rows)
+140	line	busy	0x250079ee:0xf46840a9	DAT string table 0x250079ee key 0xf46840a9: Mayala's 'not done yet' line: 'Did you get Loofy back yet? Did you? Did you?'
+143	start_npc	entity	0x47002888	DAT wsl_wimbulolvidan.entity (names 47002888; table wimbulolvidan.stt 250079f9); the Vault: 'speak with Wimbul Olvidan'
+143	npc	Wimbul Olvidan	0x47002888	DAT wsl_wimbulolvidan.entity (placed once in the prepared world)
+143	npc	Matto Olvidan	0x47002887	DAT wsl_mattoolvidan.entity (placed once in the prepared world)
+143	npc	Travelling Peddler	0x47002891	DAT wsl_travellingpeddler.entity (placed once in the prepared world)
+143	item	Peddler's Net	0x47002892	DAT wsl_peddlersnet.entity (peddlersnet.stt 25007a17)
+143	item	Magic Toy Ball	0x47002889	DAT wsl_magictoyball.entity (magictoyball.stt 25007a39)
+143	object	Magic Toy Ball	0x47002889	DAT wsl_magictoyball.entity; NOT placed in the prepared world (the one blocker: the ball needs a placement)
+143	step	1	talk Matto Olvidan	AC2 Vault quests/db 143 walkthrough: 'Talk to Matto Olvidan'; DAT mattoolvidan.stt 84626066
+143	step	2	pay 1000 to Travelling Peddler	AC2 Vault quests/db 143 walkthrough: 'Give 1000 coins to peddler'; DAT travellingpeddler.stt fe965113 'I will sell you the means, for just 1,000 coins!'
+143	step	3	receive Peddler's Net from Travelling Peddler	AC2 Vault quests/db 143 walkthrough: 'Quest Advances and you recieve Peddler's Net'; DAT travellingpeddler.stt 7d6418d1 'Here you go!'
+143	step	4	use Peddler's Net on Magic Toy Ball	AC2 Vault quests/db 143 walkthrough: 'Use Peddler's net on Magic toy Ball'; DAT questimperatorbouncingball.stt 2e5e1e52 'try to use the peddler's net to catch the ball'
+143	step	5	receive Magic Toy Ball from Magic Toy Ball	AC2 Vault quests/db 143 walkthrough: 'Net disappears and Magic Toy Ball is received in your pack'
+143	step	6	give Magic Toy Ball to Wimbul Olvidan	AC2 Vault quests/db 143 walkthrough: 'Give ball to Wimbul'; DAT questimperatorbouncingball.stt 2e591e52 'Return the toy ball to Wimbul.'
+143	xp	percent	0.5	AC2 Vault quests/db 143 reward: 'XP is .5% Needed to level (14 mil @ 57)' - a percentage of the level's span; 14 mil is the observation at level 57 (as quest 141)
+143	line	offer	0x250079f9:0x366d4fe4	DAT wimbulolvidan.stt (250079f9) key 366d4fe4: 'My ball! It's gone! Who took my ball!' (the Vault quotes it as the start)
+143	line	1	0x250079ed:0x84626066	DAT mattoolvidan.stt (250079ed) key 84626066: 'Wimbul loved that toy ball ...' (the Vault quotes it)
+143	line	2	0x250079f6:0x7d6418d1	DAT travellingpeddler.stt (250079f6) key 7d6418d1: 'Here you go! You can also catch butterflies with it.' (spoken as the net changes hands; fe965113, the pitch before payment, has no place in a paid step)
+143	line	4	0x25007a17:0x367b0d95	DAT peddlersnet.stt (25007a17) key 367b0d95: 'You easily snare the magic ball with the net.' (the net's use text)
+143	line	turn	0x250079f9:0xcbdaf6e1	DAT wimbulolvidan.stt (250079f9) key cbdaf6e1: 'My magic ball! Hooray!' (the Vault quotes it)
+143	journal	1	0x250079da:0x2e5c1e52	DAT questimperatorbouncingball.stt (250079da) key 2e5c1e52 'Find Wimbul's toy ball.'
+143	journal	2	0x250079da:0x2e5c1e52	DAT questimperatorbouncingball.stt (250079da) key 2e5c1e52 'Find Wimbul's toy ball.' (still before the net is in hand)
+143	journal	4	0x250079da:0x2e5e1e52	DAT questimperatorbouncingball.stt (250079da) key 2e5e1e52 'This time, try to use the peddler's net to catch the ball.'
+143	journal	turn	0x250079da:0x2e591e52	DAT questimperatorbouncingball.stt (250079da) key 2e591e52 'Return the toy ball to Wimbul.'
+146	item	Steppe Armoredillo Egg	0x47001181	DAT wsl_eggarmoredillosteppeguardian.entity (name string 'Steppe Armoredillo Egg[E]'); AC2 Vault quests/db 22 (Dillo Rustlers) reward 'Steppe Armordillo Egg', the egg quest 146 asks for
+146	line	offer	0x250079ef:0xdfc8e7bc	DAT odaba (250079ef) dfc8e7bc: 'You've been making yourself handy about the place... Maybe you can find us a new stud dillo to add to the herd, or at least a quality egg?'
+146	line	turn	0x250079ef:0x6ab95077	DAT odaba (250079ef) 6ab95077: 'Ol' Eli really thinks this will work? ... Thank you kindly for the egg'
+147	kill_target	Grey Death Nibbler	0x4700232c	DAT wsl_rabbitgreynibbler.entity (definitions.tsv name 'Grey Rabbit Death Nibbler'); AC2 Vault quests/db 147; queststubbythree.stt 2ad1f3e9 'Kill a Grey Rabbit Death Nibbler'
+147	kill_target	Brown Rabbit Destroyer	0x4700232a	DAT wsl_rabbitbrowndestroyer.entity ('Brown Rabbit Destroyer'); AC2 Vault quests/db 147; queststubbythree.stt 2ad7f3e9
+147	kill_target	Spotted Juggernaut	0x4700232e	DAT wsl_rabbitspottedjuggernaut.entity ('Spotted Rabbit Juggernaut'); AC2 Vault quests/db 147; queststubbythree.stt 2ad5f3e9
+147	kill_target	Dust Bunny	0x4700233e	DAT wsl_rabbitdustbunny.entity ('Dust Bunny'); AC2 Vault quests/db 147; queststubbythree.stt 2adbf3e9
+147	kill_target	Black Rabbit	0x47002325	DAT wsl_rabbitblack.entity ('Black Rabbit'); AC2 Vault quests/db 147; queststubbythree.stt 2ad9f3e9
+147	line	offer	0x2500798a:0x1cf7ebb6	DAT stubby.stt 1cf7ebb6: 'Rabbits! Rabbits! ... head over to Lahry's farm near 29.6N, 7.8W' (the offer)
+147	line	turn	0x2500798a:0xc456aa15	DAT stubby.stt c456aa15: 'Great job! Lahry's ankles won't get as chewed up when he gathers veggies.' (the turn-in)
+147	journal	turn	0x250079ba:0x2adff3e9	DAT queststubbythree.stt 2adff3e9 'Return to Stubby and report the carnage!'
+149	start_npc	entity	0x470027d7	DAT wsl_naokim.entity ('Naokim[mn]'); AC2 Vault quests/db 149: 'Go to Naokim (10.8n 62.3e Ikeras) to receive this quest'
+156	ignore	pet	yes	AC2 Vault quests/db 156 walkthrough: 'she summons Shadows, you must kill them' - the walkthrough only mentions summoned monsters; the reward is XP only
+156	start_npc	entity	0x47003275	DAT wsl_lekendestroyblackferahshadow.entity (name string 'Leken - Master at Arms', lekendestroyblackferahshadow.stt); AC2 Vault quests/db 156: 'Go to Leken, Master of Arms, in the Shadow Antechamber'
+163	item	Naokim's Gift	0x4700325b	DAT wsl_naokimsgift.entity (name string "Naokim's Gift", naokimsgift.stt 25007e73: an amethyst scepter)
+163	npc	Imperator Thromer Olvidan	0x47002f7d	DAT wsl_thromerolvidanimperator.entity (name string 'Imperator Thromer Olvidan', thromerolvidanimperator.stt 25007e4e)
+163	step	1	receive Naokim's Gift	DAT naokim.stt (0x2500798f) 822cfd11 'Bring this scepter to him' (Naokim gives the scepter at the offer); DAT wsl_naokimsgift.entity (naokimsgift.stt: an amethyst scepter)
+163	step	2	give Naokim's Gift to Imperator Thromer Olvidan	DAT questimperatornaokimsgift.stt (25007e4b) 2e5c1e52 'Carry Naokim's gift to the Imperator.'; AC2 Vault quests/db 163: 'take a staff to Thromer, the new imperator'
+163	step	3	talk Naokim	DAT questimperatornaokimsgift.stt (25007e4b) 2e5f1e52 'Report to Naokim.'
+163	journal	2	0x25007e4b:0x2e5c1e52	DAT questimperatornaokimsgift.stt 2e5c1e52 'Carry Naokim's gift to the Imperator.'
+163	journal	turn	0x25007e4b:0x2e5f1e52	DAT questimperatornaokimsgift.stt 2e5f1e52 'Report to Naokim.'
+164	item	Wand of Rescue	0x47003573	DAT wsl_wandofrescue.entity (name string 'Wand of Rescue')
+164	npc	Araton	0x4700355d	DAT wsl_araton.entity (name string 'Araton')
+164	object	Morana	0x47003570	DAT wsl_morana.entity (name string 'Morana')
+164	object	Rheanura	0x4700356f	DAT wsl_rheanura.entity (name string 'Rheanura')
+164	object	Vila	0x4700356e	DAT wsl_vila.entity (name string 'Vila')
+164	start_npc	entity	0x4700355d	DAT wsl_araton.entity (name string 'Araton'; questwfrescue.stt: 'Araton has asked you to rescue some Wandering Folk'); the Vault writes 'Gypsy Araton'
+164	step	1	receive Wand of Rescue	AC2 Vault quests/db 164 walkthrough: 'He hands you a wand'; DAT araton table fdf53702 'Please, take this wand!'
+164	step	2	use Wand of Rescue on Morana	AC2 Vault quests/db 164 walkthrough: 'Use the wand on Morana, Vila and Rheanura'; DAT questwfrescue.stt b65cf7ef 'Use the wand of rescue on each of the refugees.'
+164	step	3	use Wand of Rescue on Vila	AC2 Vault quests/db 164 walkthrough: 'Use the wand on Morana, Vila and Rheanura'; DAT questwfrescue.stt b65cf7ef
+164	step	4	use Wand of Rescue on Rheanura	AC2 Vault quests/db 164 walkthrough: 'Use the wand on Morana, Vila and Rheanura'; DAT questwfrescue.stt b65cf7ef
+164	step	5	talk Araton	AC2 Vault quests/db 164 walkthrough: 'After you have used the wand on them return for your reward'; DAT questwfrescue.stt 2e591e52 'Return to Araton.'
+164	line	offer	0x25008048:0xfdf53702	DAT araton table 25008048 key fdf53702: 'Terrible news! Our runners say that a Wandering Folk caravan has just been attacked in North Osteth ... Please, take this wand!'
+164	line	turn	0x25008048:0xba447581	DAT araton table 25008048 key ba447581: 'Oh, thank the Light for your help! You've saved several of my friends. Please, accept this token of my appreciation.'
+164	journal	2	0x2500804b:0xb65cf7ef	DAT questwfrescue.stt (2500804b) key b65cf7ef 'Use the wand of rescue on each of the refugees.'
+164	journal	3	0x2500804b:0xb65cf7ef	DAT questwfrescue.stt (2500804b) key b65cf7ef (same phase line: one wand use per refugee)
+164	journal	4	0x2500804b:0xb65cf7ef	DAT questwfrescue.stt (2500804b) key b65cf7ef (same phase line: one wand use per refugee)
+164	journal	turn	0x2500804b:0x2e591e52	DAT questwfrescue.stt (2500804b) key 2e591e52 'Return to Araton.'
+164	line	2	0x2500805f:0x284e68f9	DAT wandofrescue.stt (0x2500805f) key 284e68f9: 'You invoke the power of the wand!' (the wand's use text)
+164	line	3	0x2500805f:0x284e68f9	DAT wandofrescue.stt (0x2500805f) key 284e68f9: 'You invoke the power of the wand!' (the wand's use text)
+164	line	4	0x2500805f:0x284e68f9	DAT wandofrescue.stt (0x2500805f) key 284e68f9: 'You invoke the power of the wand!' (the wand's use text)
+164	line	busy	0x25008048:0x4267c0d5	DAT string table 0x25008048 key 0x4267c0d5: Araton's 'not done yet' line: 'Please rescue all my friends!'
+165	item	Wagon Wheel	0x47003564	DAT wsl_wagonwheel.entity (name string 'Wagon Wheel[e]')
+165	item	Wheel Spoke	0x4700356a	DAT wsl_wheelspoke.entity (names 4700356a; name 'Wheel Spoke' in wheelspoke.stt 25008063)
+165	item	Wheel Rim	0x47003565	DAT wsl_wheelrim.entity (names 47003565; 'Wheel Rim' in wheelrim.stt 25008062)
+165	item	Wheel Hub	0x47003566	DAT wsl_wheelhub.entity (names 47003566; 'Wheel Hub' in wheelhub.stt 25008061)
+165	step	1	learn 0x6f00361a	AC2 Vault quests/db 165 walkthrough: 'He needs his wagons wheel fixed. He gives you the recipes for the parts needed' (spokes, rim, hub); DAT rcp_questwfwheelspoke.wc (names 6f00361a), taught with the offer
+165	step	2	learn 0x6f00361c	AC2 Vault quests/db 165 walkthrough: 'He needs his wagons wheel fixed. He gives you the recipes for the parts needed' (spokes, rim, hub); DAT rcp_questwfwheelrim.wc (names 6f00361c), taught with the offer
+165	step	3	learn 0x6f00361e	AC2 Vault quests/db 165 walkthrough: 'He needs his wagons wheel fixed. He gives you the recipes for the parts needed' (spokes, rim, hub); DAT rcp_questwfwheelhub.wc (names 6f00361e), taught with the offer
+165	step	4	craft Wheel Spoke	DAT questwfwheel.stt (2500804d) 2e5c1e52 'Craft a dozen spokes, a hub, and a rim. Assemble the wheel, then return the completed wheel to Kivun.'; AC2 Vault quests/db 165 walkthrough '12 spokes ... 1 rim ... 1 hub' (spoke 1 of 12; recipe rcp_questwfwheelspoke.wc 6f00361a)
+165	step	5	craft Wheel Spoke	DAT questwfwheel.stt (2500804d) 2e5c1e52 'Craft a dozen spokes, a hub, and a rim. Assemble the wheel, then return the completed wheel to Kivun.'; AC2 Vault quests/db 165 walkthrough '12 spokes ... 1 rim ... 1 hub' (spoke 2 of 12; recipe rcp_questwfwheelspoke.wc 6f00361a)
+165	step	6	craft Wheel Spoke	DAT questwfwheel.stt (2500804d) 2e5c1e52 'Craft a dozen spokes, a hub, and a rim. Assemble the wheel, then return the completed wheel to Kivun.'; AC2 Vault quests/db 165 walkthrough '12 spokes ... 1 rim ... 1 hub' (spoke 3 of 12; recipe rcp_questwfwheelspoke.wc 6f00361a)
+165	step	7	craft Wheel Spoke	DAT questwfwheel.stt (2500804d) 2e5c1e52 'Craft a dozen spokes, a hub, and a rim. Assemble the wheel, then return the completed wheel to Kivun.'; AC2 Vault quests/db 165 walkthrough '12 spokes ... 1 rim ... 1 hub' (spoke 4 of 12; recipe rcp_questwfwheelspoke.wc 6f00361a)
+165	step	8	craft Wheel Spoke	DAT questwfwheel.stt (2500804d) 2e5c1e52 'Craft a dozen spokes, a hub, and a rim. Assemble the wheel, then return the completed wheel to Kivun.'; AC2 Vault quests/db 165 walkthrough '12 spokes ... 1 rim ... 1 hub' (spoke 5 of 12; recipe rcp_questwfwheelspoke.wc 6f00361a)
+165	step	9	craft Wheel Spoke	DAT questwfwheel.stt (2500804d) 2e5c1e52 'Craft a dozen spokes, a hub, and a rim. Assemble the wheel, then return the completed wheel to Kivun.'; AC2 Vault quests/db 165 walkthrough '12 spokes ... 1 rim ... 1 hub' (spoke 6 of 12; recipe rcp_questwfwheelspoke.wc 6f00361a)
+165	step	10	craft Wheel Spoke	DAT questwfwheel.stt (2500804d) 2e5c1e52 'Craft a dozen spokes, a hub, and a rim. Assemble the wheel, then return the completed wheel to Kivun.'; AC2 Vault quests/db 165 walkthrough '12 spokes ... 1 rim ... 1 hub' (spoke 7 of 12; recipe rcp_questwfwheelspoke.wc 6f00361a)
+165	step	11	craft Wheel Spoke	DAT questwfwheel.stt (2500804d) 2e5c1e52 'Craft a dozen spokes, a hub, and a rim. Assemble the wheel, then return the completed wheel to Kivun.'; AC2 Vault quests/db 165 walkthrough '12 spokes ... 1 rim ... 1 hub' (spoke 8 of 12; recipe rcp_questwfwheelspoke.wc 6f00361a)
+165	step	12	craft Wheel Spoke	DAT questwfwheel.stt (2500804d) 2e5c1e52 'Craft a dozen spokes, a hub, and a rim. Assemble the wheel, then return the completed wheel to Kivun.'; AC2 Vault quests/db 165 walkthrough '12 spokes ... 1 rim ... 1 hub' (spoke 9 of 12; recipe rcp_questwfwheelspoke.wc 6f00361a)
+165	step	13	craft Wheel Spoke	DAT questwfwheel.stt (2500804d) 2e5c1e52 'Craft a dozen spokes, a hub, and a rim. Assemble the wheel, then return the completed wheel to Kivun.'; AC2 Vault quests/db 165 walkthrough '12 spokes ... 1 rim ... 1 hub' (spoke 10 of 12; recipe rcp_questwfwheelspoke.wc 6f00361a)
+165	step	14	craft Wheel Spoke	DAT questwfwheel.stt (2500804d) 2e5c1e52 'Craft a dozen spokes, a hub, and a rim. Assemble the wheel, then return the completed wheel to Kivun.'; AC2 Vault quests/db 165 walkthrough '12 spokes ... 1 rim ... 1 hub' (spoke 11 of 12; recipe rcp_questwfwheelspoke.wc 6f00361a)
+165	step	15	craft Wheel Spoke	DAT questwfwheel.stt (2500804d) 2e5c1e52 'Craft a dozen spokes, a hub, and a rim. Assemble the wheel, then return the completed wheel to Kivun.'; AC2 Vault quests/db 165 walkthrough '12 spokes ... 1 rim ... 1 hub' (spoke 12 of 12; recipe rcp_questwfwheelspoke.wc 6f00361a)
+165	step	16	craft Wheel Rim	DAT questwfwheel.stt (2500804d) 2e5c1e52 'Craft a dozen spokes, a hub, and a rim. Assemble the wheel, then return the completed wheel to Kivun.'; AC2 Vault quests/db 165 walkthrough '12 spokes ... 1 rim ... 1 hub'; recipe rcp_questwfwheelrim.wc 6f00361c
+165	step	17	craft Wheel Hub	DAT questwfwheel.stt (2500804d) 2e5c1e52 'Craft a dozen spokes, a hub, and a rim. Assemble the wheel, then return the completed wheel to Kivun.'; AC2 Vault quests/db 165 walkthrough '12 spokes ... 1 rim ... 1 hub'; recipe rcp_questwfwheelhub.wc 6f00361e
+165	step	18	craft Wagon Wheel	AC2 Vault quests/db 165 walkthrough: 'Once you have crafted the wheel'; DAT questwfwheel.stt 2e5c1e52 'Assemble the wheel'; recipe rcp_questwfwheel.wc 6f003618
+165	step	19	give Wagon Wheel to Kivun	DAT questwfwheel.stt 2e5c1e52 'return the completed wheel to Kivun'; kivun.stt 398eebac 'Yes! That wheel is perfect!' (wsl_kivun.entity 0x47003563)
+165	journal	4	0x2500804d:0x2e5c1e52	DAT questwfwheel.stt (2500804d) key 2e5c1e52, the quest's only phase line
+165	journal	5	0x2500804d:0x2e5c1e52	DAT questwfwheel.stt (2500804d) key 2e5c1e52, the quest's only phase line
+165	journal	6	0x2500804d:0x2e5c1e52	DAT questwfwheel.stt (2500804d) key 2e5c1e52, the quest's only phase line
+165	journal	7	0x2500804d:0x2e5c1e52	DAT questwfwheel.stt (2500804d) key 2e5c1e52, the quest's only phase line
+165	journal	8	0x2500804d:0x2e5c1e52	DAT questwfwheel.stt (2500804d) key 2e5c1e52, the quest's only phase line
+165	journal	9	0x2500804d:0x2e5c1e52	DAT questwfwheel.stt (2500804d) key 2e5c1e52, the quest's only phase line
+165	journal	10	0x2500804d:0x2e5c1e52	DAT questwfwheel.stt (2500804d) key 2e5c1e52, the quest's only phase line
+165	journal	11	0x2500804d:0x2e5c1e52	DAT questwfwheel.stt (2500804d) key 2e5c1e52, the quest's only phase line
+165	journal	12	0x2500804d:0x2e5c1e52	DAT questwfwheel.stt (2500804d) key 2e5c1e52, the quest's only phase line
+165	journal	13	0x2500804d:0x2e5c1e52	DAT questwfwheel.stt (2500804d) key 2e5c1e52, the quest's only phase line
+165	journal	14	0x2500804d:0x2e5c1e52	DAT questwfwheel.stt (2500804d) key 2e5c1e52, the quest's only phase line
+165	journal	15	0x2500804d:0x2e5c1e52	DAT questwfwheel.stt (2500804d) key 2e5c1e52, the quest's only phase line
+165	journal	16	0x2500804d:0x2e5c1e52	DAT questwfwheel.stt (2500804d) key 2e5c1e52, the quest's only phase line
+165	journal	17	0x2500804d:0x2e5c1e52	DAT questwfwheel.stt (2500804d) key 2e5c1e52, the quest's only phase line
+165	journal	18	0x2500804d:0x2e5c1e52	DAT questwfwheel.stt (2500804d) key 2e5c1e52, the quest's only phase line
+165	line	offer	0x2500804f:0x89455431	DAT kivun.stt (2500804f) key 89455431: 'Curse it! If I don't get this wheel replaced...'
+165	line	turn	0x2500804f:0x398eebac	DAT kivun.stt key 398eebac: 'Yes! That wheel is perfect! Thanks very much for your help.'
+165	line	busy	0x2500804f:0x403ebfee	DAT kivun.stt (2500804f) key 403ebfee: Kivun's 'Making any progress with that wheel?' while the crafting is underway
+166	start_npc	entity	0x47003567	AC2Hero hero_npcs 'Jayna (42.6N_6.5W)' related quest 'Trumped'; DAT wsl_jayna.entity 'Jayna' 0x47003567 (Vault: 'Gypsy Jayna (Arwic 42.6N, 6.5W)')
+168	reward_item	Ero-Bal Egg (Vigor Potion)	0x470032b6	DAT wsl_purifiedspiritegg.entity (purifiedspiritegg.stt 0x25007eee: 'This golden egg contains a spirit blessed by Ezheret'; Valentaua 0x25007ef1 key 0x17ab8e33: 'This egg is a blessing of Ezheret. Use it with reverence.'); the Vault's 'Vigor Potion' effect is the egg's use and is not in the DAT text
+169	item	Dark Lattice	0x47003281	DAT wsl_latticetemplelight.entity (name string 'Dark Lattice' in latticetemplelight.stt 25007eb3; latticetriggertemplelight is a separate entity)
+169	object	Well of Elemental Light	0x47003283	DAT wsl_welltemplelight.entity (name string 'Well of Elemental Light', welltemplelight.stt 25007eb4)
+169	start_npc	entity	0x47003499	DAT wsl_kathyrtemplelight.entity (name string 'Empyrean Scholar Kathyr'); questtemplelight.stt 6c459364 'The Empyrean Scholar Kathyr has given you permission to enter the Temple of Elemental Light'
+169	step	1	use Dark Lattice on Well of Elemental Light	DAT questtemplelight.stt (25007eb0) 2e5e1e52 'use the artifact on it' (a source of pure light); AC2 Vault quests/db 169: 'Hand the Dark Lattice to the Well of Energy'
+169	step	2	talk Empyrean Scholar Kathyr	DAT questtemplelight.stt (25007eb0) 2e591e52 'Return to Kathyr and tell her of the artifact you found.'
+169	line	1	0x25007ec0:0x8888466f	DAT table 25007ec0 8888466f: the message on placing the dark lattice near the Well of Elemental Light
+169	line	offer	0x25007fea:0x3485edf1	DAT kathyrtemplelight.stt 25007fea 3485edf1 (offer, keys 3485/3486/3487edf1 are consecutive)
+169	line	offer	0x25007fea:0x3486edf1	DAT kathyrtemplelight.stt 25007fea 3486edf1
+169	line	offer	0x25007fea:0x3487edf1	DAT kathyrtemplelight.stt 25007fea 3487edf1 'Here, I'll give you permission to enter the site.'
+169	line	turn	0x25007fea:0xc0159c85	DAT kathyrtemplelight.stt 25007fea c0159c85 'What is that amazing artifact you've have there in your hands?' (consecutive keys c0159c85/c0169c85)
+169	line	turn	0x25007fea:0xc0169c85	DAT kathyrtemplelight.stt 25007fea c0169c85 'Excellent job! Use that artifact well in the fights to come!'
+169	journal	1	0x25007eb0:0x2e5e1e52	DAT questtemplelight.stt 25007eb0 2e5e1e52: 'The ancient artifact you found... Find such a source of pure light and use the artifact on it.'
+169	journal	turn	0x25007eb0:0x2e591e52	DAT questtemplelight.stt 25007eb0 2e591e52: 'Return to Kathyr and tell her of the artifact you found.'
+169	hold	reason	the parsed steps skip the pillar puzzle and the lattice pickup the walkthrough has; it would ship shortened once the Well of Elemental Light is placed	pass-2 audit (batch 7 notes)
+172	start_npc	entity	0x4700343c	AC2 Vault quests/db 172: 'Speak to the tumerok Lataua in Zu to begin the quest'; DAT 'Lataua' 0x4700343c
+172	step	2	talk Dark Agent	AC2Hero quest 'Path of Light': 'Seek out the Dark Agent... speak to her and remain steadfast. Return to me afterwards.'
+172	step	3	talk Lataua	AC2Hero quest 'Path of Light': 'Return to Lataua in Zu'
+172	step	4	talk The Hand of Asheron	AC2 Vault quests/db 172: 'Speak to the Hand of Asheron in Ikeras (near the refinery) to enter the Scriptorium'; DAT 'The Hand of Asheron' 0x47001ab5
+172	step	5	kill 1 Renegade Leader	AC2 Vault quests/db 172: 'Defeat the leader to advance the quest'; DAT 'Renegade Leader' 0x47003408
+172	step	6	talk Lataua	AC2 Vault quests/db 172: 'then return to Lataua'
+172	step	7	kill 1 Renegade Archmage	AC2 Vault quests/db 172: 'Defeating the Archmage advances the quest'; DAT 'Renegade Archmage' 0x47003406
+172	step	8	talk Lataua	AC2 Vault quests/db 172: 'Return to Lataua once again to advance the quest'
+172	step	9	talk Naokim	AC2 Vault quests/db 172: 'Speak to Naokim (in the Shadow Antechamber in Ikeras) until he allows you entry to the Vault'; DAT 'Naokim'
+172	step	10	kill 1 Renegade Captain	AC2 Vault quests/db 172: 'The Renegade Captain (level 55) is your target... Defeat him'; DAT 'Renegade Captain' 0x47003407
+172	step	11	talk Lataua	AC2 Vault quests/db 172: 'return to Lataua to complete the quest'
+172	step	1	receive Talisman of Light	AC2 Vault quests/db 172 walkthrough: 'Lataua will give you a necklace'; DAT lataua.stt b12096d7 'Here, take this talisman'; item wsl_talismanlight.entity 470033f4 (name 'Talisman of Light' in table 25007f95)
+172	step	12	lift 0x6f002abd	AC2 Vault quests/db 172 walkthrough: 'return to Lataua to complete the quest, and remove your Chaos Corruption!'; DAT eff_chaoscorruption.wc 6f002abd (names)
+172	item	Talisman of Light	0x470033f4	DAT wsl_talismanlight.entity (names 470033f4; 'Talisman of Light' in table 25007f95)
+172	line	offer	0x25007fbe:0xb12096d7	DAT lataua.stt (25007fbe) key b12096d7: 'Here, take this talisman ... Seek out the Dark Agent ... Return to me afterwards.'
+172	line	3	0x25007fbe:0xb02096d7	DAT lataua.stt key b02096d7: 'Good, you have kept to your purpose. Now, perhaps, if you meditate on the talisman...' (return after the Dark Agent)
+172	line	6	0x25007fbe:0xb0a096d1	DAT lataua.stt key b0a096d1: 'Well done! Next, the Lens of Perception is again under threat.' (return after the Renegade Leader)
+172	line	8	0x25007fbe:0xb3a096d1	DAT lataua.stt key b3a096d1: 'Excellent. Another task awaits, however. The Codex of Shadows will be stolen... Speak to Naokim.' (return after the Renegade Archmage)
+172	line	turn	0x25007fbe:0xb11596d7	DAT lataua.stt key b11596d7: 'Remarkable! I sense the darkness within your soul has retreated from you.' (the final return)
+172	journal	4	0x25007fbe:0xb12096d1	DAT lataua.stt key b12096d1: 'Speak to the Hand of Asheron to gain access to the Scriptorium.'
+172	journal	7	0x25007fbe:0xb02096d1	DAT lataua.stt key b02096d1: 'Journey to Virindi portalspace to guard the Lens of Perception.'
+172	journal	9	0x25007fbe:0xb32096d1	DAT lataua.stt key b32096d1: 'Speak to Naokim to locate the Codex of Shadows.'
+182	start_npc	entity	0x470042ee	DAT 7230: string table 0x25008adc names him "Grey Ondaros" (Report to Grey Ondaros.), entity 0x470042ee (catalog "Grey Ondaros", visual npc_arb_grey.vd); the label match "Grey" picked 0x47003550, which is wsl_pumpkin4 (a grey pumpkin)
+185	step	1	kill 10 Anguish Crones	AC2 Vault quests/db 185 walkthrough: 'You must kill 10 Anguish Crones'
+185	step	2	talk Brother Groli Vontag	AC2 Vault quests/db 185 walkthrough: return to Brother Groli Vontag for the reward
+189	kill_target	Dark Dread Mu-miyah	0x47001f89	DAT wsl_mumiyahdarkdread.entity (name string 'Dread Dark Mu-miyah'); DAT redbellows table 25008b10 key cdeb1fb2 'How many Dread Dark Mu-miyah have you dispatched?' (the Vault writes the words in the other order)
+190	step	1	kill 10 Thornling Plunderers	AC2 Vault quests/db 190 walkthrough: 'You must kill 10 Thornling Plunderers and then return to Brother Groli Vontag'
+191	prerequisite	1	185	AC2 Vault quests/db 191 requirements: 'Must have completed Dispatch the Anguish Crones and Dispatch the Thornling Plunderers' (Vault id 185)
+191	prerequisite	2	190	AC2 Vault quests/db 191 requirements (Vault id 190, which itself requires 185)
+192	step	1	kill 10 Olthoi Worker Nymphs	AC2 Vault quests/db 192 walkthrough: 'You must kill 10 Olthoi Worker Nymphs and then return to Gregor Adulen.'
+192	step	2	talk Gregor Adulen	AC2 Vault quests/db 192 walkthrough: 'then return to Gregor Adulen' (no item is handed over)
+198	prerequisite		187	AC2 Vault quests/db 198 requirements: 'Must have completed Exterminate the Olthoi Harvesters and Exterminate the Olthoi Worker Nymphs'; 187 is 'Exterminate the Olthoi Harvesters'
+198	prerequisite		192	AC2 Vault quests/db 198 requirements (as above); 192 is 'Exterminate the Olthoi Worker Nymphs'
+199	step	1	kill 10 Darkenfowl Strays	AC2 Vault quests/db 199 walkthrough: 'You must kill 10 Darkenfowl Strays and return to Karin'
+205	step	1	kill 10 Parfal Nefanes	AC2 Vault quests/db 205 walkthrough: 'You must kill 10 Parfal Nefanes and return to Baliga.'
+205	step	2	talk Baliga	AC2 Vault quests/db 205 walkthrough: 'return to Baliga' (no item is handed over)
+212	start_npc	entity	0x470042fe	DAT wsl_ikh_laurikhe.entity (name string "Laurikhe", ikh_laurikhe.stt; its key 2ae61248 asks to puncture 10 Opor Nephanes; the Vault spells it Lauriche)
+214	hold	reason	the walkthrough's Gear Sentinel test and tunnel dungeon have no step form; a talk-only quest would skip them	pass-1 merge review
+215	start_npc	entity	0x47003c67	AC2 Vault quests/db 215: 'Speak with Leftenant Jassel to start the quest'; DAT wsl_jasselto.entity 'Leftenant Jassel' 0x47003c67
+218	start_npc	entity	0x47003ce4	DAT wsl_malatawa.entity (name string "Malatawa", malatawa.stt 25008387); questlegionofdoom.stt 6c459364 "Malatawa has a mission for you."; AC2 Vault quests/db 218: Speak with Malatwa
+220	start_npc	entity	0x47003ccb	DAT wsl_vendor17mh.entity (name string 'Vendor 17[mn]'); AC2 Vault quests/db 220: 'Speak with Vendor 17 (Inside the Fort)'
+220	item	Black Agaricus	0x47003cb5	DAT wsl_blackagaricusmh.entity (name string 'Black Agaricus[E]' in table 0x250a8360)
+220	item	Spineball	0x47003cae	DAT wsl_spineballmh.entity (name string 'Spineball[E]' in table 0x25128360)
+220	item	Calf's Delight	0x47003cb6	DAT wsl_calfsdelightmh.entity (name string 'Calf's Delight[E]' in table 0x250c8360)
+220	item	Zapball Fungus	0x47003cb4	DAT wsl_zapballfungusmh.entity (name string 'Zapball Fungus[E]' in table 0x250e8360)
+220	item	Deathjest Mushroom	0x47003cb8	DAT wsl_deathjestmushroommh.entity (name string 'Deathjest Mushroom[E]' in table 0x25108360); the Vault says 'Deathjest'
+220	step	1	give Black Agaricus to Vendor 17	AC2 Vault quests/db 220 walkthrough: 'Black Agaricus, 29.1S, 39.2E ... hand them in to Vendor 17'
+220	step	2	give Spineball to Vendor 17	AC2 Vault quests/db 220 walkthrough: 'Spineball, 33.7S 31.3E ... hand them in to Vendor 17'
+220	step	3	give Calf's Delight to Vendor 17	AC2 Vault quests/db 220 walkthrough: 'Calf's Delight, 29S, 33E ... hand them in to Vendor 17'
+220	step	4	give Zapball Fungus to Vendor 17	AC2 Vault quests/db 220 walkthrough: 'Zapball Fungus, 32.5S, 37.9E ... hand them in to Vendor 17'
+220	step	5	give Deathjest Mushroom to Vendor 17	AC2 Vault quests/db 220 walkthrough: 'Deathjest, 35.4S, 43.9E ... hand them in to Vendor 17'
+220	step	6	talk Vendor 17	DAT vendor17 (0x25008366) key 0xd21ff0ce: 'Please talk to this unit again to receive stew and recipe.'
+220	reward_item	Wild Mushroom Stew	0x47003cc4,1	DAT vendor17 key 0x1e63d936 'Stand by for stew recipe and sample'; AC2Hero quest/knorr_wildsmushroomhunt.html reward '1x Wild Mushroom Stew'; DAT wsl_wildmushroomstew entity 0x47003cc4
+220	reward_recipe	Recipe for Wild Mushroom Power Potion	0x6f003ff3	DAT rcp_stewwildmh.wc (6f003ff3; rcp_recipesmh.stt 0x2500836a key 0x0f91f19f: 'Vendor 17's wild mushroom stew requires 5 hard-to-find mushrooms'); the Vault's 'Recipe for Wild Mushroom Power Potion' (the stew's enchantment is Wild Mushroom Power, eff_stewwildmh.stt); AC2Hero knorr_wildsmushroomhunt.html reward 'Recipe for Wild Mushroom Stew'
+220	reward_note	Recipe for Wild Mushroom Power Potion	the recipe is given by the reward_recipe row (rcp_stewwildmh.wc), not an item	the recipe reward row (reward_recipe 0x6f003ff3): a recipe, not an item; AC2Hero knorr_wildsmushroomhunt.html: reward is the Recipe for Wild Mushroom Stew
+220	line	offer	0x25008366:0x3cb31fb3	DAT vendor17 (0x25008366) key 0x3cb31fb3: 'Greetings visitor ... Please supply stew ingredients.'
+220	line	1	0x25008366:0x1d63d936	DAT vendor17 key 0x1d63d936: 'more ingredients are needed'
+220	line	2	0x25008366:0x1d63d936	DAT vendor17 key 0x1d63d936: 'more ingredients are needed'
+220	line	3	0x25008366:0x1d63d936	DAT vendor17 key 0x1d63d936: 'more ingredients are needed'
+220	line	4	0x25008366:0x1d63d936	DAT vendor17 key 0x1d63d936: 'more ingredients are needed'
+220	line	5	0x25008366:0x1e63d936	DAT vendor17 key 0x1e63d936: 'All ingredients for Wild Mushroom Stew have been registered. Stand by for stew recipe and sample.'
+220	line	5	0x25008366:0xd21ff0ce	DAT vendor17 key 0xd21ff0ce: 'Mushroom submission accepted. Please talk to this unit again to receive stew and recipe.'
+220	journal	1	0x25068360:0x2e5c1e52	DAT 7230 quest table 0x25068360 (Wild Mushroom Hunt) key 0x2e5c1e52: 'Collect all the mushrooms in this list and submit them to Vendor 17.'
+220	journal	2	0x25068360:0x2e5c1e52	DAT 7230 quest table 0x25068360 key 0x2e5c1e52 (the one list line)
+220	journal	3	0x25068360:0x2e5c1e52	DAT 7230 quest table 0x25068360 key 0x2e5c1e52 (the one list line)
+220	journal	4	0x25068360:0x2e5c1e52	DAT 7230 quest table 0x25068360 key 0x2e5c1e52 (the one list line)
+220	journal	5	0x25068360:0x2e5c1e52	DAT 7230 quest table 0x25068360 key 0x2e5c1e52 (the one list line)
+220	ignore	crafting	yes	AC2 Vault quests/db 220 walkthrough: the quest only hands the five mushrooms in; the stew and its recipe are the reward (DAT vendor17 key 0xd21ff0ce), no crafting step
+221	ignore	crafting	yes	AC2 Vault quests/db 221 reward: the stew recipe is handed out by Vendor 18 on the last turn-in, not a craft step
+221	step	1	loot Crone Cookies	AC2Hero quest/knorr_foundrymushroomhunt.html and AC2 Vault quests/db 221: 'You need to find these mushrooms' (Crone Cookies at 35.4s, 52.6e); DAT entity 'Crone Cookies'
+221	step	2	loot Ivory Mucor	AC2Hero quest/knorr_foundrymushroomhunt.html and AC2 Vault quests/db 221: 'You need to find these mushrooms' (Ivory Mucor at 29.8s, 57.4e); DAT entity 'Ivory Mucor'
+221	step	3	loot Hot Truffle	AC2Hero quest/knorr_foundrymushroomhunt.html and AC2 Vault quests/db 221: 'You need to find these mushrooms' (Hot Truffle at 33.9s, 61.7e); DAT entity 'Hot Truffle'
+221	step	4	loot Reaper Head Mushroom	AC2Hero quest/knorr_foundrymushroomhunt.html and AC2 Vault quests/db 221: 'You need to find these mushrooms' (Reaper Head Mushroom at 36.0s, 59.6e); DAT entity 'Reaper Head Mushroom'
+221	step	5	loot Dreamcaps	AC2Hero quest/knorr_foundrymushroomhunt.html and AC2 Vault quests/db 221: 'You need to find these mushrooms' (Dreamcaps at 30.7s, 64.2e); DAT entity 'Dreamcaps'
+221	step	6	give Crone Cookies to Vendor 18	AC2Hero quest/knorr_foundrymushroomhunt.html: 'return to Vendor 18 (32.2S, 51.9E) at Jethric's Outpost and hand him each of the five mushrooms'
+221	step	7	give Ivory Mucor to Vendor 18	AC2Hero quest/knorr_foundrymushroomhunt.html: 'return to Vendor 18 (32.2S, 51.9E) at Jethric's Outpost and hand him each of the five mushrooms'
+221	step	8	give Hot Truffle to Vendor 18	AC2Hero quest/knorr_foundrymushroomhunt.html: 'return to Vendor 18 (32.2S, 51.9E) at Jethric's Outpost and hand him each of the five mushrooms'
+221	step	9	give Reaper Head Mushroom to Vendor 18	AC2Hero quest/knorr_foundrymushroomhunt.html: 'return to Vendor 18 (32.2S, 51.9E) at Jethric's Outpost and hand him each of the five mushrooms'
+221	step	10	give Dreamcaps to Vendor 18	AC2Hero quest/knorr_foundrymushroomhunt.html: 'return to Vendor 18 (32.2S, 51.9E) at Jethric's Outpost and hand him each of the five mushrooms'
+221	step	11	talk Vendor 18	AC2Hero quest/knorr_foundrymushroomhunt.html: 'Please talk to this unit again to receive stew and recipe.'
+221	line	6	0x25008367:0x1d63d936	DAT vendor 18 (25008367) 1d63d936 'Thank you. Bzzt. This unit emphasizes that more ingredients are needed.' (text: an intermediate hand-in)
+221	line	7	0x25008367:0x1d63d936	DAT vendor 18 (25008367) 1d63d936 'Thank you. Bzzt. This unit emphasizes that more ingredients are needed.' (text: an intermediate hand-in)
+221	line	8	0x25008367:0x1d63d936	DAT vendor 18 (25008367) 1d63d936 'Thank you. Bzzt. This unit emphasizes that more ingredients are needed.' (text: an intermediate hand-in)
+221	line	9	0x25008367:0x1d63d936	DAT vendor 18 (25008367) 1d63d936 'Thank you. Bzzt. This unit emphasizes that more ingredients are needed.' (text: an intermediate hand-in)
+221	line	10	0x25008367:0xd21ff0ce	DAT vendor 18 (25008367) d21ff0ce 'Mushroom submission accepted. Please talk to this unit again to receive stew and recipe.' (text: the last hand-in)
+221	line	offer	0x25008367:0x3cb31fb3	DAT vendor 18 (25008367) 3cb31fb3 'Please supply stew ingredients.'
+221	line	turn	0x25008367:0x1e63d936	DAT vendor 18 (25008367) 1e63d936 'All ingredients for Cream of Mushroom Stew have been registered. Stand by for stew recipe and sample.'
+226	line	offer	0x25008984:0x2ae6122c	DAT kq4i_alainn.stt (0x25008984) 2ae6122c 'Our initial scouting ... Kill 20 Linthes Divinators'
+226	line	turn	0x25008984:0x68a07c4d	DAT kq4i_alainn.stt (0x25008984) 68a07c4d 'Well done, adventurer! Your help has been invaluable to us.'
+226	journal	1.1	0x25008972:0xc23f66f8	DAT quest table "Eliminate the Linthes Divinators" (0x25008972) key 0xc23f66f8 '20 Linthes Divinators': the countdown string for 20 left (text agrees with the stage)
+226	journal	1.2	0x25008972:0xc2ff66f8	DAT quest table "Eliminate the Linthes Divinators" (0x25008972) key 0xc2ff66f8 '19 Linthes Divinators': the countdown string for 19 left (text agrees with the stage)
+226	journal	1.3	0x25008972:0xc2bf66f8	DAT quest table "Eliminate the Linthes Divinators" (0x25008972) key 0xc2bf66f8 '18 Linthes Divinators': the countdown string for 18 left (text agrees with the stage)
+226	journal	1.4	0x25008972:0xc37f66f8	DAT quest table "Eliminate the Linthes Divinators" (0x25008972) key 0xc37f66f8 '17 Linthes Divinators': the countdown string for 17 left (text agrees with the stage)
+226	journal	1.5	0x25008972:0xc33f66f8	DAT quest table "Eliminate the Linthes Divinators" (0x25008972) key 0xc33f66f8 '16 Linthes Divinators': the countdown string for 16 left (text agrees with the stage)
+226	journal	1.6	0x25008972:0xc3ff66f8	DAT quest table "Eliminate the Linthes Divinators" (0x25008972) key 0xc3ff66f8 '15 Linthes Divinators': the countdown string for 15 left (text agrees with the stage)
+226	journal	1.7	0x25008972:0xc3bf66f8	DAT quest table "Eliminate the Linthes Divinators" (0x25008972) key 0xc3bf66f8 '14 Linthes Divinators': the countdown string for 14 left (text agrees with the stage)
+226	journal	1.8	0x25008972:0xc07f66f8	DAT quest table "Eliminate the Linthes Divinators" (0x25008972) key 0xc07f66f8 '13 Linthes Divinators': the countdown string for 13 left (text agrees with the stage)
+226	journal	1.9	0x25008972:0xc03f66f8	DAT quest table "Eliminate the Linthes Divinators" (0x25008972) key 0xc03f66f8 '12 Linthes Divinators': the countdown string for 12 left (text agrees with the stage)
+226	journal	1.10	0x25008972:0xe27f66f8	DAT quest table "Eliminate the Linthes Divinators" (0x25008972) key 0xe27f66f8 '11 Linthes Divinators': the countdown string for 11 left (text agrees with the stage)
+226	journal	1.11	0x25008972:0xe23f66f8	DAT quest table "Eliminate the Linthes Divinators" (0x25008972) key 0xe23f66f8 '10 Linthes Divinators': the countdown string for 10 left (text agrees with the stage)
+226	journal	1.12	0x25008972:0xe2ff66f8	DAT quest table "Eliminate the Linthes Divinators" (0x25008972) key 0xe2ff66f8 '9 Linthes Divinators': the countdown string for 9 left (text agrees with the stage)
+226	journal	1.13	0x25008972:0xe2bf66f8	DAT quest table "Eliminate the Linthes Divinators" (0x25008972) key 0xe2bf66f8 '8 Linthes Divinators': the countdown string for 8 left (text agrees with the stage)
+226	journal	1.14	0x25008972:0xe37f66f8	DAT quest table "Eliminate the Linthes Divinators" (0x25008972) key 0xe37f66f8 '7 Linthes Divinators': the countdown string for 7 left (text agrees with the stage)
+226	journal	1.15	0x25008972:0xe33f66f8	DAT quest table "Eliminate the Linthes Divinators" (0x25008972) key 0xe33f66f8 '6 Linthes Divinators': the countdown string for 6 left (text agrees with the stage)
+226	journal	1.16	0x25008972:0xe3ff66f8	DAT quest table "Eliminate the Linthes Divinators" (0x25008972) key 0xe3ff66f8 '5 Linthes Divinators': the countdown string for 5 left (text agrees with the stage)
+226	journal	1.17	0x25008972:0xe3bf66f8	DAT quest table "Eliminate the Linthes Divinators" (0x25008972) key 0xe3bf66f8 '4 Linthes Divinators': the countdown string for 4 left (text agrees with the stage)
+226	journal	1.18	0x25008972:0xe07f66f8	DAT quest table "Eliminate the Linthes Divinators" (0x25008972) key 0xe07f66f8 '3 Linthes Divinators': the countdown string for 3 left (text agrees with the stage)
+226	journal	1.19	0x25008972:0xe03f66f8	DAT quest table "Eliminate the Linthes Divinators" (0x25008972) key 0xe03f66f8 '2 Linthes Divinators': the countdown string for 2 left (text agrees with the stage)
+226	journal	1.20	0x25008972:0x827f66f8	DAT quest table "Eliminate the Linthes Divinators" (0x25008972) key 0x827f66f8 '1 Linthes Divinators': the countdown string for 1 left (text agrees with the stage)
+226	journal	turn	0x25008972:0x823f66f8	DAT quest table 0x25008972 key 0x823f66f8 'Report to Alainn Russmad.'
+226	line	busy	0x25008984:0xcde80fb2	DAT Alainn Russmad table 0x25008984 key 0xcde80fb2 'Good to see you again. Have you finished the task I set for you?': the generic Knorr hunt progress line (the importer pairs 2ae6122c / 68a07c4d / cde80fb2 as offer / reward / progress)
+229	step	1	kill 1 Swarm Gardener Nymphet	AC2 Vault quests/db 229 walkthrough: 'You must kill the Swarm Gardener Nymphet at 46.3S 37.4E'; DAT quest_bm4a_terminatetheswarm.stt 2e5c1e52 'Find and destroy the Swarm Gardener Nymphet.'
+229	step	2	talk Daranua	AC2 Vault quests/db 229: 'and then return to Daranua'; DAT quest_bm4a_terminatetheswarm.stt 2e5f1e52 'Return to Daranua.'
+229	reward_item	Loot from Daranua's Chest	0x4700409a	DAT bm4a_daranua.stt 8b6b1869 'Please take this key, and help yourself to whatever pleases you from this chest'; wsl_key_quest_bm4a.entity is the key the NPC gives; the chest's own loot is world data, not a quest reward
+229	line	offer	0x250089ec:0x2ae6122c	DAT bm4a_daranua.stt 2ae6122c 'Greetings, traveler. The Knorr Expeditionary Forces has declared ... destroy the Swarm Gardener Nymphet' (the offer)
+229	line	turn	0x250089ec:0x8b6b1869	DAT bm4a_daranua.stt 8b6b1869 'Well done. You have helped us to ward off the threat of an Olthoi swarm ...' (the turn-in)
+229	journal	1	0x250089e7:0x2e5c1e52	DAT quest_bm4a_terminatetheswarm.stt 2e5c1e52 'Find and destroy the Swarm Gardener Nymphet.'
+229	journal	turn	0x250089e7:0x2e5f1e52	DAT quest_bm4a_terminatetheswarm.stt 2e5f1e52 'Return to Daranua.'
+229	ignore	chest	yes	the walkthrough's chest is the one the NPC's key opens (DAT bm4a_daranua.stt 8b6b1869 'help yourself to whatever pleases you from this chest'); the key is the reward item, the chest is not a quest step
+229	line	busy	0x250089ec:0x8b6b186f	DAT string table 0x250089ec key 0x8b6b186f: Daranua's 'not done yet' line: 'Were you able to destroy the Swarm Gardener Nymphet?'
+231	ignore	chest	yes	The chest is a world object that the quest key opens; no source lists its contents (DAT bm4b_illior.stt 8b6b1869: 'you are welcome to whatever you find inside')
+231	npc	Illior	0x4700409b	DAT wsl_bm4b_illior.entity (name string 'Illior Yalaern', bm4b_illior.stt 250089ed)
+231	reward_item	Loot from Illior's chest	0x4700409d	DAT bm4b_illior.stt key 8b6b1869 'Take this key ... It opens this chest beside me'; the reward is the key wsl_key_quest_bm4b.entity (key_quest_bm4.stt 'Illior's Key'); AC2Hero quest 'Clense the Standing Stones' reward: 'Illior's Key'. Match bm4b entity to Illior by the shared bm4b prefix (medium confidence); the chest's contents are in no source
+231	xp	percent	0.5	AC2Hero quest 'Clense the Standing Stones' reward: '% based XP - 0.5% XP needed to level'
+231	line	offer	0x250089ed:0x2ae6122c	DAT illior table 250089ed key 2ae6122c: 'There are many sites on this continent that revealed their sacred power to my people...' (the offer)
+231	line	turn	0x250089ed:0x8b6b1869	DAT table 250089ed key 8b6b1869: 'The Resuscitated Urkhad has been destroyed! ... Take this key as a token of my appreciation'
+231	line	busy	0x250089ed:0x8b6b186f	DAT giver table 0x250089ed key 8b6b186f: the giver's 'not done yet' line for the kill (Have you driven the Rususciteated Urkhad from the standing stones yet?...) while the quest is underway
+231	journal	1	0x250089e8:0x2e5c1e52	DAT quest_bm4b_cleansethestandingstones.stt (250089e8) key 2e5c1e52: 'Find and destroy the Resuscitated Urkhad.'
+231	journal	turn	0x250089e8:0x2e5f1e52	DAT quest_bm4b_cleansethestandingstones.stt key 2e5f1e52: 'Return to Illior Yalaern.'
+233	kill_target	Kaeru Akii	0x47003b27	DAT wsl_takeruakii.entity; table takeru_knorr.stt has the name string 'Kaeru Akii[E]'; quest_bm4c_lostitkhanda.stt 'Find and destroy the Kaeru Akii' (entity picked by the stem 'takeruakii')
+233	step	1	kill 1 Kaeru Akii	AC2 Vault quests/db 233 walkthrough: 'destroy the Kaeru Akii takeru'; DAT quest_bm4c_lostitkhanda.stt 'Find and destroy the Kaeru Akii.'
+233	step	2	talk Telemanua	AC2 Vault quests/db 233 walkthrough: 'then return to Telemanua to complete the quest'
+233	journal	1	0x250089e9:0x2e5c1e52	DAT quest_bm4c_lostitkhanda.stt (0x250089e9) 2e5c1e52 'Find and destroy the Kaeru Akii.'
+233	journal	turn	0x250089e9:0x2e5f1e52	DAT quest_bm4c_lostitkhanda.stt 2e5f1e52 'Return to Telemanua.'
+233	line	offer	0x250089ee:0x2ae6122c	DAT bm4c_telemanua.stt (0x250089ee) 2ae6122c 'In the years after the mortal races subdued the Olthoi ... Itkhanda'
+233	line	turn	0x250089ee:0x8b6b1869	DAT bm4c_telemanua.stt 8b6b1869 'My ancestral home is now secured, thanks to you ... reward you with this key'
+233	line	busy	0x250089ee:0x8b6b186f	DAT Telemanua table 0x250089ee key 0x8b6b186f 'Have you destroyed the Kaeru Akii?': the quest's own progress question, beside its turn line 0x8b6b1869
+238	ignore	chest	yes	The chest is a world object that the quest key opens; no source lists its contents (DAT bm1a_tiamary.stt 8b6b1869: 'you may take whatever reward you like from it')
+238	npc	Tiamary	0x47004002	DAT wsl_bm1a_tiamary.entity (name string 'Tiamary Graziel', bm1a_tiamary.stt 250089a0)
+238	reward_item	Key to loot chest	0x47004001	DAT bm1a_tiamary.stt key 8b6b1869 'Here is the key to my chest'; key entity wsl_key_quest_bm1a.entity (key_quest_bm1.stt has 'Tiamary's Key'); AC2Hero quest Tree Avenger reward: 'Tiamary's Key (Used to open the chest next to her)'. Matched by the shared bm1a prefix (medium confidence)
+238	line	offer	0x250089a0:0x2ae6122c	DAT tiamary table 250089a0 key 2ae6122c: 'Thank the heavens, help has arrived! ... Cunning Tom' (the offer)
+238	line	turn	0x250089a0:0x8b6b1869	DAT table 250089a0 key 8b6b1869: 'Ah, the savior of my precious trees returns! ... Here is the key to my chest'
+238	line	busy	0x250089a0:0x8b6b186f	DAT giver table 0x250089a0 key 8b6b186f: the giver's 'not done yet' line for the kill (Quickly! You must find and destroy Cunning Tom, before he returns to d...) while the quest is underway
+238	journal	1	0x2500899a:0x2e5c1e52	DAT quest_bm1a_treeavenger.stt (2500899a) key 2e5c1e52: 'Find and destroy Cunning Tom.'
+238	journal	turn	0x2500899a:0x2e5f1e52	DAT quest_bm1a_treeavenger.stt key 2e5f1e52: 'Return to Tiamary Graziel.'
+239	step	1	kill 1 Iridescent Stinger	AC2 Vault quests/db 239 walkthrough: 'you must find and kill the Iridescent Stinger'; DAT quest_bm1d_iridescentstinger.stt 2e5c1e52 'Find and destroy the Iridescent Stinger.'
+239	line	offer	0x250089a3:0x2ae6122c	DAT bm1d_muriona.stt (0x250089a3) 2ae6122c 'You seem like just the right person to help me ...' (the quest summary quotes it)
+239	line	turn	0x250089a3:0x8b6b1869	DAT bm1d_muriona.stt (0x250089a3) 8b6b1869 'You've returned in one piece ... Please, accept the key to my chest as a reward.'
+239	line	busy	0x250089a3:0x8b6b186f	DAT giver table 0x250089a3 key 8b6b186f: the giver's 'not done yet' line for the kill (The wasps here sure are a menace, aren't they?...) while the quest is underway
+239	journal	1	0x2500899d:0x2e5c1e52	DAT quest_bm1d_iridescentstinger.stt (0x2500899d) 2e5c1e52 'Find and destroy the Iridescent Stinger.'
+239	journal	turn	0x2500899d:0x2e5f1e52	DAT quest_bm1d_iridescentstinger.stt (0x2500899d) 2e5f1e52 'Return to Muriona.'
+239	reward_item	Key to loot chest.	0x4700400d	DAT wsl_key_quest_bm1d.entity (bm1d = bm1d_muriona.stt NPC); bm1d_muriona.stt 8b6b1869 'accept the key to my chest as a reward'; AC2 Vault quests/db 239 reward 'Key to loot chest.'
+241	start_npc	entity	0x47003f69	DAT wsl_kq1h_ivor.entity ('Ivor Stronghand[nm]'); quest table 25008939 'Exterminate the Iridescent Piercers': 'Ivor Stronghand said: ... Destroy ten Iridescent Piercers' (the Vault spells him Strongbow)
+241	line	offer	0x2500894b:0x2ae6122c	DAT kq1h_ivor.stt (0x2500894b) key 0x2ae6122c: 'Our reports lead us to believe that the Phyntos Wasps are getting ready to swarm. Please help us reduce this threat by exterminating them from the countryside.'
+241	line	turn	0x2500894b:0x68a07c4d	DAT kq1h_ivor.stt (0x2500894b) key 0x68a07c4d: 'Well done! I shall reward you for your hard work.'
+241	journal	done	0x25008939:0x6c459364	DAT quest_kq1h_iridescentpiercer.stt (0x25008939) key 0x6c459364 (the quest summary), the completed line the DAT hunts' generator uses (quests 184, 197, 234)
+241	line	busy	0x2500894b:0xcde80fb2	DAT Ivor Stronghand table 0x2500894b key 0xcde80fb2 'Why, hello! Shouldn't you be out exterminating wasps?': the generic Knorr hunt progress line (the importer pairs 2ae6122c / 68a07c4d / cde80fb2 as offer / reward / progress)
+243	line	offer	0x25008944:0x2ae6122c	DAT kq1j_gwynna.stt (0x25008944) 2ae6122c: 'Those devious Banderlings and their nefarious schemes! ... push them back to their dens' (the offer; the quest table quest_kq1j_banderlingberserker.stt 6c459364 quotes it)
+243	line	turn	0x25008944:0x68a07c4d	DAT kq1j_gwynna.stt (0x25008944) 68a07c4d: 'The Knorr Expeditionary Forces thank you! Here is your reward.' (the turn-in)
+243	line	busy	0x25008944:0xcde80fb2	DAT string table 0x25008944 key 0xcde80fb2: Gwynna's 'not done yet' line (the 2ae6122c offer's progress key): 'Good luck with your task!'
+245	ignore	chest	yes	The chest is a world object that the quest key opens; no source lists its contents (DAT bm2a_gerald.stt 8b6b1869)
+245	npc	Gerald	0x47004050	DAT wsl_bm2a_gerald.entity (name string 'Gerald Maquail', bm2a_gerald.stt 250089c7)
+245	reward_item	Loot from the nearby chest	0x4700401d	DAT bm2a_gerald.stt key 8b6b1869 'Please take this key. Whatever you find within this chest is yours'; key entity wsl_key_quest_bm2a.entity (key_quest_bm2.stt has 'Gerald's Key'); AC2Hero quest Release Uncle Finiel reward: 'Gerald Maquail's Loot Chest Key'. Matched by the shared bm2a prefix (medium confidence)
+245	line	offer	0x250089c7:0x2ae6122c	DAT gerald table 250089c7 key 2ae6122c: 'Greetings, traveler. Perhaps you can help me with a rather... delicate family matter.' (the offer)
+245	line	turn	0x250089c7:0x8b6b1869	DAT table 250089c7 key 8b6b1869: 'Poor Uncle Finiel. May he find rest... Please take this key.'
+245	line	busy	0x250089c7:0x8b6b186f	DAT giver table 0x250089c7 key 8b6b186f: the giver's 'not done yet' line for the kill (I think I saw Uncle Finiel lurking in the shadows last night. Have you...) while the quest is underway
+245	journal	1	0x250089c0:0x2e5c1e52	DAT quest_bm2a_releaseunclefiniel.stt (250089c0) key 2e5c1e52: 'Find and release Uncle Finiel.'
+245	journal	turn	0x250089c0:0x2e5f1e52	DAT quest_bm2a_releaseunclefiniel.stt key 2e5f1e52: 'Return to Gerald Maquail.'
+246	step	1	kill 10 Cursed Bones	AC2 Vault quests/db 246 walkthrough: 'You must kill 10 Cursed Bones and then speak to Brelar for your reward' ('Cursed' is the creature's name, no curse effect is written)
+248	kill_target	Bar Nobla	0x4700431d	DAT wsl_mumiyahwarriornoblabm.entity (the only entity with 'nobla'; table mumiyah_knorr.stt has 'Bar Nobla[Nm]'; entity picked by its stem)
+248	npc	Old Harringer	0x47004052	DAT wsl_bm2b_herrigar.entity ('Old Herrigar[vfn]')
+248	start_npc	entity	0x47004052	DAT wsl_bm2b_herrigar.entity ('Old Herrigar[vfn]'; quest_bm2b_bloodfeud.stt 'Old Herrigar said: ... Bar Nobla'); the Vault spells her Harringer
+248	step	1	kill 1 Bar Nobla	AC2 Vault quests/db 248 walkthrough: 'You must kill the mu-miyah Bar Nobla'; DAT quest_bm2b_bloodfeud.stt 'Find and destroy Bar Nobla.'
+248	step	2	talk Old Harringer	DAT bm2b_herrigar.stt 8b6b1869 'You have my thanks, traveler. Take whatever you like from my chest' (turn-in at the giver)
+248	journal	1	0x250089c1:0x2e5c1e52	DAT quest_bm2b_bloodfeud.stt (0x250089c1) 2e5c1e52 'Find and destroy Bar Nobla.'
+248	journal	turn	0x250089c1:0x2e5f1e52	DAT quest_bm2b_bloodfeud.stt 2e5f1e52 'Return to Old Herrigar.'
+248	line	offer	0x250089c8:0x2ae6122c	DAT bm2b_herrigar.stt (0x250089c8) 2ae6122c 'It's a dark day indeed that I should need to call upon the help of one of your kind'
+248	line	turn	0x250089c8:0x8b6b1869	DAT bm2b_herrigar.stt 8b6b1869 'I have no doubt that the Mu-miyah shall seek their own petty revenge ... Take whatever you like from my chest'
+248	line	busy	0x250089c8:0x8b6b186f	DAT Old Herrigar table 0x250089c8 key 0x8b6b186f 'I still sense Bar Nobla's presence in yonder vale. Have you not finished the task I set before you?': the quest's own progress question, beside its turn line 0x8b6b1869
+253	step	1	kill 10 Skeleton Lancers	AC2 Vault quests/db 253 walkthrough: 'You must kill 10 Skeleton Lancers and then return to Moira Len'
+253	step	2	talk Moira Len	AC2 Vault quests/db 253 walkthrough: 'return to Moira Len'; DAT kq2g_moira.stt 68a07c4d 'The Knorr Expeditionary Forces thank you! Allow me to reward you.' (no item is handed over)
+255	kill_target	Aerfalle's Generals	0x47003bca,0x4700390b,0x47003b72,0x47003b73	DAT wsl_lordnuvillusag, wsl_baroncolierag, wsl_generaldreyvonag, wsl_generalsaroceteag (each drops the matching key_foundryentrance*_ag: Lord Nuvillus', Baron Colier's, General Dreyvon's, General Sarocete's Key); AC2 Vault quests/db 255: 'Aerfalle's four generals ... Each one has a key'
+255	kill_target	Fymras	0x4700410d	DAT wsl_undeadlichlordztgolemhearthos.entity (name 'Fymras the Inquisitor[mn]'); AC2 Vault quests/db 255: 'Kill Fymras the Inquisitor'
+262	kill_target	Colossi	0x47003a85,0x47003a8b,0x47003a89	AC2 Vault quests/db 262: 'Granite Colossi (74), Silver Colossi (77) and Obsidian Colossi (79) will advance the quest'; DAT wsl_colossusgranite, wsl_colossussilver, wsl_colossusobsidian (table 250082d5 names)
+262	prerequisite	1	214	AC2 Vault quests/db 262 requirements: 'Must have completed Piercing the Shield Wall Quest' (Vault id 214, Piercing the Shield wall)
+262	step	1	kill 30 Colossi	AC2 Vault quests/db 262 walkthrough: 'kill 30 total Colossi' (the DAT postings table 2500895f also offers other counts 1-30)
+262	line	offer	0x2500834c:0x91779f7e	DAT postings board (2500834c) 91779f7e 'You scan the list of postings and pick one out.'
+262	journal	1.1	0x2500895f:0xdae10ca4	DAT postings table 2500895f dae10ca4 '30 Colossi': the journal line with 30 kills left (kill step 1, count stage 1 of 30)
+262	journal	1.2	0x2500895f:0x5ae10ca5	DAT postings table 2500895f 5ae10ca5 '29 Colossi': the journal line with 29 kills left (kill step 1, count stage 2 of 30)
+262	journal	1.3	0x2500895f:0xdae10ca5	DAT postings table 2500895f dae10ca5 '28 Colossi': the journal line with 28 kills left (kill step 1, count stage 3 of 30)
+262	journal	1.4	0x2500895f:0x5ae10ca6	DAT postings table 2500895f 5ae10ca6 '27 Colossi': the journal line with 27 kills left (kill step 1, count stage 4 of 30)
+262	journal	1.5	0x2500895f:0xdae10ca6	DAT postings table 2500895f dae10ca6 '26 Colossi': the journal line with 26 kills left (kill step 1, count stage 5 of 30)
+262	journal	1.6	0x2500895f:0x5ae10ca7	DAT postings table 2500895f 5ae10ca7 '25 Colossi': the journal line with 25 kills left (kill step 1, count stage 6 of 30)
+262	journal	1.7	0x2500895f:0xdae10ca7	DAT postings table 2500895f dae10ca7 '24 Colossi': the journal line with 24 kills left (kill step 1, count stage 7 of 30)
+262	journal	1.8	0x2500895f:0x5ae10ca0	DAT postings table 2500895f 5ae10ca0 '23 Colossi': the journal line with 23 kills left (kill step 1, count stage 8 of 30)
+262	journal	1.9	0x2500895f:0xdae10ca0	DAT postings table 2500895f dae10ca0 '22 Colossi': the journal line with 22 kills left (kill step 1, count stage 9 of 30)
+262	journal	1.10	0x2500895f:0x5ae10ce4	DAT postings table 2500895f 5ae10ce4 '21 Colossi': the journal line with 21 kills left (kill step 1, count stage 10 of 30)
+262	journal	1.11	0x2500895f:0xdae10ce4	DAT postings table 2500895f dae10ce4 '20 Colossi': the journal line with 20 kills left (kill step 1, count stage 11 of 30)
+262	journal	1.12	0x2500895f:0x5ae10ce5	DAT postings table 2500895f 5ae10ce5 '19 Colossi': the journal line with 19 kills left (kill step 1, count stage 12 of 30)
+262	journal	1.13	0x2500895f:0xdae10ce5	DAT postings table 2500895f dae10ce5 '18 Colossi': the journal line with 18 kills left (kill step 1, count stage 13 of 30)
+262	journal	1.14	0x2500895f:0x5ae10ce6	DAT postings table 2500895f 5ae10ce6 '17 Colossi': the journal line with 17 kills left (kill step 1, count stage 14 of 30)
+262	journal	1.15	0x2500895f:0xdae10ce6	DAT postings table 2500895f dae10ce6 '16 Colossi': the journal line with 16 kills left (kill step 1, count stage 15 of 30)
+262	journal	1.16	0x2500895f:0x5ae10ce7	DAT postings table 2500895f 5ae10ce7 '15 Colossi': the journal line with 15 kills left (kill step 1, count stage 16 of 30)
+262	journal	1.17	0x2500895f:0xdae10ce7	DAT postings table 2500895f dae10ce7 '14 Colossi': the journal line with 14 kills left (kill step 1, count stage 17 of 30)
+262	journal	1.18	0x2500895f:0x5ae10ce0	DAT postings table 2500895f 5ae10ce0 '13 Colossi': the journal line with 13 kills left (kill step 1, count stage 18 of 30)
+262	journal	1.19	0x2500895f:0xdae10ce0	DAT postings table 2500895f dae10ce0 '12 Colossi': the journal line with 12 kills left (kill step 1, count stage 19 of 30)
+262	journal	1.20	0x2500895f:0x5ae10c24	DAT postings table 2500895f 5ae10c24 '11 Colossi': the journal line with 11 kills left (kill step 1, count stage 20 of 30)
+262	journal	1.21	0x2500895f:0xdae10c24	DAT postings table 2500895f dae10c24 '10 Colossi': the journal line with 10 kills left (kill step 1, count stage 21 of 30)
+262	journal	1.22	0x2500895f:0x5ae10c25	DAT postings table 2500895f 5ae10c25 '9 Colossi': the journal line with 9 kills left (kill step 1, count stage 22 of 30)
+262	journal	1.23	0x2500895f:0xdae10c25	DAT postings table 2500895f dae10c25 '8 Colossi': the journal line with 8 kills left (kill step 1, count stage 23 of 30)
+262	journal	1.24	0x2500895f:0x5ae10c26	DAT postings table 2500895f 5ae10c26 '7 Colossi': the journal line with 7 kills left (kill step 1, count stage 24 of 30)
+262	journal	1.25	0x2500895f:0xdae10c26	DAT postings table 2500895f dae10c26 '6 Colossi': the journal line with 6 kills left (kill step 1, count stage 25 of 30)
+262	journal	1.26	0x2500895f:0x5ae10c27	DAT postings table 2500895f 5ae10c27 '5 Colossi': the journal line with 5 kills left (kill step 1, count stage 26 of 30)
+262	journal	1.27	0x2500895f:0xdae10c27	DAT postings table 2500895f dae10c27 '4 Colossi': the journal line with 4 kills left (kill step 1, count stage 27 of 30)
+262	journal	1.28	0x2500895f:0x5ae10c20	DAT postings table 2500895f 5ae10c20 '3 Colossi': the journal line with 3 kills left (kill step 1, count stage 28 of 30)
+262	journal	1.29	0x2500895f:0xdae10c20	DAT postings table 2500895f dae10c20 '2 Colossi': the journal line with 2 kills left (kill step 1, count stage 29 of 30)
+262	journal	1.30	0x2500895f:0x5ae10c64	DAT postings table 2500895f 5ae10c64 '1 Colossus': the journal line with 1 kills left (kill step 1, count stage 30 of 30)
+263	step	1	kill 1 Tromp Wheran	AC2 Vault quests/db 263 walkthrough: 'You must slay Tromp Wheran at 33.6S 56.0E'; DAT quest_bm2c_savethefarm.stt 2e5c1e52 'Find and destroy Tromp Wheran.'
+263	step	2	talk Derrigos Elan	AC2 Vault quests/db 263: 'return to Derrigos to complete the quest'; DAT quest_bm2c_savethefarm.stt 2e5f1e52 'Return to Derrigos Elan.'
+263	reward_item	Loot from nearby chest	0x4700401f	DAT bm2c_derrigos.stt 8b6b1869 'Take the key to my chest here. Take anything that pleases you'; wsl_key_quest_bm2c.entity is the key the NPC gives; the chest's own loot is world data, not a quest reward
+263	line	offer	0x250089c9:0x2ae6122c	DAT bm2c_derrigos.stt 2ae6122c 'My prayers have been answered! I must enlist your help ...' (the offer; the quest table 6c459364 quotes it)
+263	line	turn	0x250089c9:0x8b6b1869	DAT bm2c_derrigos.stt 8b6b1869 'Now there's a job well done! You've saved my farm ... Take the key to my chest here.' (the turn-in)
+263	journal	1	0x250089c2:0x2e5c1e52	DAT quest_bm2c_savethefarm.stt 2e5c1e52 'Find and destroy Tromp Wheran.'
+263	journal	turn	0x250089c2:0x2e5f1e52	DAT quest_bm2c_savethefarm.stt 2e5f1e52 'Return to Derrigos Elan.'
+263	ignore	chest	yes	the walkthrough's chest is the one the NPC's key opens (DAT bm2c_derrigos.stt 8b6b1869 'Take the key to my chest here'); the key is the reward item, the chest is not a quest step
+263	line	busy	0x250089c9:0x8b6b186f	DAT string table 0x250089c9 key 0x8b6b186f: Derrigos Elan's 'not done yet' line: 'Somehow I get the feeling that Tromp Wheran is still at large. Were you able to subdue him?'
+264	step	1	kill 10 Ruthless Waraths	AC2 Vault quests/db 264 walkthrough: 'You must kill 10 Ruthless Waraths ... and then return to Urlin'
+264	step	2	talk Urlin Furst	AC2 Vault quests/db 264 walkthrough: return to Urlin Furst for the reward
+266	item	Captain Trammel's Knapsack	0x470040f3	DAT wsl_connector_b_knapsack.entity (name string "Captain Trammel's Knapsack")
+266	npc	Captain Trammel	0x470040f4	DAT wsl_connector_c_trammel.entity (names 470040f4; table connector_c_trammel.stt 25008a1b)
+266	step	1	receive Captain Trammel's Knapsack from Leftenant Dell	DAT connector_b_dell.stt (25008a1a) 23761293: 'he left his knapsack behind'; AC2 Vault quests/db 266: 'Dell wants to return a knapsack to Captain Trammel'; item wsl_connector_b_knapsack.entity 470040f3
+266	step	2	give Captain Trammel's Knapsack to Captain Trammel	DAT connector_b_dell.stt 23761293 and quest_connector_b.stt (25008a14) 2e5c1e52 'Deliver Captain Trammel's Knapsack to Greenstone'; connector_c_trammel.stt 21fb3fbe 'Well done! ... Here, I must reward you'
+266	line	offer	0x25008a1a:0x23761293	DAT connector_b_dell.stt (25008a1a) key 23761293: 'Perhaps you could help me with an important errand. Captain Trammel ... left his knapsack behind'
+266	line	turn	0x25008a1b:0x21fb3fbe	DAT connector_c_trammel.stt (25008a1b) key 21fb3fbe: 'Well done! I had a number of rather... essential items in this knapsack.'
+266	journal	2	0x25008a14:0x2e5c1e52	DAT quest_connector_b.stt (25008a14) key 2e5c1e52: 'Deliver Captain Trammel's Knapsack to Greenstone.'
+269	start_npc	entity	0x47003fba	AC2Hero hero_npcs 'Yurikhe (50.0S_49.9E)' related quest 'Kill the Chromu Sclavus' (Vault spells Yorikhe, Greenstone); DAT 'Yurikhe' 0x47003fba
+269	line	offer	0x25008978:0x2ae6122c	DAT kq3c_yurikhe.stt (0x25008978) key 0x2ae6122c: 'Good to see you ... The Sclavus enclaves are growing in strength against us, and we must vanquish them.'
+269	line	turn	0x25008978:0x68a07c4d	DAT kq3c_yurikhe.stt (0x25008978) key 0x68a07c4d: 'A job well done. You've earned a reward from the Knorr Expeditionary Force.'
+269	journal	done	0x25008966:0x6c459364	DAT quest_kq3c_chromusclavus.stt (0x25008966) key 0x6c459364 (the quest summary), the completed line the DAT hunts' generator uses (quests 184, 197, 234)
+269	line	busy	0x25008978:0xcde80fb2	DAT Yurikhe table 0x25008978 key 0xcde80fb2 'The Sclavus threat continues! You must persevere!': the generic Knorr hunt progress line (the importer pairs 2ae6122c / 68a07c4d / cde80fb2 as offer / reward / progress)
+273	start_npc	entity	0x4700407c	DAT wsl_bm3a_fiona.entity (names 4700407c; table bm3a_fiona.stt 250089d5, name 'Fiona Dyask'); the Vault's 'Fiona Diask'
+273	npc	Fiona	0x4700407c	DAT wsl_bm3a_fiona.entity (names 4700407c)
+273	ignore	chest	yes	The chest is a world object that the quest key opens; no source lists its contents (DAT bm3a_fiona.stt 8b6b1869: 'Take this key'); same treatment as the sibling quests 231/238/245
+273	reward_item	Loot from the nearby chest	0x4700407b	DAT bm3a_fiona.stt key 8b6b1869 'Take this key, friend'; key entity wsl_key_quest_bm3a.entity (names 4700407b); matched by the shared bm3a prefix (medium confidence, as the sibling quests 231/238/245)
+273	step	1	kill 1 Bendit Stelzor	AC2 Vault quests/db 273 walkthrough: 'seek out and kill the scraven Bendit Stelzor, located at 41.0S, 51.0E'; DAT quest_bm3a_losthomestead.stt 2e5c1e52 'Find and destroy Bendit Stelzor.' (no entity of that name in the DAT: to identify)
+273	step	2	talk Fiona	AC2 Vault quests/db 273 walkthrough: 'Return to Fiona for your reward'; DAT quest_bm3a_losthomestead.stt 2e5f1e52 'Return to Fiona Dyask.'
+273	line	offer	0x250089d5:0x2ae6122c	DAT bm3a_fiona.stt (250089d5) key 2ae6122c: 'Perhaps you can help me, adventurer. I and my family were among the first settlers...'
+273	line	turn	0x250089d5:0x8b6b1869	DAT bm3a_fiona.stt key 8b6b1869: 'Praise the day! Bendit Stelzor was no match for you...Take this key, friend.'
+273	line	busy	0x250089d5:0x8b6b186f	DAT giver table 0x250089d5 key 8b6b186f: the giver's 'not done yet' line for the kill (Please tell me that you've bested Bandit Stelzor in combat....) while the quest is underway
+273	journal	1	0x250089c5:0x2e5c1e52	DAT quest_bm3a_losthomestead.stt (250089c5) key 2e5c1e52: 'Find and destroy Bendit Stelzor.'
+273	journal	turn	0x250089c5:0x2e5f1e52	DAT quest_bm3a_losthomestead.stt key 2e5f1e52: 'Return to Fiona Dyask.'
+274	start_npc	entity	0x47004094	DAT wsl_bm3b_urln.entity (stem of bm3b_urln.stt, name 'Urln Bestaad[nm]'; quest_bm3b_kallikanofthecorn.stt 'Urln Bestaad said'); the Vault spells him Urlin
+274	step	1	kill 1 Chip the Gnawer	AC2 Vault quests/db 274 walkthrough: 'You must seek out and kill Chip the Gnawer'; DAT quest_bm3b_kallikanofthecorn.stt 2e5c1e52 'Find and destroy Chip the Gnawer.'
+274	line	offer	0x250089d6:0x2ae6122c	DAT bm3b_urln.stt (0x250089d6) 2ae6122c 'All my blasted hopes and dreams, ground to cornmeal beneath my very toes! ...' (the quest summary quotes it)
+274	line	turn	0x250089d6:0x8b6b1869	DAT bm3b_urln.stt (0x250089d6) 8b6b1869 'You have driven Chip the Gnawer from my fields, and for that I thank you ... Choose whatever you like from my chest'
+274	line	busy	0x250089d6:0x8b6b186f	DAT giver table 0x250089d6 key 8b6b186f: the giver's 'not done yet' line for the kill (My corn grows riper every day - if you do not stop Chip the Gnawer, I ...) while the quest is underway
+274	journal	1	0x250089d0:0x2e5c1e52	DAT quest_bm3b_kallikanofthecorn.stt (0x250089d0) 2e5c1e52 'Find and destroy Chip the Gnawer.'
+274	journal	turn	0x250089d0:0x2e5f1e52	DAT quest_bm3b_kallikanofthecorn.stt (0x250089d0) 2e5f1e52 'Return to Urln Bestaad.'
+275	journal	1	0x250089d1:0x2e5c1e52	DAT quest_bm3c_sulthisscare.stt (0x250089d1) 2e5c1e52 'Find and destroy the Slitharon Sulthis.'
+275	journal	turn	0x250089d1:0x2e5f1e52	DAT quest_bm3c_sulthisscare.stt 2e5f1e52 'Return to Giranua.'
+275	line	offer	0x250089d7:0x2ae6122c	DAT bm3c_giranua.stt (0x250089d7) 2ae6122c 'Traveler, I narrowly escaped from a grave danger ...'
+275	line	turn	0x250089d7:0x8b6b1869	DAT bm3c_giranua.stt 8b6b1869 'I can rest easier knowing that the Slitharon Slithis has been destroyed ... take the key to my chest'
+275	line	busy	0x250089d7:0x8b6b186f	DAT Giranua table 0x250089d7 key 0x8b6b186f 'Have you destroyed the Slitharon Sulthis yet?': the quest's own progress question, beside its turn line 0x8b6b1869
+279	npc	Elite Legionary Otonku	0x470040ea	DAT wsl_connector_d_otonku.entity (connector_d_otonku.stt 0x25008a17 name string 'Elite Legionary Otonku')
+279	step	1	talk Elite Legionary Otonku	AC2 Vault quests/db 279 walkthrough: 'see Elite Legionary Otonku, who is at the Aerie ... speak to Otonku to complete the quest'
+279	line	offer	0x25008a1b:0x276e1293	DAT captain trammel (25008a1b) 276e1293 'Excellent! I knew that the townsfolk of Greenstone could depend on you.' (identical to quest table 25008a15 6c459364)
+279	line	offer	0x25008a1b:0x27761293	DAT captain trammel (25008a1b) 27761293 'I've just heard word that Elite Legionary Otonku could use a hand over in the Aerie...'
+279	line	1	0x25008a17:0xf570086e	DAT elite legionary otonku (25008a17) f570086e 'Welcome to the Aerie, traveler! Captain Trammel spoke very highly of you.'
+279	journal	1	0x25008a15:0x2e5c1e52	DAT quest_connector_c.stt 25008a15 2e5c1e52 'Report to Elite Legionary Otonku.'
+279	line	busy	0x25008a1b:0xf573186e	DAT captain trammel (25008a1b) f573186e: 'Have you reported to Elite Legionary Otonku at the Aerie yet?' (Trammel's progress line for this quest)
+281	npc	Argen	0x47003fbe	DAT wsl_kq4b_arlen.entity (name string 'Arlen Jenis'; the Vault walkthrough: 'speak to Argen for your reward')
+281	start_npc	entity	0x47003fbe	DAT wsl_kq4b_arlen.entity (name string 'Arlen Jenis', kq4b_arlen.stt 2500897d; the Vault spells it Argen Jenis); key 2ae6122c 'The Thralls continue to threaten the security of our Ramparts outposts'
+284	kill_target	Thralls	0x47003af7,0x47003afc	AC2 Vault quests/db 284: 'Agony Thralls and Torment Thralls will advance the quest'; DAT wsl_thrallagony.entity, wsl_thralltorment.entity (postings table 2500895f has 'Agony Thralls' / 'Torment Thralls')
+284	prerequisite	1	214	AC2 Vault quests/db 284 requirements: 'Must have completed Piercing the Shield Wall quest' (Vault id 214, Piercing the Shield wall)
+284	step	1	kill 30 Thralls	AC2 Vault quests/db 284 walkthrough: 'kill a total of 30 Thralls' (the DAT postings table also offers other counts 1-30)
+286	hold	reason	the parsed steps omit the 100-kill Slaughterfest stage the DAT phases include; it would ship shortened once its prerequisites ship	pass-2 audit (batch 7 notes)
+289	reward_effect	Cerulean Power	0x6f0043c8 28800	AC2 Vault quests/db 289 reward '+25 Focus buff, 8 hours' (8 h = 28800 s); DAT eff_ceruleanpower.wc 6f0043c8 (names), string table eff_ceruleanpower.stt 2500888f 'Cerulean Power'
+289	reward_note	+25 Focus buff, 8 hours	an effect, not an item	reward_effect 0x6f0043c8 above
+290	kill_target	Swarm Nymphs	0x47003ada,0x47003ad8,0x47003ad5,0x47003ad9	AC2 Vault quests/db 290: 'Swarm Soldier Nymph, Swarm Legionary Nymph, Swarm Eviscerator Nymph, Swarm Noble Nymph' advance the quest; DAT wsl_swarmnymphsoldier, wsl_swarmnymphlegionary, wsl_swarmnympheviscerator, wsl_swarmnymphnoble
+290	prerequisite	1	214	AC2 Vault quests/db 290 requirements: 'Must have completed Pierce the Shield Wall' (Vault id 214, Piercing the Shield wall)
+290	step	1	kill 30 Swarm Nymphs	AC2 Vault quests/db 290 walkthrough: 'You must kill 30 Swarm Nymphs beyond the shield wall to complete this quest'
+290	line	offer	0x2500834c:0x91779f7e	DAT postingssoloto.stt (0x2500834c) 91779f7e 'You scan the list of postings and pick one out.' (the postings board's only take-a-posting line; its quest table quest_kq5_solo.stt summary 6c459364 is the shared list header)
+291	kill_target	Felsisters	0x47003a4a,0x47003a45	AC2 Vault quests/db 291 walkthrough: 'They include: Torment Felsister, Agony Felsister'; DAT wsl_felsistertorment 0x47003a4a, wsl_felsisteragony 0x47003a45
+291	prerequisite		214	AC2 Vault quests/db 291 requirements: 'Must have completed Pierce the Shield Wall' = Vault quest 214 'Piercing the Shield wall' (AC2Hero: 'Piercing the Shield Wall (Group)')
+291	step	1	kill 30 Felsisters	AC2 Vault quests/db 291 walkthrough: 'You must kill 30 Felsisters in the Desolation to complete this quest'
+292	item	Skull Totem	0x470045d5	definitions.tsv 'Skull Totem[E]' = DAT 0x25008cb9 name key a8607cec ('A slight aura of menace surrounds this gore-encrusted skull on a stick', the Vault's item text)
+292	reward_item	3 Lucky Coins	0x470045d6,3	AC2 Vault quests/db 292 reward '3 Lucky Coins'; definitions.tsv 0x470045d6 'Lucky Coin[E]' (DAT 0x25008cbd: Lucky Coins[p], 'A small golden coin')
+292	step	1	give Skull Totem to Mikaci	AC2 Vault quests/db 292 walkthrough: 'Grab the Skull Totem, and return it to Mikaci to complete the quest' (the pick-up at the bottom of the Crystal Caves is a world item, not a quest step); DAT quest table 0x25008c99 key 0x48b20e30
+292	line	offer	0x25008cba:0x2ae612ae	DAT mikaci (0x25008cba) key 0x2ae612ae: 'Drudgerton has become a mecca for rumors ... a mystical skull totem lies at the bottom of the Crystal Caves ... I'd be willing to give a substantial reward for it.'
+292	line	turn	0x25008cba:0x4bc43c82	DAT mikaci (0x25008cba) key 0x4bc43c82: 'Mikaci lifts the skull totem and looks deeply into its hollow eyes ...' (names the skull totem)
+292	line	turn	0x25008cba:0xfab69ecf	DAT mikaci key 0xfab69ecf: 'Pah! This is a mere skull on a stick. And is that mold I see?' (the skull totem; the Skeleton Totem quest has its own lines)
+292	line	turn	0x25008cba:0xf9b69ecf	DAT mikaci key 0xf9b69ecf: 'Well, no one can say that I've ever reneged on my promises. I offered you an reward, so here it is.'
+292	journal	turn	0x25008c99:0x48aa0e30	DAT quest table 0x25008c99 (Skull Totem[E]) key 0x48aa0e30: 'Go to the Crystal Caves and find the Skull Totem'
+292	line	busy	0x25008cba:0x8f6b186e	DAT Mikaci table 0x25008cba key 0x8f6b186e 'Where is the Skull Totem?': the Skull Totem progress question
+294	item	Siraluun Headdress	0x4700463c	content/definitions.tsv (built from the DAT) 4700463c 'Siraluun Headdress[E]'; dat_index.sqlite records: 0x4700463c is an ENTITYDESC in 7230 (the names table has no entry for it)
+294	step	1	craft Siraluun Headdress	AC2 Vault quests/db 294 walkthrough: 'You need one of each [feather], and you must combine them to create a Siraluun Headdress.'
+294	step	2	give Siraluun Headdress to Elder Jrim	AC2 Vault quests/db 294 walkthrough: 'Give the Headdress to Elder Jrim for your reward.'
+294	journal	1	0x25008ced:0x48aa0e30	DAT table 0x25008ced (title 'Stolen Siraluun Cargo[E]') 48aa0e30 'Find a Blue, Green, and Iridescent Feather and craft them into a Siraluun Headdress.'
+294	journal	2	0x25008ced:0x48b20e30	DAT table 0x25008ced 48b20e30 'Give the Mystic Headdress to Elder Jrim.'
+296	kill_target	Wind Flayers	0x47000fb8	DAT wsl_flayerwind.entity (name string 'Wind Flayer')
+296	step	1	kill 10 Drift Flayers	AC2 Vault quests/db 296 walkthrough: 'You must kill 10 Drift Flayers and 10 Wind Flayers'
+296	step	2	kill 10 Wind Flayers	AC2 Vault quests/db 296 walkthrough: 'You must kill 10 Drift Flayers and 10 Wind Flayers'
+296	step	3	talk Fraidy	AC2 Vault quests/db 296 walkthrough: 'When you've killed them all, speak to Fraidy for your reward'; DAT string table 25008d0d is Fraidy's ('Fraidy[mn]')
+296	line	offer	0x25008d0d:0xa2e6124f	DAT fraidy table 25008d0d key a2e6124f: 'The ancient spirits of the Lugians who were defeated here still walk this earth ...' (the quest table's summary 25008d10/6c459364 quotes it)
+296	line	offer	0x25008d0d:0xa6e6124f	DAT fraidy table 25008d0d key a6e6124f: 'Help them find their rest, and, I'll... I'll give you a big present!' (the summary's closing sentence)
+296	line	turn	0x25008d0d:0x2ee20fe4	DAT fraidy table 25008d0d key 2ee20fe4: 'You put all those spirits to rest, and I want to reward you! Here, take this shiny'
+296	journal	turn	0x25008d10:0x48b20e30	DAT quest table 25008d10 key 48b20e30 'Return to Fraidy in Drudgerton.'
+296	line	busy	0x25008d0d:0x3458086e	DAT string table 0x25008d0d key 0x3458086e: Fraidy's 'not done yet' line for the Flayers: 'Those Flayers have to be put to rest! Their very existence is making me quiver in my bones!'

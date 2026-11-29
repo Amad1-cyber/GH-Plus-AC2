@@ -1,0 +1,159 @@
+using System.Text.Json;
+
+namespace GameplayReplay;
+
+/// <summary>
+/// The quickslot bar. The 2002 client builds its bar from the options object in the login data (a count of slots, then a
+/// shortcut per slot) and tells the server each change with SetShortcut. A new character's bar starts with the species'
+/// three basic attacks; every change is kept, with the starters the player did not touch, and comes back at the next login;
+/// requests that make no sense (a slot past the bar, an item that is not the player's, a skill it has not trained, something
+/// unreadable) change nothing. The options object is read here with the rules of the 2002 client's own reader.
+/// </summary>
+internal static class HotbarScenario
+{
+    private const uint Skill = 0x40000001, Item = 0x40000002, Enumeration = 0x40000004;
+
+    private static JsonElement Saved(string dataPath, string name)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(dataPath));
+                return doc.RootElement.EnumerateArray().First(x => x.GetProperty("Name").GetString() == name).Clone();
+            }
+            catch (IOException) when (attempt < 10) { Thread.Sleep(100); }
+        }
+    }
+
+    public static int Run(int port, string dataPath)
+    {
+        var failures = 0;
+        void Check(bool ok, string what) { Console.WriteLine($"{(ok ? "PASS" : "FAIL")}  {what}"); if (!ok) failures++; }
+
+        using var c = new ReplayClient(port);
+        var error = c.Connect();
+        Check(error is null, "login and the character list" + (error is null ? "" : $": {error}"));
+        if (error is not null) return 1;
+        var id = c.CreateCharacter("Quicka");
+        Check(id.id != 0 && c.EnterWorld(id), "a character is created and enters the world");
+        if (id.id == 0) return 1;
+        c.SceneRenderingComplete(); c.Collect(1.5);
+
+        Wire.Options OptionsOf(IEnumerable<byte[]> messages) => Wire.Calls(messages).Where(x => x.Function == Wire.InitializeCall)
+            .Select(x => Wire.ReadOptions(x.Args)).LastOrDefault();
+        List<int> Filled(Wire.Options o) => Enumerable.Range(0, o.Hotbar.Count).Where(i => o.Hotbar[i] is not null).ToList();
+
+        // ---- a new character's bar ---------------------------------------------------------------------------
+        var first = OptionsOf(c.Transcript);
+        Check(first.WellFormed && first.Mask == 0x66,
+            "the login's options object reads cleanly by the 2002 client's rules: the mask names the hotbar, the row count and the radar, and nothing is left over");
+        Check(first.Hotbar.Count == 100, $"the bar has 100 slots ({first.Hotbar.Count})");
+        Check(first.Hotbar.Count >= 3 && first.Hotbar[0] == (Skill, 0xB0UL) && first.Hotbar[1] == (Skill, 0xCFUL) && first.Hotbar[2] == (Skill, 0x60UL) &&
+              Filled(first).SequenceEqual([0, 1, 2]), "a new character's bar starts with its species' three basic attacks and nothing else");
+        Check(first.Rows == 1 && first.Radar == 0x1F, "one row of quickslots is shown (the client's own default is none) and all five radar categories are on");
+        var items = Wire.CreatedIds(c.Transcript, 0x8180).Distinct().ToList();
+        Check(items.Count > 0, $"the character has items to put on the bar ({items.Count})");
+
+        // ---- changes ------------------------------------------------------------------------------------------
+        c.Drain();
+        c.Script(Wire.SetShortcutRequest, Wire.SetShortcut(Skill, 0xCF, 5, 0x30A1));
+        c.Script(Wire.SetShortcutRequest, Wire.SetShortcut(Item, items[0], 6, 0x30A2));
+        c.Script(Wire.SetShortcutRequest, Wire.SetShortcut(Enumeration, 0x1234, 7, 0x30A3));
+        c.Script(Wire.SetShortcutRequest, Wire.SetShortcut(0, 0, 0, 0x30A4)); // empties the first starter slot
+        c.Collect(0.6);
+
+        // ---- requests that must change nothing -----------------------------------------------------------------
+        c.Drain();
+        c.Script(Wire.SetShortcutRequest, Wire.SetShortcut(Skill, 0xCF, 100, 0x30B1));
+        c.Script(Wire.SetShortcutRequest, Wire.SetShortcut(Item, 0x8180000000009999UL, 8, 0x30B2));
+        Check(c.WaitFor(() => Wire.Chats(c.Inbox).Contains("That item is not in your inventory."), 3), "an item that is not the player's cannot go on the bar");
+        c.Script(Wire.SetShortcutRequest, Wire.SetShortcut(Skill, 0x999, 9, 0x30B3));
+        Check(c.WaitFor(() => Wire.Chats(c.Inbox).Contains("Train that skill before putting it on the quickslot bar."), 3), "neither can a skill the player has not trained");
+        c.Script(Wire.SetShortcutRequest, Wire.SetShortcut(0x40000003, 5, 10, 0x30B4));   // a text macro: not stored
+        c.Script(Wire.SetShortcutRequest, Wire.SetShortcut(Skill, 0xCF, 11, 0x30B5)[..20]);  // cut off
+        c.Script(Wire.SetShortcutRequest, new byte[40]);                                       // nonsense
+        c.Collect(0.6);
+
+        // ---- the level the game shows: the object's own (visual) stat 0x12E ------------------------------------------------
+        // The 2002 target panel and experience bar read it from the object, which starts from a player record with no level.
+        Check(Wire.ObjectStatValues(c.Transcript, id.id, 0x12E).Contains(1u), "at world entry the player's object is told its level (visual stat 0x12E = 1)");
+        c.Drain();
+        c.Script(Wire.SayRequest, Wire.Text($"@xp {MODAC2.Server.PlayerProgression.ForNumber(5).Experience}"));
+        Check(c.WaitFor(() => Wire.ObjectStatValues(c.Inbox, id.id, 0x12E).Contains(5u), 3),
+            "reaching level 5 tells the object its new level too, so the experience bar starts on the next level");
+        // Attack animations: the game orders a character's behaviours, modes and attack stories by one stamp. The level updates
+        // count apart, so that sequence has no gap (0.4.24-0.4.26 spent it on the level, and attack animations disappeared).
+        c.Drain();
+        c.Script(Wire.EnterCombatRequest, []); c.Collect(0.6);
+        c.Script(Wire.LeaveCombatRequest, []); c.Collect(0.6);
+        var ordered = Wire.VisualStamps(c.Transcript, id.id).ToList();
+        Check(ordered.Count >= 2 && ordered.SequenceEqual(Enumerable.Range(1, ordered.Count).Select(i => (ushort)i)),
+            $"the character's behaviour and mode stamps run 1, 2, 3… without a gap, apart from its level updates ({string.Join(", ", ordered)})");
+
+        // ---- the window and HUD layout: kept, and returned at the next login ---------------------------------------------
+        c.Drain();
+        c.Script(Wire.LayoutUploadRequest, Wire.LayoutUploadFirst);
+        c.Script(Wire.LayoutUploadRequest, Wire.LayoutUploadSixth);
+        c.Script(Wire.LayoutUploadRequest, Wire.LayoutUploadSixth[..^8]); // cut off: must change nothing
+        c.Collect(0.8);
+
+        // ---- the bar comes back at the next login --------------------------------------------------------------
+        c.Drain();
+        c.LeaveWorld();
+        Check(c.WaitFor(() => c.Has(0x10027), 3), "leaving the world is confirmed");
+        c.Collect(0.5);
+        var saved = Saved(dataPath, "Quicka");
+        Check(saved.GetProperty("HotbarCustomized").GetBoolean() &&
+              saved.GetProperty("Hotbar").EnumerateObject().Select(p => int.Parse(p.Name)).Order().SequenceEqual([1, 2, 5, 6, 7]),
+            "the changes are saved with the character: the slots 1, 2, 5, 6 and 7 are filled");
+        // The six windows of the sixth upload, as the game sent them (key, four position values, open).
+        var uploaded = Enumerable.Range(0, 6).ToDictionary(i => BitConverter.ToUInt32(Wire.LayoutUploadSixth, 36 + 24 * i),
+            i => Enumerable.Range(1, 5).Select(k => BitConverter.ToUInt32(Wire.LayoutUploadSixth, 36 + 24 * i + 4 * k)).ToArray());
+        var savedLayout = saved.TryGetProperty("UiLayout", out var ui) && ui.TryGetProperty("0", out var layout0)
+            ? layout0.EnumerateObject().ToDictionary(p => uint.Parse(p.Name), p => p.Value.EnumerateArray().Select(v => v.GetUInt32()).ToArray()) : new();
+        Check(savedLayout.Count == 6 && uploaded.All(u => savedLayout.TryGetValue(u.Key, out var w) && w.SequenceEqual(u.Value)),
+            $"the game's window layout is saved with the character: the six windows of its last upload, the cut-off one ignored ({savedLayout.Count} saved)");
+        var mark = c.Transcript.Count;
+        Check(c.EnterWorld(id), "the character enters the world again");
+        c.SceneRenderingComplete(); c.Collect(1.5);
+        var second = OptionsOf(c.Transcript.Skip(mark));
+        Check(second.WellFormed && second.Mask == 0x76 && second.Hotbar.Count == 100,
+            "the second login's options object also reads cleanly, now with the saved window layout (bit 0x10) between the rows and the radar");
+        Check(second.Layout.Count == 1 && second.Layout.TryGetValue(0, out var back) && back.Count == 6 &&
+              uploaded.All(u => back.TryGetValue(u.Key, out var w) && w.SequenceEqual(u.Value)),
+            "the layout comes back exactly as the game uploaded it, in the game's own bucket order: the HUD is restored");
+        Check(Wire.ObjectStatValues(c.Transcript.Skip(mark), id.id, 0x12E).Contains(5u), "and the object is told its level, 5, at this login too");
+        Check(Filled(second).SequenceEqual([1, 2, 5, 6, 7]), $"the bar has the five filled slots and nothing else ({string.Join(", ", Filled(second))})");
+        Check(second.Hotbar[0] is null, "the starter slot the player emptied stays empty");
+        Check(second.Hotbar[1] == (Skill, 0xCFUL) && second.Hotbar[2] == (Skill, 0x60UL), "the starter slots the player did not touch are kept");
+        Check(second.Hotbar[5] == (Skill, 0xCFUL) && second.Hotbar[6] == (Item, items[0]) && second.Hotbar[7] == (Enumeration, 0x1234UL),
+            "the skill, the item and the other entry are in the slots they were put in");
+
+        // ---- changing it again ----------------------------------------------------------------------------------
+        c.Drain();
+        c.Script(Wire.SetShortcutRequest, Wire.SetShortcut(Skill, 0xB0, 0, 0x30C1));
+        c.Script(Wire.SetShortcutRequest, Wire.SetShortcut(0, 0, 5, 0x30C2));
+        c.Collect(0.6);
+        c.LeaveWorld();
+        Check(c.WaitFor(() => c.Has(0x10027), 3), "leaving the world is confirmed again");
+        c.Collect(0.5); c.Drain();
+        mark = c.Transcript.Count;
+        Check(c.EnterWorld(id), "the character enters the world a third time");
+        c.SceneRenderingComplete(); c.Collect(1.5);
+        var third = OptionsOf(c.Transcript.Skip(mark));
+        Check(third.WellFormed && Filled(third).SequenceEqual([0, 1, 2, 6, 7]) && third.Hotbar[0] == (Skill, 0xB0UL) && third.Hotbar[5] is null,
+            "putting a skill in a slot and emptying another is kept too");
+        Check(third.Layout.TryGetValue(0, out var kept) && kept.Count == 6, "and the window layout is still there at the third login");
+
+        c.Drain();
+        c.LeaveWorld();
+        Check(c.WaitFor(() => c.Has(0x10027), 3), "leaving the world is confirmed once more");
+        c.Collect(0.5); c.Drain();
+        c.DeleteCharacter(id);
+        Check(c.WaitFor(() => c.Has((uint)AC2RE.Definitions.MessageOpcode.Login__CharacterSet), 3), "the character is deleted");
+        c.Logoff();
+        Console.WriteLine(failures == 0 ? "ALL PASSED" : $"{failures} FAILED");
+        return failures;
+    }
+}

@@ -1,0 +1,159 @@
+param(
+    [string]$GameDirectory = "C:\Program Files (x86)\Microsoft Games\Asheron's Call 2",
+    [int]$Port = 29240,
+    [switch]$SkipLauncherCheck,
+    [string]$StartPhase = 'keep'
+)
+$ErrorActionPreference = 'Stop'
+$project = Split-Path -Parent $PSScriptRoot
+$evidence = Join-Path ([IO.Path]::GetTempPath()) ('modac2-replay-' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $evidence | Out-Null
+& dotnet build (Join-Path $project 'server\MODAC2.Server.csproj') -c Release -o "$evidence\server" --nologo -v quiet
+if ($LASTEXITCODE -ne 0) { throw 'Server build failed.' }
+& dotnet build (Join-Path $PSScriptRoot 'ProtocolReplay\ProtocolReplay.csproj') -c Release -o "$evidence\protocol" --nologo -v quiet
+if ($LASTEXITCODE -ne 0) { throw 'Replay build failed.' }
+& dotnet build (Join-Path $PSScriptRoot 'GameplayReplay\GameplayReplay.csproj') -c Release -o "$evidence\gameplay" --nologo -v quiet
+if ($LASTEXITCODE -ne 0) { throw 'Gameplay replay build failed.' }
+$server = $null
+$phases = @('keep', 'names', 'resume', 'gameplay', 'loot-use', 'skills', 'skills-resume', 'hotbar', 'multiplayer', 'equipment', 'travel', 'creature', 'aggression', 'places', 'npcs', 'npc-life', 'chat-npcs', 'dungeons', 'events', 'movement', 'penalties', 'effects', 'social', 'society', 'kin-loot', 'live', 'admin', 'recall-save', 'recall-resume')
+$startIndex = [Array]::IndexOf($phases, $StartPhase)
+if ($startIndex -lt 0) { throw "Unknown starting phase '$StartPhase'." }
+# Windows PowerShell 5.1 writes a UTF-8 byte-order mark into a redirected child's stdin as soon as the child starts
+# when the console is in code page 65001. The server would then read "<BOM>stop" instead of "stop" and never
+# shut down, so the child gets BOM-free UTF-8 for the duration of the test.
+$savedInputEncoding = [Console]::InputEncoding
+try { [Console]::InputEncoding = New-Object Text.UTF8Encoding($false) } catch { }
+try {
+foreach ($phase in $phases[$startIndex..($phases.Count - 1)]) {
+  $stdout = $null
+  $stderr = $null
+  if ($phase -eq 'names') {
+    # A character saved by an older build: its item names are still the template "{{item}} ".
+    $savedFile = "$evidence\characters.json"
+    $saved = [IO.File]::ReadAllText($savedFile)
+    # Other numeric fields (such as "CombatMode") may sit between "Equipped" and "Name", so allow for them.
+    $stale = [regex]::Replace($saved, '("Equipped":\s*\d+,(?:\s*"\w+":\s*\d+,)*\s*"Name":\s*")[^"]*(")', '${1}{{item}} ${2}')
+    if ($stale -eq $saved) { throw 'No saved item names were found to make stale.' }
+    [IO.File]::WriteAllText($savedFile, $stale, (New-Object Text.UTF8Encoding($false)))
+  }
+  try {
+    $info = New-Object Diagnostics.ProcessStartInfo
+    $info.FileName = "$evidence\server\MODAC2.Server.exe"
+    # The replay clients reach creatures and NPCs by jumping straight to them, which the default movement check refuses;
+    # only the 'movement' phase runs with the default (refusing), and tests it.
+    $moveCheck = if ($phase -eq 'movement') { '' } else { ' --movecheck log' }
+    # The live world (content/updates.json) follows the date: every phase runs on a fixed one, before the first update, so its
+    # results do not change with the calendar; 'live' runs on 5 December 2026 (update 1 in force, the Double Experience Weekend on).
+    $liveNow = if ($phase -eq 'live') { ' --live-now "2026-12-05 12:00"' } else { ' --live-now "2026-11-01 12:00"' }
+    $info.Arguments = "--bind 127.0.0.1 --port $Port --dats `"$GameDirectory`" --data `"$evidence\characters.json`" --dev$moveCheck$liveNow"
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardInput = $true
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $server = New-Object Diagnostics.Process
+    $server.StartInfo = $info
+    $server.Start() | Out-Null
+    $stdout = $server.StandardOutput.ReadToEndAsync()
+    $stderr = $server.StandardError.ReadToEndAsync()
+    $deadline = [DateTime]::UtcNow.AddSeconds(10)
+    do {
+        Start-Sleep -Milliseconds 100
+        if ($server.HasExited) { throw "Test server exited: $($stdout.Result)" }
+        $ready = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveUdpListeners().Port -contains ($Port + 1)
+    } until ($ready -or [DateTime]::UtcNow -gt $deadline)
+    if (-not $ready) { throw 'Test server did not start in time.' }
+    if ($phase -in @('names', 'gameplay', 'loot-use', 'skills', 'skills-resume', 'hotbar', 'multiplayer', 'equipment', 'travel', 'creature', 'aggression', 'places', 'npcs', 'npc-life', 'chat-npcs', 'dungeons', 'events', 'movement', 'penalties', 'effects', 'social', 'society', 'kin-loot', 'live', 'admin', 'recall-save', 'recall-resume')) {
+      # 'names': a character with stale item names must have them repaired on entry.
+      # 'gameplay': combat, experience, corpse loot and regeneration against creatures from the packaged world content.
+      # 'loot-use': repeat the corpse pickup checks through the real client's double-click/use path.
+      # 'skills': training, raising and untraining, with the costs read from the installed game data.
+      # 'hotbar': the quickslot bar kept across logins; the level the game shows (the object's visual stat 0x12E, at entry and
+      #           on a level-up); the game's window and HUD layout uploads kept and returned in the next login's options (bit 0x10).
+      # 'multiplayer': two players on one server.
+      # 'equipment': weapon swaps, refusals, bag order, what a second player sees, and persistence.
+      # 'travel': lifestones, recall, portals, death and resurrection (the installed data picks the lifestones and portals).
+      # 'creature': a chase, giving up and the walk home, and a kill followed by the respawn (30 s).
+      # 'aggression': creatures that start a fight by themselves: notice radius, leash, the level rule and the "only at home" rule.
+      # 'places': towns (2002 NPCs placed from the captures, saying their own text) and dungeons (rooms of one landblock
+      #           share its frame; a creature sees, notices and chases through rooms its room's stab list names).
+      # 'npc-life': NPCs at work (content/npc-life.json): a greeting on walking up, a resident's talk, a vendor's stock and a
+      #             purchase worn at once, and a reconstructed giver's hunt counting a kill. 'dungeons': the portal hall beside
+      #             Arwic (content/dungeons.json), into the Arwic Mines and out, a level gate, @dungeons.
+      # 'events': world events and the storyline (content/events.json): the chapter on entry and by @news, a roaming boss
+      #           (grown from a local creature: health, level, size, roaming, vanishing, defeat) and raids on Arwic (gathering
+      #           outside, walking in, defended, withdrawing); no raider or boss comes back.
+      # 'penalties': vitae (5 points a death, at most 40, earned back with experience, saved) and critical hits (forced with @crit).
+      # 'effects': skills' effects from their own 2002 records: Ease Suffering's heal, Flame Bolt's hit and its burn over time;
+      #            armour (boots, a shield), weapons for one species only, @trainable.
+      # 'kin-loot': a creature of a kind the captures never saw drop anything drops from its kin's table (@hunt kin).
+      # 'live': the live world on 5 December 2026: update 1 told on entry and by @update, update 2 not yet, @events, and a kill
+      #         worth twice the experience in the Double Experience Weekend.
+      # 'admin': an account in admins.json uses the host's commands from chat (@host); before and after, it is refused.
+      # 'society': trading (@give/@take, @pay), allegiance (@swear/@patron, pass-up, @a, @break) and the kingdoms (@pledge, @k).
+      # 'movement': the movement check refuses (walking passes, a self-made 140 m jump is put back, a server-made move passes),
+      #             and the world clock (each packet's time follows the real clock's point in the game day).
+      # 'recall-save' / 'recall-resume': a binding and a recall's recharge across a server restart (the two phases must stay adjacent).
+      $scenario = switch ($phase) { 'gameplay' { 'combat' } 'multiplayer' { 'multiplayer' } default { $phase } }
+      $last = if ($phase -eq 'skills') { $GameDirectory } else { "$evidence\characters.json" }
+      # The game directory is also passed as a fifth argument, which only 'travel' reads.
+      & dotnet "$evidence\gameplay\GameplayReplay.dll" $scenario $Port (Join-Path $project 'server\content\world.json') $last $GameDirectory
+      if ($LASTEXITCODE -ne 0) { throw "Gameplay replay ($scenario) failed." }
+    } else {
+      & dotnet "$evidence\protocol\ProtocolReplay.dll" $Port $phase
+      if ($LASTEXITCODE -ne 0) { throw 'Protocol replay failed.' }
+    }
+    $server.StandardInput.WriteLine('stop')
+    $server.StandardInput.Flush()
+    if (-not $server.WaitForExit(5000)) { throw 'Clean server shutdown timed out.' }
+    if ($server.ExitCode -ne 0 -or $stdout.Result -match 'WARNING|Error while serving|Dropped a' -or $stderr.Result) {
+        throw "Server reported an error; see $evidence\$phase-server.log"
+    }
+  } finally {
+    if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id; $server.WaitForExit() }
+    if ($stdout) { [IO.File]::WriteAllText("$evidence\$phase-server.log", $stdout.Result) }
+    if ($stderr) { [IO.File]::WriteAllText("$evidence\$phase-server.err", $stderr.Result) }
+    if ($server) { $server.Dispose() }
+  }
+}
+# Every server start backs up the saved characters when they changed; the phases above changed them many times.
+$backups = @(Get-ChildItem (Join-Path $evidence 'backups') -Filter 'characters-*.json' -ErrorAction SilentlyContinue)
+$minimumBackups = if ($startIndex -eq 0) { 3 } else { 1 } # resumed scenarios can each end with the same empty character list
+if ($backups.Count -lt $minimumBackups) { throw "Expected the server starts to have backed up the saved characters; found $($backups.Count) backup(s)." }
+if ($startIndex -eq 0 -and (Get-Content (Join-Path $evidence 'keep-server.log') -Raw) -notmatch 'No saved characters to back up yet') { throw 'The first server start did not report that there was nothing to back up yet.' }
+Write-Output "PASS  the server starts made $($backups.Count) backups of the saved characters, none before there was anything to save"
+# Local host controls: starts its own loopback server so stdin commands and multiple clients can be checked together.
+& dotnet "$evidence\gameplay\GameplayReplay.dll" host-tools $Port "$evidence\server\MODAC2.Server.exe" "$evidence\host-tools\characters.json" $GameDirectory
+if ($LASTEXITCODE -ne 0) { throw 'Host-tools replay failed.' }
+# The online-world bridge, on loopback: real server <- host bridge <- WebSocket <- join bridge <- replay client.
+& (Join-Path $PSScriptRoot 'Run-TunnelTest.ps1') -ServerDir "$evidence\server" -GameDirectory $GameDirectory -Port $Port -ProtocolReplayPath "$evidence\protocol\ProtocolReplay.dll" -GameplayReplayPath "$evidence\gameplay\GameplayReplay.dll"
+# MOD-AC2S Player, the players' program: account creation with a password and PIN, the sealed sign-in, a game session through
+# its own bridge and a refused wrong password, against a world with passwords on (loopback).
+& dotnet build (Join-Path $project 'player\MODAC2.Player.csproj') -c Release -o "$evidence\player" --nologo -v quiet
+if ($LASTEXITCODE -ne 0) { throw 'Player program build failed.' }
+& (Join-Path $PSScriptRoot 'Run-PlayerTest.ps1') -ServerDir "$evidence\server" -PlayerDir "$evidence\player" -GameDirectory $GameDirectory -Port ($Port + 20) -ProtocolReplayPath "$evidence\protocol\ProtocolReplay.dll"
+if ($LASTEXITCODE -ne 0) { throw 'Player program test failed.' }
+# The join-link format and the reading of cloudflared's output.
+& dotnet run --project (Join-Path $PSScriptRoot 'LinkTests\LinkTests.csproj') -c Release
+if ($LASTEXITCODE -ne 0) { throw 'Link tests failed.' }
+& dotnet run --project (Join-Path $PSScriptRoot 'NpcTests\NpcTests.csproj') -c Release -- $GameDirectory
+if ($LASTEXITCODE -ne 0) { throw 'NPC catalog/terrain checks failed.' }
+& dotnet run --project (Join-Path $PSScriptRoot 'GlyphReplay\GlyphReplay.csproj') -c Release -- "$evidence\server\MODAC2.Server.exe" $GameDirectory ($Port + 140)
+if ($LASTEXITCODE -ne 0) { throw 'Vault glyph replay failed.' }
+# The launcher: its name, version and build count, and a window that draws at any size.
+if (-not $SkipLauncherCheck) {
+    & (Join-Path $PSScriptRoot 'Run-LauncherCheck.ps1') -OutputDir "$evidence\launcher"
+}
+# The package for another PC, made from the built dist\ folder: the program and nothing of this PC's own.
+if (Test-Path (Join-Path $project 'dist\MOD-AC2S.exe')) {
+    & (Join-Path $PSScriptRoot 'Run-PackageCheck.ps1') -DistDir (Join-Path $project 'dist') -WorkDir "$evidence\package" -GameDirectory $GameDirectory
+}
+# The players' download, made from dist\player: the player program alone, its guide and its library's licence.
+if (Test-Path (Join-Path $project 'dist\player\MOD-AC2S Player.exe')) {
+    & (Join-Path $PSScriptRoot 'Run-PlayerPackageCheck.ps1') -PlayerDir (Join-Path $project 'dist\player') -WorkDir "$evidence\player-package"
+    if ($LASTEXITCODE -ne 0) { throw 'Player package check failed.' }
+}
+} finally {
+  try { [Console]::InputEncoding = $savedInputEncoding } catch { }
+}
+Write-Output "Replay evidence: $evidence"

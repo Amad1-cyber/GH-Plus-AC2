@@ -1,0 +1,64 @@
+{
+  "about": "Kingsland's live world (MOD-AC2S): content updates, one a month, written for Kingsland and edited by the host (the 2002 game files hold none of Turbine's live updates). Every update whose 'starts' date (yyyy-mm-dd) has come applies; add one each month. Each can bring: creatures (a camp of a kind this world has, 'count' of them 'metres' toward a compass direction from a place, spread over 'spread' metres); dungeons (an empty dungeon landblock of the 2002 data given creatures, with a portal in the portal halls; it must hold nothing yet); quests (hunts from a person already placed: kill 'goal' of 'kind'; reward 'xpPercent' of a level's experience; 'repeatMinutes' 0 for once); equipment (an item definition the 2002 data can draw, sold by 'vendor' for 'price' gold, or carried in the loot of 'loot' with 'weight' against its other loot); clear (the creatures of 'kind', or above 'aboveLevel', within 'metres' of a place are gone); balance (players' and creatures' damage, experience, and skills by name: multipliers; the latest update's values hold); community (events with a start and an end, 'yyyy-mm-dd hh:mm' local time: 'experience' and 'loot' multipliers while on, 'boss' to have a roaming boss walk near a place, 'text' told to everyone). Places, cells and coordinates are those of the world (cell in hex, x and y metres within its landblock). New camps, dungeons and clearings appear when the world starts; quests, equipment, balancing and events at once.",
+  "places": [
+    { "name": "Arwic", "cell": "0x75B90031", "x": 131.13, "y": 13.54, "z": 126.6 },
+    { "name": "the Lugian halls", "cell": "0x58740039", "x": 147.74, "y": 15.13, "z": 161.75 }
+  ],
+  "updates": [
+    {
+      "starts": "2026-11-28",
+      "title": "The Hollow Crowns",
+      "chapter": "The Hollow Crowns",
+      "notes": "The towns rally while the crowns lie hollow. A nest of Cutter Beetles has dug in south of Arwic, a fair first fight for new arrivals, and Bold Vermin Pilferers forage east of the Lugian halls. Beneath the old road the Sunken Cellars have opened, where Thornling Rogues and Carrion Shreth nest. Teltawa of Arwic has work for anyone willing; Harald the Trader now stocks hard leather boots and studded gauntlets, and the Rogues of the Cellars carry broadswords. Watch for the Double Experience Weekend and the Crown Hunt.",
+      "creatures": [
+        { "kind": "Cutter Beetle", "count": 6, "near": "Arwic", "metres": 75, "toward": "south", "spread": 14 },
+        { "kind": "Bold Vermin Pilferer", "count": 6, "near": "the Lugian halls", "metres": 75, "toward": "east", "spread": 14 }
+      ],
+      "dungeons": [
+        { "landblock": "0x06FA", "name": "the Sunken Cellars", "creatures": [ { "kind": "Thornling Rogue", "count": 10 }, { "kind": "Carrion Shreth", "count": 5 } ] }
+      ],
+      "quests": [
+        { "giver": "Teltawa", "title": "Beetles at the Door", "kind": "Cutter Beetle", "goal": 6, "level": 1, "xpPercent": 40, "repeatMinutes": 60,
+          "text": "A nest of Cutter Beetles has dug in about 75 m south of Arwic. Clear six of them before they reach the gate, then come back to me." },
+        { "giver": "Teltawa", "title": "Into the Sunken Cellars", "kind": "Thornling Rogue", "goal": 8, "level": 4, "xpPercent": 60, "repeatMinutes": 120,
+          "text": "The Sunken Cellars have opened under the old road; their portal stands in the portal hall beside Arwic. Thornling Rogues nest down there. Defeat eight and report back." }
+      ],
+      "equipment": [
+        { "item": "0x47000FD8", "vendor": "Harald the Trader", "price": 40 },
+        { "item": "0x47000FD3", "vendor": "Harald the Trader", "price": 45 },
+        { "item": "0x47000F1B", "loot": "Thornling Rogue", "weight": 2 }
+      ],
+      "balance": { "playerDamage": 1.0, "creatureDamage": 1.0, "experience": 1.0 },
+      "community": [
+        { "title": "Double Experience Weekend", "starts": "2026-12-04 18:00", "ends": "2026-12-06 23:59", "experience": 2,
+          "text": "Every kill in Kingsland is worth twice the experience until Sunday night." },
+        { "title": "The Crown Hunt", "starts": "2026-12-12 20:00", "ends": "2026-12-12 21:30", "loot": 2, "boss": "Arwic",
+          "text": "A crowned beast has been seen near Arwic. Gather, hunt it down, and every corpse in the land yields twice the loot for the evening." }
+      ]
+    },
+    {
+      "starts": "2026-12-28",
+      "title": "Embers in the Deep",
+      "chapter": "Embers in the Deep",
+      "notes": "Fire stirs below. The Ember Vaults have broken open to the portal halls, held by Dank Vermin and Shear Beetles, and Reedshark Runts have come up the river north of Arwic. Flame Bolt burns hotter after the scholars' study of the vaults' embers, and the beasts of Dereth strike a little softer in the winter cold. A Winter Gathering closes the year with more loot and experience.",
+      "creatures": [
+        { "kind": "Reedshark Runt", "count": 6, "near": "Arwic", "metres": 160, "toward": "north", "spread": 16 }
+      ],
+      "dungeons": [
+        { "landblock": "0x07F7", "name": "the Ember Vaults", "creatures": [ { "kind": "Dank Vermin", "count": 8 }, { "kind": "Shear Beetle", "count": 6 } ] }
+      ],
+      "quests": [
+        { "giver": "Teltawa", "title": "Embers in the Deep", "kind": "Shear Beetle", "goal": 6, "level": 7, "xpPercent": 70, "repeatMinutes": 180,
+          "text": "Something burns in the Ember Vaults; their portal stands in the portal hall beside Arwic. The Shear Beetles there carry its embers. Bring down six." }
+      ],
+      "equipment": [
+        { "item": "0x47000FEF", "vendor": "Harald the Trader", "price": 35 }
+      ],
+      "balance": { "playerDamage": 1.0, "creatureDamage": 0.95, "experience": 1.0, "skills": { "Flame Bolt": 1.15 } },
+      "community": [
+        { "title": "Winter Gathering", "starts": "2026-12-31 18:00", "ends": "2027-01-02 23:59", "experience": 1.5, "loot": 2,
+          "text": "Kingsland closes the year together: more experience and twice the loot until the second of January." }
+      ]
+    }
+  ]
+}

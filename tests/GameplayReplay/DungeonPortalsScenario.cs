@@ -1,0 +1,132 @@
+using System.Text.RegularExpressions;
+using AC2RE.Definitions;
+
+namespace GameplayReplay;
+
+/// <summary>
+/// Kingsland's dungeon portals (0.4.20, content/dungeons.json): the 2002 data has no portal from the surface into a dungeon,
+/// so a portal hall beside Arwic (and the Lugian halls) holds a portal to every dungeon, each with an exit back. A newcomer
+/// walks to the Arwic Mines' portal, goes in (the dungeon's rooms and creatures appear), and comes out by the exit; a
+/// portal to a dungeon far above their level turns them away; @dungeons lists what suits them.
+/// </summary>
+internal static class DungeonPortalsScenario
+{
+    private const ulong PortalIds = 0x8140EC;
+    private sealed record Portal(ulong Id, string Name, uint Cell, float X, float Y, float Z);
+
+    private static IEnumerable<Portal> Portals(IEnumerable<byte[]> messages)
+    {
+        foreach (var m in messages.Where(m => m.Length > 88 && BitConverter.ToUInt32(m, 0) == Wire.CreateObject && BitConverter.ToUInt64(m, 4) >> 40 == PortalIds))
+        {
+            string? name = null;
+            try { using var r = new AC2Reader(new MemoryStream(m)); r.BaseStream.Position = 84; name = new AC2RE.Definitions.StringInfo(r).literalValue; }
+            catch (Exception) { }
+            if (name is not null)
+                yield return new Portal(BitConverter.ToUInt64(m, 4), name, BitConverter.ToUInt32(m, 32), BitConverter.ToSingle(m, 36), BitConverter.ToSingle(m, 40), BitConverter.ToSingle(m, 44));
+        }
+    }
+
+    public static int Run(int port, string gameDirectory)
+    {
+        var failures = 0;
+        void Check(bool ok, string what) { Console.WriteLine($"{(ok ? "PASS" : "FAIL")}  {what}"); if (!ok) failures++; }
+        using var portal = new DatReader(Path.Combine(gameDirectory, "portal.dat"));
+        using var client = new ReplayClient(port);
+        var error = client.Connect();
+        Check(error is null, "login and the character list" + (error is null ? "" : $": {error}"));
+        if (error is not null) return failures + 1;
+        var id = client.CreateCharacter("Delver");
+        Check(id.id != 0 && client.EnterWorld(id), "a new character enters the world at Arwic");
+        if (id.id == 0) return failures + 1;
+        client.SceneRenderingComplete(); client.Collect(1.5);
+        void Say(string text) => client.Script(Wire.SayRequest, Wire.Text(text));
+        List<string> Chats() => Wire.Chats(client.Inbox).ToList();
+
+        var hall = Portals(client.Transcript).DistinctBy(p => p.Id).Where(p => (p.Id & 0xFF00000000UL) == 0).ToList();
+        Check(hall.Count >= 30 && hall.All(p => p.Name.StartsWith("Portal to ")),
+            $"beside Arwic stands a portal hall: {hall.Count} portals, one to each dungeon ({string.Join(", ", hall.Take(4).Select(p => p.Name))}, …)");
+        var made = client.Transcript.FirstOrDefault(m => m.Length > 88 && BitConverter.ToUInt32(m, 0) == Wire.CreateObject && BitConverter.ToUInt64(m, 4) >> 40 == PortalIds);
+        Check(made is not null && portal.contains(new DataId(BitConverter.ToUInt32(made, 16))) && portal.contains(new DataId(BitConverter.ToUInt32(made, 76))),
+            made is null ? "the hall's portals are drawn with a 2002 portal model" :
+                $"drawn with a 2002 portal model (visual 0x{BitConverter.ToUInt32(made, 16):X8}, entity 0x{BitConverter.ToUInt32(made, 76):X8})");
+
+        client.Drain(); Say("@dungeons");
+        client.WaitFor(() => Chats().Count >= 2, 3); client.Collect(0.4);
+        var listed = Chats();
+        Check(listed.Count >= 2 && listed[0].Contains("dungeons have portals in the halls beside Arwic") &&
+              listed.Skip(1).All(t => Regex.IsMatch(t, @": (levels \d+-\d+, mostly \d+|level \d+), \d+ creature\(s\); its portal stands in the hall beside ")),
+            $"@dungeons lists the dungeons that suit a newcomer, with where their portals stand: {listed.Skip(1).FirstOrDefault()}");
+
+        // Each dungeon's strongest creature is its warden, an Elder one (Kingsland's dungeon bosses).
+        client.Drain(); Say("@dungeons Arwic Mines");
+        client.WaitFor(() => Chats().Any(t => t.StartsWith("The Arwic Mines:")), 3);
+        var mineLine = Chats().FirstOrDefault(t => t.StartsWith("The Arwic Mines:")) ?? "";
+        Check(Regex.IsMatch(mineLine, @"Its warden: Elder .+, level \d+\.$"), $"@dungeons names the dungeon's warden, its strongest creature made an Elder one ({mineLine})");
+
+        // ---- into the Arwic Mines and out again ---------------------------------------------------------------
+        var mines = hall.FirstOrDefault(p => p.Name == "Portal to the Arwic Mines");
+        Check(mines is not null, "the hall has a portal to the Arwic Mines");
+        if (mines is not null)
+        {
+            client.Drain();
+            client.SendPosition(mines.Cell, mines.X, mines.Y - 2f, mines.Z);
+            client.Collect(5.2); // a fresh character may use world objects once the arrival pause is over
+            client.Drain();
+            client.Script(Wire.UseRequest, Wire.UseObject(mines.Id, id.id));
+            client.WaitFor(() => Wire.PositionsOf(client.Inbox, id.id).Any(p => p.Cell >> 16 == 0x7CB9 && (p.Cell & 0xFFFF) >= 0x100), 4);
+            var inside = Wire.PositionsOf(client.Inbox, id.id).LastOrDefault();
+            Check(inside.Cell >> 16 == 0x7CB9 && (inside.Cell & 0xFFFF) >= 0x100,
+                $"using it takes the character into the mines' rooms (cell 0x{inside.Cell:X8})");
+            client.SendPosition(inside.Cell, inside.X, inside.Y, inside.Z, exactCell: true);
+            client.Collect(2.0);
+            var shown = client.Inbox.Where(m => m.Length > 80 && BitConverter.ToUInt32(m, 0) == Wire.CreateObject && (BitConverter.ToUInt32(m, 32) >> 16) == 0x7CB9 &&
+                                                (BitConverter.ToUInt32(m, 32) & 0xFFFF) >= 0x100).Select(m => BitConverter.ToUInt64(m, 4)).Distinct().ToList();
+            var exit = Portals(client.Inbox).FirstOrDefault(p => (p.Id & 0xFF00000000UL) == 0xFF00000000UL && (p.Id & 0xFFFF) == 0x7CB9);
+            var creatures = shown.Count(i => i >> 40 != PortalIds);
+            Check(creatures >= 1, $"down there the dungeon's own creatures are shown ({creatures} in its rooms)");
+            Check(exit is not null && exit.Name == "Exit to the portal hall", "and an exit portal stands where the character arrived");
+            if (exit is not null)
+            {
+                client.Collect(5.2);
+                client.Drain();
+                client.Script(Wire.UseRequest, Wire.UseObject(exit.Id, id.id));
+                client.WaitFor(() => Wire.PositionsOf(client.Inbox, id.id).Any(p => (p.Cell & 0xFFFF) is > 0 and <= 64), 4);
+                var back = Wire.PositionsOf(client.Inbox, id.id).LastOrDefault();
+                var apart = MODAC2.Server.NpcLifeContent.Apart(back.Cell, back.X, back.Y, mines.Cell, mines.X, mines.Y);
+                Check((back.Cell & 0xFFFF) is > 0 and <= 64 && apart < 4,
+                    $"the exit brings a Human back to the hall beside Arwic, {apart:0.0} m from the mines' portal");
+            }
+        }
+
+        // ---- a portal far above a newcomer's level ----------------------------------------------------------------
+        client.Collect(5.2);
+        client.Drain(); Say("@dungeons the");
+        client.WaitFor(() => Chats().Any(), 3); client.Collect(0.3);
+        // The typical level ("mostly N", or the one level) decides who may go in: at least N minus the margin of 3.
+        var deep = hall.Select(p => (Portal: p, Level: Chats().Select(t => Regex.Match(t, $@"^{Regex.Escape(p.Name[10..])}: (levels \d+-\d+, mostly (?<low>\d+)|level (?<low>\d+))",
+                RegexOptions.IgnoreCase)).FirstOrDefault(m => m.Success)))
+            .Where(x => x.Level is not null).Select(x => (x.Portal, Low: int.Parse(x.Level!.Groups["low"].Value))).OrderByDescending(x => x.Low).FirstOrDefault();
+        if (deep.Portal is not null && deep.Low > 4)
+        {
+            client.Drain();
+            client.SendPosition(deep.Portal.Cell, deep.Portal.X, deep.Portal.Y - 2f, deep.Portal.Z);
+            client.Collect(0.5); client.Drain();
+            client.Script(Wire.UseRequest, Wire.UseObject(deep.Portal.Id, id.id));
+            Check(client.WaitFor(() => Chats().Any(t => Regex.IsMatch(t, @"^This portal requires level \d+\.$")), 3) &&
+                  !Wire.PositionsOf(client.Inbox, id.id).Any(p => (p.Cell & 0xFFFF) >= 0x100),
+                $"{deep.Portal.Name} (its creatures mostly level {deep.Low}) turns a level 1 character away: {Chats().FirstOrDefault(t => t.StartsWith("This portal"))}");
+        }
+        else Check(false, "@dungeons NAME finds a dungeon far above a newcomer's level");
+
+        client.Drain();
+        client.LeaveWorld();
+        Check(client.WaitFor(() => client.Has(0x10027), 3), "leaving the world is confirmed");
+        client.Collect(0.5); client.Drain();
+        client.DeleteCharacter(id);
+        Check(client.WaitFor(() => client.Has((uint)MessageOpcode.Login__CharacterSet), 3), "the character is deleted");
+        ScriptLibrary.Audit(client.Transcript, gameDirectory, Check);
+        client.Logoff();
+        Console.WriteLine(failures == 0 ? "ALL PASSED" : $"{failures} FAILED");
+        return failures;
+    }
+}

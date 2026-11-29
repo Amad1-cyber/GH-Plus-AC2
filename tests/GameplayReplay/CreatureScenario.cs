@@ -1,0 +1,201 @@
+namespace GameplayReplay;
+
+/// <summary>
+/// How a creature behaves around a player. A creature that is shot from a distance closes in on its attacker one report
+/// at a time; once the attacker is more than 25 m away it gives up and walks back to its spawn point and stays there; and a
+/// creature that is killed leaves a corpse that is removed after about 30 s, when a new one (a new instance, at the spawn
+/// point, with full health and no loot) takes its place.
+/// </summary>
+internal static class CreatureScenario
+{
+    private const uint CreateObject = 0x10058;
+
+    public static int Run(int port, string worldPath, string gameDirectory)
+    {
+        var failures = 0;
+        void Check(bool ok, string what) { Console.WriteLine($"{(ok ? "PASS" : "FAIL")}  {what}"); if (!ok) failures++; }
+        void Note(string what) => Console.WriteLine($"      {what}");
+
+        var (_, _, _, chasers) = TravelScenario.LoadWorld(worldPath, gameDirectory);
+        var (skills, _) = SkillsScenario.Load(worldPath, gameDirectory);
+        var bowRange = skills.TryGetValue(0xCF, out var bow) ? Math.Max(3f, bow.Range) : 3f;
+        Check(chasers.Count > 0, $"the game data gives {chasers.Count} candidate creatures to chase with (the starter bow reaches {bowRange:0.#} m)");
+        if (chasers.Count == 0) return 1;
+
+        using var c = new ReplayClient(port);
+        var error = c.Connect();
+        Check(error is null, "login and the character list" + (error is null ? "" : $": {error}"));
+        if (error is not null) return 1;
+        var id = c.CreateCharacter("Chasa");
+        Check(id.id != 0 && c.EnterWorld(id), "a character is created and enters the world");
+        if (id.id == 0) return 1;
+        c.SceneRenderingComplete(); c.Collect(1.5); c.Drain();
+
+        bool Select(ulong iid, int attempts = 4)
+        {
+            for (var attempt = 0; attempt < attempts; attempt++)
+            {
+                c.Collect(0.8);
+                c.Script(Wire.SelectRequest, Wire.Identity(iid));
+                if (c.WaitFor(() => Wire.Selections(c.Inbox).Any(x => x.Id == iid), 0.7)) return true;
+            }
+            return false;
+        }
+
+        // ---- a chase, a giving-up and a walk home -------------------------------------------------------------
+        TravelScenario.Spot? chaser = null;
+        foreach (var k in chasers)
+        {
+            c.Drain();
+            c.SendPosition(k.Cell, k.X + 1f, k.Y, k.Z);
+            if (Select(k.Iid)) { chaser = k; break; }
+        }
+        Check(chaser is not null, chaser is null ? "the server shows one of the candidate creatures" : $"the server shows creature 0x{chaser.Iid:X16}");
+        var start = Math.Min(bowRange - 0.5f, 9f);
+        if (chaser is not null && start > 5f)
+        {
+            var k = chaser;
+            var standX = k.X + start;
+            float FromMe(float x, float y) => MathF.Sqrt((x - standX) * (x - standX) + (y - k.Y) * (y - k.Y));
+            float FromHome(float x, float y) => MathF.Sqrt((x - k.X) * (x - k.X) + (y - k.Y) * (y - k.Y));
+            List<(uint Cell, float X, float Y, float Z)> Reports() => Wire.PositionsOf(c.Inbox, k.Iid).ToList();
+
+            c.SendPosition(k.Cell, standX, k.Y, k.Z);
+            c.Collect(0.6); c.Drain();
+            c.Script(Wire.EnterCombatRequest, Wire.Identity(k.Iid));
+            var closing = c.WaitFor(() => Reports().Count >= 2, 10);
+            var reports = Reports();
+            Check(closing && Wire.Chats(c.Inbox).All(t => !t.StartsWith("Your target is out of range")),
+                $"shooting a creature from {start:0.#} m makes it move: it sends position reports");
+            Check(reports.Count >= 2 && reports.All(r => r.Cell == k.Cell) &&
+                  FromMe(reports[0].X, reports[0].Y) < start - 0.5f &&
+                  reports.Zip(reports.Skip(1)).All(p => FromMe(p.Second.X, p.Second.Y) < FromMe(p.First.X, p.First.Y)),
+                "each report brings it closer to its attacker: " + string.Join(" > ", reports.Select(r => FromMe(r.X, r.Y).ToString("0.0") + " m")));
+            if (Wire.Chats(c.Inbox).Any(t => t.Contains(" hits you for "))) Note("the creature landed a blow before the character moved away");
+
+            // The attacker runs 40 m further off. Beyond 25 m the creature gives up and returns to where it was placed.
+            c.Script(Wire.LeaveCombatRequest, []);
+            c.SendPosition(k.Cell, standX + 40f, k.Y, k.Z);
+            var home = c.WaitFor(() => Reports() is { Count: > 0 } r && FromHome(r[^1].X, r[^1].Y) <= 0.6f && r.Count > reports.Count, 30);
+            var all = Reports();
+            Check(home, $"with its attacker {FromMe(k.X, k.Y) + 40f:0} m away the creature walks back to its spawn point (last report {FromHome(all[^1].X, all[^1].Y):0.0} m from it)");
+            var farthest = all.Select((r, i) => (Distance: FromHome(r.X, r.Y), Index: i)).MaxBy(x => x.Distance).Index;
+            var walk = all.Skip(farthest).Select(r => FromHome(r.X, r.Y)).ToList();
+            Check(walk.Zip(walk.Skip(1)).All(p => p.Second <= p.First + 0.01f),
+                "from its farthest point it walks straight back: " + string.Join(" > ", walk.Select(d => d.ToString("0.0"))));
+            var reportCount = all.Count;
+            c.Collect(2.0);
+            Check(Reports().Count == reportCount, "once home it stays there");
+        }
+        else Note(chaser is null ? "no chase was possible" : $"the starter bow reaches only {bowRange:0.#} m, too short to start a chase from beyond melee range");
+
+        // ---- a kill and the respawn ---------------------------------------------------------------------------
+        Candidate? victim = null; var killedAt = DateTime.MinValue;
+        var started = DateTime.UtcNow;
+        foreach (var v in Candidate.Load(worldPath))
+        {
+            if ((DateTime.UtcNow - started).TotalSeconds > 150) break;
+            c.Drain();
+            c.SendPosition(v.Cell, v.X + 1f, v.Y, v.Z);
+            if (!Select(v.Iid, 5)) continue;
+            // Shoot from 8 m, so the creature has to leave its spawn point to reach the character.
+            c.SendPosition(v.Cell, v.X + 8f, v.Y, v.Z);
+            c.Collect(0.4);
+            c.Drain();
+            c.Script(Wire.EnterCombatRequest, Wire.Identity(v.Iid));
+            var outcome = ""; var deadline = DateTime.UtcNow.AddSeconds(60); var nextReport = DateTime.UtcNow.AddSeconds(2);
+            while (DateTime.UtcNow < deadline && outcome == "")
+            {
+                c.Collect(0.4);
+                if (DateTime.UtcNow >= nextReport) { c.SendPosition(v.Cell, v.X + 8f, v.Y, v.Z); nextReport = DateTime.UtcNow.AddSeconds(2); }
+                var chats = Wire.Chats(c.Inbox).ToList();
+                if (chats.Any(t => t.StartsWith("You defeated "))) outcome = "defeated";
+                else if (chats.Any(t => t.StartsWith("You have died"))) outcome = "died";
+            }
+            if (outcome == "defeated") { victim = v; killedAt = DateTime.UtcNow; break; }
+            if (outcome == "died") { c.Drain(); c.Script(Wire.ResurrectRequest, []); c.Collect(1.0); }
+            else { c.Script(Wire.LeaveCombatRequest, []); c.Collect(0.5); }
+        }
+        Check(victim is not null, victim is null ? "the character defeats a creature" : $"the character defeats entity 0x{victim.Entity:X8} (level {victim.Level})");
+        if (victim is not null)
+        {
+            ushort? InstanceOf(IEnumerable<byte[]> messages) => messages
+                .Where(p => p.Length >= 48 && BitConverter.ToUInt32(p, 0) == CreateObject && BitConverter.ToUInt64(p, 4) == victim.Iid)
+                .Select(p => (ushort?)BitConverter.ToUInt16(p, 24)).LastOrDefault();
+            var before = InstanceOf(c.Transcript);
+            // The control for the spawn-point check below: it really was drawn away from where it was placed.
+            var lastSeen = Wire.PositionsOf(c.Inbox, victim.Iid).LastOrDefault();
+            var drawnAway = MathF.Sqrt((lastSeen.X - victim.X) * (lastSeen.X - victim.X) + (lastSeen.Y - victim.Y) * (lastSeen.Y - victim.Y));
+            Check(drawnAway >= 1f, $"the creature died {drawnAway:0.0} m from its spawn point, having come towards the shooter");
+            var foundLoot = Wire.Chats(c.Inbox).Any(t => t.Contains("found loot on its corpse"));
+            c.Drain();
+            // With loot on the corpse, the killer opens it; the window and the corpse's items must be cleaned up at the respawn.
+            var corpseItems = new List<ulong>();
+            if (foundLoot)
+            {
+                c.SendPosition(victim.Cell, lastSeen.X + 1f, lastSeen.Y, lastSeen.Z);
+                c.Collect(0.4);
+                c.Script(Wire.UseRequest, Wire.UseObject(victim.Iid, id.id));
+                Check(c.WaitFor(() => Wire.Calls(c.Inbox).Any(x => x.Function == Wire.OpenedLootCall), 4), "the killer opens the corpse's loot window");
+                corpseItems = Wire.CreatedIds(c.Inbox, 0x8191).ToList();
+                var windowArgs = Wire.Calls(c.Inbox).Where(x => x.Function == Wire.OpenedLootCall).Select(x => x.Args).FirstOrDefault() ?? [];
+                var window = Wire.TryReadOpenedLoot(windowArgs, out var windowProblem);
+                Check(window is { } corpseWindow && corpseWindow.Container == victim.Iid && corpseWindow.Items.Order().SequenceEqual(corpseItems.Order()),
+                    "the window call is in the 2002 layout and lists the corpse's items" + (window is null ? $" ({windowProblem})" : ""));
+                using (var icons = new ItemIcons(gameDirectory))
+                {
+                    var (shown, wrong) = icons.Verify(c.Inbox, 0x8191);
+                    Check(shown > 0 && wrong == 0, $"the corpse's {shown} item(s) in the loot window carry the icon their installed definition names");
+                }
+                c.Drain();
+            }
+            else Note("the creature left no loot, so the clean-up of an open loot window is not checked");
+            var nextReport = DateTime.UtcNow.AddSeconds(2);
+            var gone = false;
+            while (!gone && DateTime.UtcNow < killedAt.AddSeconds(45))
+            {
+                c.Collect(0.4);
+                if (DateTime.UtcNow >= nextReport) { c.SendPosition(victim.Cell, victim.X + 8f, victim.Y, victim.Z); nextReport = DateTime.UtcNow.AddSeconds(2); }
+                gone =Wire.DestroyedIds(c.Inbox).Contains(victim.Iid);
+            }
+            var after = (DateTime.UtcNow - killedAt).TotalSeconds;
+            Check(gone && after is >= 28 and <= 40, $"the corpse is removed {after:0.#} s after the kill (the server waits 30 s)");
+            Check(c.WaitFor(() => InstanceOf(c.Inbox) is not null, 3), "a new creature of the same kind is created in its place");
+            var created = c.Inbox.LastOrDefault(p => p.Length >= 48 && BitConverter.ToUInt32(p, 0) == CreateObject && BitConverter.ToUInt64(p, 4) == victim.Iid);
+            if (created is not null)
+            {
+                Check(InstanceOf(c.Inbox) == (ushort)(before + 1), $"it is a new instance ({before} then {InstanceOf(c.Inbox)}), so the game does not confuse it with the corpse");
+                // Where it stands is the recorded spawn point; the server stands it on the installed ground there (SurfacePlacement),
+                // so the height may differ a little from the capture.
+                Check(Math.Abs(BitConverter.ToSingle(created, 36) - victim.X) < 0.01f && Math.Abs(BitConverter.ToSingle(created, 40) - victim.Y) < 0.01f &&
+                      Math.Abs(BitConverter.ToSingle(created, 44) - victim.Z) < 3f && BitConverter.ToUInt32(created, 32) == victim.Cell,
+                    $"it appears at the spawn point, on the ground there (height {BitConverter.ToSingle(created, 44):0.00}, recorded {victim.Z:0.00})");
+            }
+            c.Collect(0.5);
+            if (corpseItems.Count > 0)
+            {
+                var destroyed = Wire.DestroyedIds(c.Inbox).ToHashSet();
+                Check(corpseItems.All(destroyed.Contains), $"the corpse's {corpseItems.Count} item(s) are removed from the killer's view with the corpse");
+                Check(Wire.Calls(c.Inbox).Any(x => x.Function == Wire.ClosedLootCall && Wire.ClosedLootContainer(x.Args) == victim.Iid),
+                    "the killer's open loot window is closed");
+            }
+            Check(Wire.ObjectStatValues(c.Inbox, victim.Iid, 0x102).Contains(victim.Health), $"it has its full {victim.Health} health");
+            c.Drain();
+            Check(Select(victim.Iid) && Wire.Selections(c.Inbox).Any(s => s.Id == victim.Iid && s.Health == victim.Health && s.Maximum == victim.Health),
+                "selecting it shows it alive and unhurt");
+            c.Drain();
+            c.Script(Wire.OpenLootRequest, Wire.Identity(victim.Iid));
+            Check(c.WaitFor(() => Wire.Chats(c.Inbox).Any(t => t.StartsWith("This loot request is no longer valid")), 3), "a loot request for the respawned creature is refused");
+        }
+
+        c.Drain();
+        c.LeaveWorld();
+        Check(c.WaitFor(() => c.Has(0x10027), 3), "leaving the world is confirmed");
+        c.Collect(0.5); c.Drain();
+        c.DeleteCharacter(id);
+        Check(c.WaitFor(() => c.Has((uint)AC2RE.Definitions.MessageOpcode.Login__CharacterSet), 3), "the character is deleted");
+        c.Logoff();
+        Console.WriteLine(failures == 0 ? "ALL PASSED" : $"{failures} FAILED");
+        return failures;
+    }
+}

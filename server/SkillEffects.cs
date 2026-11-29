@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace MODAC2.Server;
+
+/// <summary>What an effect does, as far as this server applies it.</summary>
+internal enum EffectKind { InstantVital, VitalOverTime, Stun }
+
+/// <summary>
+/// One effect of a skill, read from the installed 2002 data. A skill's own record names its effects in lists of references
+/// (native RList members, raw words <c>[count][member ids]</c>): root word 45 the effects on the target, 31 those on the
+/// user, 27 the ones that bar it (Silence, Pacify) and 24 the ones it needs (a combination's opening). An effect record's
+/// first member holds the 2002 Effect fields, in the order the game's own constructors set them (InstantVitalEffect fn 0xE,
+/// VitalOverTimeEffect fn 0x12 and its setters fn 0x1 and 0x2):
+/// <list type="bullet">
+/// <item>word 3: 0x10 | vital for an instant change (38 words), 0x80 | vital for a change over time (44 words); vital 1 is
+///       health, 2 vigor;</item>
+/// <item>word 10: flags, 0x02000000 harmful; word 28: seconds between ticks; word 30: how long it lasts;</item>
+/// <item>word 32: the equivalence class (0x37 stun, 0x30 fire, 0x2F bleed, 0x31 disease, 0x32 lightning, 7 healing);</item>
+/// <item>the magnitude: two (value, level) points, the later client's FloatScaleDuple ("value at level"): instant words
+///       (36 at level 33) and (37 at level 34), over time (40 at level 34) and (41 at level 36), in the data level 50 and
+///       level 1 (Ease Suffering heals 25 at level 1 and 250 at level 50: "a small, targeted heal").</item>
+/// </list>
+/// How the live servers combined them is not in the client (those script functions are DEAD_CODE in its library); reading the
+/// value at the skill's rank on the straight line between the two points is this server's reading of the data.
+/// </summary>
+internal sealed record SkillEffect(uint Record, EffectKind Kind, uint Vital, bool Harmful, float Duration, float Tick,
+    float LowLevel, float LowValue, float HighLevel, float HighValue, uint Class)
+{
+    public const uint StunClass = 0x37;
+    private const uint HarmfulFlag = 0x02000000;
+
+    /// <summary>The magnitude at a level (a skill's rank), on the line between the two points, clamped to them.</summary>
+    public float At(float level)
+    {
+        if (HighLevel == LowLevel) return HighValue;
+        var t = Math.Clamp((level - LowLevel) / (HighLevel - LowLevel), 0f, 1f);
+        return LowValue + (HighValue - LowValue) * t;
+    }
+
+    /// <summary>The whole-number change at a level; never 0 for an effect that changes a vital.</summary>
+    public int ChangeAt(float level)
+    {
+        var value = At(level);
+        if (value == 0) return 0;
+        var rounded = (int)MathF.Round(value, MidpointRounding.AwayFromZero);
+        return rounded != 0 ? rounded : Math.Sign(value);
+    }
+
+    /// <summary>An effect record's root words; null for a kind the server does not apply (buffs, movement, openings…).</summary>
+    public static SkillEffect? Read(uint record, uint[] w)
+    {
+        static float F(uint word) => BitConverter.UInt32BitsToSingle(word);
+        static bool Finite(params uint[] words) => words.All(word => float.IsFinite(BitConverter.UInt32BitsToSingle(word)));
+        // Word 28, the seconds between ticks, is a whole number in the data (3 for Flame Bolt's burn); word 30 is a float.
+        static float Seconds(uint word) => word is > 0 and <= 3600 ? word : F(word);
+        if (w.Length < 33) return null;
+        var harmful = (w[10] & HarmfulFlag) != 0;
+        var vital = w[3] & 0xF;
+        if (w.Length == 38 && (w[3] & 0xF0) == 0x10 && vital is 1 or 2 && Finite(w[33], w[34], w[36], w[37]) && F(w[33]) != F(w[34]))
+            return new SkillEffect(record, EffectKind.InstantVital, vital, harmful, 0, 0, F(w[34]), F(w[37]), F(w[33]), F(w[36]), w[32]);
+        if (w.Length == 44 && (w[3] & 0xF0) == 0x80 && vital is 1 or 2 && Finite(w[30], w[34], w[36], w[40], w[41]) &&
+            Seconds(w[28]) is > 0 and <= 600 && F(w[30]) is > 0 and <= 3600)
+            return new SkillEffect(record, EffectKind.VitalOverTime, vital, harmful, F(w[30]), Math.Max(1, Seconds(w[28])),
+                F(w[36]), F(w[41]), F(w[34]), F(w[40]), w[32]);
+        if (w[32] == StunClass && Finite(w[30]) && F(w[30]) is > 0 and <= 60)
+            return new SkillEffect(record, EffectKind.Stun, 0, true, F(w[30]), 0, 0, 0, 0, 0, StunClass);
+        return null;
+    }
+
+    /// <summary>The records a skill's list member names: its raw words <c>[count][member ids]</c>, each member a reference.</summary>
+    public static uint[] ListRecords(IReadOnlyList<WStateMember> members, uint listMember)
+    {
+        var list = members.FirstOrDefault(m => m.Id == listMember);
+        if (list?.Native is not { Length: > 0 } raw || raw[0] > 64 || raw.Length < 1 + raw[0]) return [];
+        return raw.Skip(1).Take((int)raw[0]).Select(id => members.FirstOrDefault(m => m.Id == id))
+            .Where(m => m is { IsReference: true }).Select(m => m!.Extra).ToArray();
+    }
+}

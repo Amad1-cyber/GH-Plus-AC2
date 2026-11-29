@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The launcher's own crest drawing, so the icon and the window can never drift apart. -->
+    <Compile Include="..\..\src\Palette.cs" Link="Palette.cs" />
+    <Compile Include="..\..\src\Crest.cs" Link="Crest.cs" />
+  </ItemGroup>
+</Project>

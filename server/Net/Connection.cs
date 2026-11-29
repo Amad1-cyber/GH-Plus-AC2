@@ -1,0 +1,269 @@
+// Adapted from AC2RE (https://github.com/tfarley/AC2RE), MIT License, Copyright (c) 2022 tfarley.
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using AC2RE.Definitions;
+using AC2RE.Utils;
+
+namespace MODAC2.Server;
+
+/// <summary>One client: sequence numbers, checksums, acks and resends.</summary>
+internal sealed class Connection
+{
+    private const float AckInterval = 2.0f;
+    private const float TimeSyncInterval = 20.0f;
+
+    private readonly byte[] _sendBuffer = new byte[NetPacket.MAX_SIZE];
+    private readonly Dictionary<OrderingType, ushort> _orderingStamps = new();
+    private readonly Queue<NetBlobFrag> _outgoingFrags = new();
+    private readonly Dictionary<uint, NetPacket> _sent = new();
+
+    private ISAAC? _outgoingIsaac;
+    private uint _packetSeq;
+    private uint _highestAckedSeq;
+    private uint _blobSeq;
+    private float _nextAckTime;
+    private float _nextTimeSyncTime;
+
+    public Connection(ushort id, uint connectionSeq, string account, IPEndPoint endpoint)
+    {
+        Id = id;
+        ConnectionSeq = connectionSeq;
+        Account = account;
+        Endpoint = endpoint;
+        Cookie = BitConverter.ToUInt64(RandomNumberGenerator.GetBytes(8));
+        OutgoingSeed = BitConverter.ToUInt32(RandomNumberGenerator.GetBytes(4));
+        IncomingSeed = BitConverter.ToUInt32(RandomNumberGenerator.GetBytes(4));
+    }
+
+    public ushort Id { get; }
+    public uint ConnectionSeq { get; }
+    public string Account { get; }
+    public IPEndPoint Endpoint { get; set; }
+    public ulong Cookie { get; }
+    public uint OutgoingSeed { get; }
+    public uint IncomingSeed { get; }
+    public bool Connected { get; private set; }
+    public uint HighestReceivedSeq { get; set; }
+    public float LastHeard { get; set; }
+    public float? EchoLocalTime { get; set; }
+    public float EchoServerTime { get; set; }
+    public BlobQueue Incoming { get; } = new();
+
+    /// <summary>The character this client is playing, while in the world.</summary>
+    public SavedCharacter? Playing { get; set; }
+
+    public HashSet<uint> ReportedMessages { get; } = new();
+
+    /// <summary>Data records the game has asked for (type, id), each logged once.</summary>
+    public HashSet<(uint Type, uint Id)> ReportedDataRequests { get; } = new();
+    public HashSet<ulong> Visible { get; } = new();
+    public ulong Target { get; set; }
+    public bool SceneReady { get; set; }
+    /// <summary>The fellowship the player belongs to (session state shared by its members), or null.</summary>
+    public FellowshipGroup? Fellowship { get; set; }
+    public string? FellowshipName => Fellowship?.Name;
+
+    /// <summary>How fast the player moves; moves no runner could make are refused (see GameServer.RefuseFastMoves).</summary>
+    public MovementTracker Movement { get; set; } = new();
+
+    /// <summary>Whether the player asked (<c>@movecheck</c>) to be told in chat about each move the check reports.</summary>
+    public bool MovementReports { get; set; }
+    public HashSet<string> ChatChannels { get; } = new(StringComparer.OrdinalIgnoreCase) { "general", "trade", "lfg" };
+    /// <summary>Beneficial effects over time at work on the player (heals); they end at death or logout.</summary>
+    public List<ActiveEffect> Effects { get; } = new();
+    public float NextChannelMessage { get; set; }
+
+    /// <summary>Until this time creatures do not start a fight with the player (it has just arrived: login, resurrection, recall, portal).</summary>
+    public float ProtectedUntil { get; set; }
+
+    /// <summary>
+    /// How an equip is answered (<c>@equipstyle</c>), while the way the 2002 game wants it is being found out:
+    /// 'A' destroy and re-create each changed item with a new lifetime stamp, the weapon leaving the hand first;
+    /// 'B' the same with the weapon entering the hand first (the reference server's order);
+    /// 'C' no destroy or re-create: the game's own request is answered as it was sent, plus an unequip answer for a replaced weapon.
+    /// </summary>
+    public char EquipStyle { get; set; } = 'D';
+    public bool Attacking { get; set; }
+    public float NextAttack { get; set; }
+    public float NextPotionUse { get; set; }
+    public float NextScene { get; set; }
+    public ushort BehaviorStamp { get; set; }
+    /// <summary>
+    /// The stamp of the character object's public stat updates (0x1006A), counted apart from <see cref="BehaviorStamp"/>: the
+    /// 2002 game orders behaviours, modes and attack stories by that one, and a gap in it (0.4.24-0.4.26 spent it on the level)
+    /// made attack animations disappear.
+    /// </summary>
+    public ushort QualityStamp { get; set; }
+    public uint CombatMode { get; set; } = 0x40000001;
+    public Dictionary<ulong, int> NpcTopicIndex { get; } = new();
+    /// <summary>When each NPC last greeted this player, and when the next greeting may come (see GameServer.GreetNearby).</summary>
+    public Dictionary<ulong, float> GreetedBy { get; } = new();
+    public float NextGreeting { get; set; }
+    public double ClientTime { get; set; }
+    public ushort TeleportStamp { get; set; }
+    public ushort ForceStamp { get; set; }
+    public ushort PositionStamp { get; set; }
+    public float WorldUseReadyAt { get; set; }
+    /// <summary>The world object this player last used, so a second double-click on the same corpse re-sends its window instead of a refusal.</summary>
+    public ulong LastWorldUse { get; set; }
+    public ulong ShopActor { get; set; }
+    public float ShopExpiresAt { get; set; }
+
+    public void Connect()
+    {
+        Connected = true;
+        _outgoingIsaac = new ISAAC(OutgoingSeed);
+        _packetSeq = 1;
+        HighestReceivedSeq = 1;
+    }
+
+    /// <summary>Ordered messages restart their numbering when a character enters the world.</summary>
+    public void ResetOrdering() => _orderingStamps.Clear();
+
+    public void Send(INetMessage msg)
+    {
+        var buffer = new MemoryStream();
+        using (var data = new AC2Writer(buffer))
+        {
+            data.WriteEnum(msg.opcode);
+            msg.write(data);
+        }
+
+        _orderingStamps.TryGetValue(msg.orderingType, out var stamp);
+        stamp++;
+        var blob = new NetBlob
+        {
+            blobId = new(msg.blobFlags, msg.orderingType, stamp, _blobSeq),
+            queueId = msg.queueId,
+            payload = buffer.ToArray()
+        };
+        blob.fragmentize();
+        foreach (var frag in blob.frags.Values)
+            _outgoingFrags.Enqueue(frag);
+
+        _orderingStamps[msg.orderingType] = stamp;
+        _blobSeq++;
+    }
+
+    public void Flush(Socket socket, double serverTime, float elapsed)
+    {
+        while (Connected && (EchoLocalTime is not null || elapsed > _nextAckTime ||
+                             elapsed > _nextTimeSyncTime || _outgoingFrags.Count > 0))
+        {
+            SendPacket(socket, serverTime, elapsed, new NetPacket());
+        }
+    }
+
+    public void SendPacket(Socket socket, double serverTime, float elapsed, NetPacket packet)
+    {
+        packet.recipientId = Id;
+        packet.interval = (ushort)elapsed;
+        packet.iteration = 1;
+
+        if (Connected)
+        {
+            packet.flags |= NetPacket.Flag.ENCRYPTED_CHECKSUM;
+            var remaining = NetPacket.MAX_SIZE - 20;
+
+            if (_outgoingFrags.Count > 0)
+            {
+                packet.flags |= NetPacket.Flag.FRAGMENTS;
+                while (_outgoingFrags.TryPeek(out var frag) && remaining >= frag.fragSize)
+                {
+                    packet.frags.Add(_outgoingFrags.Dequeue());
+                    remaining -= frag.fragSize;
+                }
+            }
+
+            if (remaining > 4 && elapsed > _nextAckTime)
+            {
+                packet.ackHeader = HighestReceivedSeq;
+                _nextAckTime = elapsed + AckInterval;
+                remaining -= 4;
+            }
+            if (remaining > 8 && elapsed > _nextTimeSyncTime)
+            {
+                packet.timeSyncHeader = serverTime;
+                _nextTimeSyncTime = elapsed + TimeSyncInterval;
+                remaining -= 8;
+            }
+            if (remaining > 8 && EchoLocalTime is { } localTime)
+            {
+                packet.echoResponseHeader = new() { localTime = localTime, holdingTime = EchoServerTime - elapsed };
+                EchoLocalTime = null;
+            }
+
+            // A bare ack keeps the current sequence number and an unencrypted checksum.
+            if (packet.flags == (NetPacket.Flag.PAK | NetPacket.Flag.ENCRYPTED_CHECKSUM))
+                packet.flags &= ~NetPacket.Flag.ENCRYPTED_CHECKSUM;
+            else
+                packet.seq = ++_packetSeq;
+        }
+
+        if (packet.seq == 0)
+            packet.seq = _packetSeq;
+        if (packet.flags.HasFlag(NetPacket.Flag.ENCRYPTED_CHECKSUM))
+            _sent[packet.seq] = packet;
+
+        Write(socket, packet);
+    }
+
+    public void Acknowledge(uint seq)
+    {
+        for (var i = _highestAckedSeq + 1; i <= seq && seq <= _packetSeq; i++)
+            _sent.Remove(i);
+        if (seq <= _packetSeq)
+            _highestAckedSeq = Math.Max(_highestAckedSeq, seq);
+    }
+
+    public void Resend(Socket socket, uint seq)
+    {
+        if (!_sent.TryGetValue(seq, out var packet)) return;
+        packet.flags |= NetPacket.Flag.RETRANSMITTING;
+        Write(socket, packet);
+    }
+
+    private void Write(Socket socket, NetPacket packet)
+    {
+        using var data = new AC2Writer(new MemoryStream(_sendBuffer));
+        packet.writeHeader(data);
+        var headerChecksum = AC2Crypto.calcChecksum(_sendBuffer, 0, data.BaseStream.Position, true);
+
+        var contentStart = data.BaseStream.Position;
+        uint contentChecksum = 0;
+        packet.writeOptionalHeaders(data, _sendBuffer, ref contentChecksum);
+
+        if (packet.flags.HasFlag(NetPacket.Flag.FRAGMENTS))
+        {
+            foreach (var frag in packet.frags)
+            {
+                var start = data.BaseStream.Position;
+                frag.writeHeader(data);
+                contentChecksum += AC2Crypto.calcChecksum(_sendBuffer, start, data.BaseStream.Position - start, true);
+
+                start = data.BaseStream.Position;
+                frag.writePayload(data);
+                contentChecksum += AC2Crypto.calcChecksum(_sendBuffer, start, data.BaseStream.Position - start, true);
+            }
+        }
+
+        if (packet.flags.HasFlag(NetPacket.Flag.ENCRYPTED_CHECKSUM))
+        {
+            if (!packet.hasIsaacXor)
+            {
+                packet.isaacXor = _outgoingIsaac!.next();
+                packet.hasIsaacXor = true;
+            }
+            contentChecksum ^= packet.isaacXor;
+        }
+
+        var length = (int)data.BaseStream.Position;
+        var contentLength = (ushort)(length - contentStart);
+        BitConverter.GetBytes(contentLength).CopyTo(_sendBuffer, 16);
+        headerChecksum += contentLength;
+        BitConverter.GetBytes(headerChecksum + contentChecksum).CopyTo(_sendBuffer, 8);
+
+        socket.SendTo(_sendBuffer, length, SocketFlags.None, Endpoint);
+    }
+}

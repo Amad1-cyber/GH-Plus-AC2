@@ -1,0 +1,13 @@
+<Project>
+  <!--
+    Which edition this tree builds (every project below this folder reads it):
+      Open (the default here): GH+ AC2, the open edition for players and developers. Anyone hosts their own world (on the
+              LAN, or online through a temporary Cloudflare address), and the Player joins any host's world link.
+      Mod-AC2: Kingsland at www.mod-ac2.net (dotnet build -p:Edition=Mod-AC2). The launcher hosts the world only there and
+              its Player joins only there.
+  -->
+  <PropertyGroup>
+    <Edition Condition="'$(Edition)' == ''">Open</Edition>
+    <DefineConstants Condition="'$(Edition)' == 'Open'">$(DefineConstants);OPEN_EDITION</DefineConstants>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,34 @@
+param(
+    [Parameter(Mandatory)][string]$PlayerDir,   # the built player program (dist\player)
+    [Parameter(Mandatory)][string]$WorkDir
+)
+# The players' download: made by tools\Make-PlayerPackage.ps1 from the built player program, it must hold the player program, its
+# guide and its library's licence, and nothing of the host's (no server, no world, no saved characters, no settings); unpacked,
+# the program runs.
+$ErrorActionPreference = 'Stop'
+$project = Split-Path -Parent $PSScriptRoot
+$failed = 0
+function Check([bool]$ok, [string]$what) { if ($ok) { Write-Output "PASS  $what" } else { Write-Output "FAIL  $what"; $script:failed++ } }
+New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
+$made = & (Join-Path $project 'tools\Make-PlayerPackage.ps1') -PlayerDir $PlayerDir -OutputDir $WorkDir
+$zip = ($made | Where-Object { $_ -like 'PLAYER_PACKAGE=*' } | Select-Object -First 1) -replace '^PLAYER_PACKAGE=', ''
+$version = (Get-Item (Join-Path $PlayerDir 'MOD-AC2S Player.exe')).VersionInfo.FileVersion.Split('.')
+Check ((Test-Path $zip) -and (Split-Path -Leaf $zip) -eq "MOD-AC2S-Player-$($version[0]).$($version[1]).$($version[2])-build$($version[3]).zip") "the players' download is made: $(Split-Path -Leaf $zip)"
+$unpacked = Join-Path $WorkDir 'unpacked'
+if (Test-Path $unpacked) { Remove-Item $unpacked -Recurse -Force }
+Expand-Archive $zip $unpacked
+$files = @(Get-ChildItem $unpacked -Recurse -File | ForEach-Object { $_.FullName.Substring($unpacked.Length + 1) })
+Check ($files -contains 'MOD-AC2S Player.exe' -and $files -contains 'PLAYER-APP.md' -and $files -contains 'AC2RE-LICENSE.txt') 'it holds the player program, its guide and the licence of the library it uses'
+$host_ = @($files | Where-Object { $_ -match '(?i)MODAC2\.Server|MOD-AC2S\.exe$|world\.json|characters\.json|settings\.json|accounts\.json|\.pdb$|\.old$|server\.log' })
+Check ($host_.Count -eq 0) "it holds no server, no world and nothing of the host's ($($host_ -join ', '))"
+# Unpacked, the program runs: its own checks, then an unreachable world that it must report and not hang on.
+$report = Join-Path $WorkDir 'selftest.txt'
+$info = New-Object Diagnostics.ProcessStartInfo
+$info.FileName = Join-Path $unpacked 'MOD-AC2S Player.exe'; $info.UseShellExecute = $false; $info.CreateNoWindow = $true
+$info.Arguments = "--selftest --data `"$(Join-Path $WorkDir 'profile')`" --link wss://127.0.0.1:9/b#AbCdEfGhIjKlMnOpQrStUv --account packagecheck --password Kingsland2026 --pin 2580 --port 29700 --expect-refusal --report `"$report`""
+$p = [Diagnostics.Process]::Start($info)
+if (-not $p.WaitForExit(60000)) { Stop-Process -Id $p.Id -Force }
+$lines = if (Test-Path $report) { @(Get-Content $report) } else { @() }
+Check ($p.ExitCode -eq 0 -and $lines -contains 'ALL PASSED') "the unpacked player program runs its checks and reports an unreachable world ($(@($lines -match 'refuses') -join ''))"
+Write-Output ($(if ($failed -eq 0) { 'ALL PLAYER PACKAGE CHECKS PASSED' } else { "$failed FAILED" }))
+exit $failed

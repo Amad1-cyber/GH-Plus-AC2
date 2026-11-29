@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The consumed-item call follows Pyrealium's recovered item-services profile.
+namespace MODAC2.Server;
+
+internal sealed partial class GameServer
+{
+    private const uint HealthPotionDefinition = 0x47001745;
+    private const uint HealthPotionVisual = 0x1F000E3F;
+    private const uint HealthPotionRecovery = 25;
+    private const float HealthPotionCooldown = 5;
+
+    private void UseInventoryItem(Connection client, ulong id, ulong target)
+    {
+        if (client.Playing is not { } character || character.Health == 0)
+        { client.Send(Script2002.Chat("You must be alive to use an item.")); return; }
+        if (target != 0)
+        { client.Send(Script2002.Chat("This item only supports use on yourself.")); return; }
+        var item = character.Items.FirstOrDefault(item => item.Id == id);
+        if (item is null)
+        { client.Send(Script2002.Chat("That item is not in your backpack.")); return; }
+        if (item.Equipped != 0)
+        { client.Send(Script2002.Chat($"{item.Name} is already equipped.")); return; }
+        // Double-clicking a weapon in the pack sends a use request, not an equip request: using a main-hand or off-hand
+        // weapon wields it (in the main hand when it fits there), swapping with whatever is held, as the equip request does.
+        if ((item.Mask & 0xC0) != 0)
+        {
+            var slot = (item.Mask & 0x40) != 0 ? 0x40u : 0x80u;
+            var bagIndex = character.Items.Where(candidate => candidate.Equipped == 0).ToList().IndexOf(item);
+            ChangeEquipment(client, new EquipmentRequest(true, character.Id, item.Id, slot, (uint)bagIndex));
+            return;
+        }
+        // Clothing, armour and jewelry: wear it, in a free slot it fits or else the one it prefers.
+        var wornSlots = character.Items.Aggregate(0u, (mask, other) => mask | other.Equipped);
+        if (Apparel.DefaultSlot(item.Mask, item.Preferred, wornSlots) is var apparelSlot and not 0)
+        {
+            var bagIndex = character.Items.Where(candidate => candidate.Equipped == 0).ToList().IndexOf(item);
+            ChangeEquipment(client, new EquipmentRequest(true, character.Id, item.Id, apparelSlot, (uint)bagIndex));
+            return;
+        }
+        if (item.Entity != HealthPotionDefinition || item.Visual != HealthPotionVisual || item.Mask != 0)
+        { client.Send(Script2002.Chat("This item's effect is not supported.")); return; }
+        if (Elapsed < client.NextPotionUse)
+        { client.Send(Script2002.Chat("Wait before using another health potion.")); return; }
+        var recovered = Math.Min(HealthPotionRecovery, character.HealthCap - Math.Min(character.Health, character.HealthCap));
+        if (recovered == 0)
+        { client.Send(Script2002.Chat("Your health is already full.")); return; }
+
+        character.Health += recovered;
+        character.Items.Remove(item);
+        client.NextPotionUse = Elapsed + HealthPotionCooldown;
+        _characters.Save();
+        client.Send(Script2002.ItemRemoved(item.Id));
+        client.Send(DestroyObject(item.Id));
+        client.Send(Script2002.Initialize(character));
+        Script2002.SendVitals(client, character);
+        client.Send(Script2002.Chat($"You recover {recovered} health.", 8));
+    }
+}

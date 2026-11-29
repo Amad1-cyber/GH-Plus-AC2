@@ -1,0 +1,245 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System.Globalization;
+using System.Text.Json;
+
+namespace MODAC2.Server;
+
+/// <summary>
+/// Kingsland's live world (<c>content/updates.json</c>, written for Kingsland and edited by the host): the monthly content updates
+/// Turbine made on the live servers are not in the game files, so Kingsland has its own. Each update has the date it arrives and
+/// can bring new creatures (camps of kinds the 2002 data can draw, at named places), new dungeons (an unpopulated 2002 dungeon
+/// landblock given creatures, and a portal in the portal halls), new quests (hunts from people already placed), new equipment
+/// (2002 items for vendors and creature loot), world changes (areas cleared), skill and combat balancing, and community events
+/// (dated windows with more experience or loot, or a gathering boss). Every update whose date has come applies; the latest
+/// balancing wins. The clock can be set for tests (<c>--live-now</c>).
+/// </summary>
+internal sealed class LiveWorld
+{
+    // ---- the clock ----------------------------------------------------------------------------------------------------------
+
+    private static TimeSpan _offset;
+    /// <summary>The live world's local time (the real clock, unless a test set another with <see cref="SetNow"/>).</summary>
+    public static DateTime Now => DateTime.Now + _offset;
+    public static DateOnly Today => DateOnly.FromDateTime(Now);
+    public static void SetNow(DateTime now) => _offset = now - DateTime.Now;
+
+    // ---- the content ----------------------------------------------------------------------------------------------------------
+
+    internal sealed record Place(string Name, uint Cell, float X, float Y, float Z);
+    internal sealed record CreatureGroup(string Kind, int Count, string Near, float Metres, string Toward, float Spread);
+    internal sealed record DungeonPlan(uint Landblock, string Name, List<(string Kind, int Count)> Creatures);
+    internal sealed record QuestPlan(string Giver, string Title, string Text, string Kind, uint Goal, uint Level, uint XpPercent, uint RepeatMinutes);
+    internal sealed record EquipmentPlan(uint Item, string? Vendor, uint Price, string? LootKind, uint Weight);
+    internal sealed record ClearPlan(string Near, float Metres, uint AboveLevel, string? Kind, string Text);
+    internal sealed record Balance(float PlayerDamage, float CreatureDamage, float Experience, Dictionary<string, float> Skills);
+    internal sealed record CommunityEvent(string Title, DateTime Starts, DateTime Ends, float Experience, int Loot, string? BossNear, string Text);
+    internal sealed record Update(int Number, DateOnly Starts, string Title, string Notes, string? Chapter, List<CreatureGroup> Creatures,
+        List<DungeonPlan> Dungeons, List<QuestPlan> Quests, List<EquipmentPlan> Equipment, List<ClearPlan> Clears, Balance? Balance,
+        List<CommunityEvent> Community);
+
+    public List<Place> Places { get; } = new();
+    public List<Update> Updates { get; } = new();
+    public static readonly LiveWorld Empty = new();
+    public static readonly Balance Neutral = new(1, 1, 1, new(StringComparer.OrdinalIgnoreCase));
+
+    /// <summary>The updates that have arrived by <paramref name="today"/>, oldest first.</summary>
+    public IEnumerable<Update> Arrived(DateOnly today) => Updates.Where(u => u.Starts <= today);
+    public Update? Current(DateOnly today) => Updates.LastOrDefault(u => u.Starts <= today);
+    public Update? Next(DateOnly today) => Updates.FirstOrDefault(u => u.Starts > today);
+
+    /// <summary>The balancing in force: each arrived update's values over the earlier ones (skills merged by name).</summary>
+    public Balance BalanceOn(DateOnly today)
+    {
+        var result = Neutral with { Skills = new(StringComparer.OrdinalIgnoreCase) };
+        foreach (var b in Arrived(today).Select(u => u.Balance).OfType<Balance>())
+        {
+            result = result with { PlayerDamage = b.PlayerDamage, CreatureDamage = b.CreatureDamage, Experience = b.Experience };
+            foreach (var (skill, factor) in b.Skills) result.Skills[skill] = factor;
+        }
+        return result;
+    }
+
+    /// <summary>Community events of the arrived updates that are on at <paramref name="now"/>.</summary>
+    public IEnumerable<CommunityEvent> Active(DateTime now) =>
+        Arrived(DateOnly.FromDateTime(now)).SelectMany(u => u.Community).Where(e => e.Starts <= now && now < e.Ends);
+
+    /// <summary>Community events still to come (of updates that have arrived or will), soonest first.</summary>
+    public IEnumerable<CommunityEvent> Upcoming(DateTime now) => Updates.SelectMany(u => u.Community).Where(e => e.Starts > now).OrderBy(e => e.Starts);
+
+    public Place? PlaceNamed(string name) => Places.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+    public static LiveWorld Load(string path)
+    {
+        if (!File.Exists(path)) { Log.Info("Live world: no content/updates.json, so there are no content updates."); return Empty; }
+        try { return Parse(File.ReadAllText(path), problem => Log.Warn("Live world: " + problem)); }
+        catch (JsonException ex) { Log.Warn($"Live world: content/updates.json could not be read ({ex.Message}); no content updates."); return Empty; }
+    }
+
+    /// <summary>Reads the content file; a malformed part is left out with a warning rather than guessed.</summary>
+    public static LiveWorld Parse(string json, Action<string>? problem = null)
+    {
+        var live = new LiveWorld();
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        static string S(JsonElement e, string key) => e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+        static float F(JsonElement e, string key, float fallback) =>
+            e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetSingle(out var f) && float.IsFinite(f) ? f : fallback;
+        static uint Hex(string text) => uint.TryParse(text.Replace("0x", "", StringComparison.OrdinalIgnoreCase), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var v) ? v : 0;
+        static IEnumerable<JsonElement> List(JsonElement e, string key) => e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Array ? v.EnumerateArray() : [];
+        static DateTime? When(string text) => DateTime.TryParseExact(text, ["yyyy-MM-dd HH:mm", "yyyy-MM-dd"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ? t : null;
+
+        foreach (var p in List(root, "places"))
+        {
+            var cell = Hex(S(p, "cell"));
+            if (S(p, "name") is { Length: > 0 } name && cell != 0 && float.IsFinite(F(p, "x", float.NaN)) && float.IsFinite(F(p, "y", float.NaN)))
+                live.Places.Add(new Place(name, cell, F(p, "x", 0), F(p, "y", 0), F(p, "z", 0)));
+            else problem?.Invoke($"place '{S(p, "name")}' is left out: it needs a name, a cell, x, y and z");
+        }
+        foreach (var u in List(root, "updates"))
+        {
+            if (!DateOnly.TryParseExact(S(u, "starts"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var starts) || S(u, "title") is not { Length: > 0 } title)
+            { problem?.Invoke($"update {live.Updates.Count + 1} is left out: it needs a start date (yyyy-mm-dd) and a title"); continue; }
+            string? Known(string near, string what)
+            {
+                if (live.PlaceNamed(near) is not null) return near;
+                problem?.Invoke($"'{title}': {what} near '{near}' is left out: name one of the places");
+                return null;
+            }
+            var creatures = List(u, "creatures").Select(c => (Kind: S(c, "kind"), Count: (int)F(c, "count", 0), Near: S(c, "near"), M: F(c, "metres", 60),
+                    Toward: S(c, "toward"), Spread: F(c, "spread", 12)))
+                .Where(c => c.Kind.Length > 0 && c.Count is > 0 and <= 40 && Known(c.Near, $"the {c.Kind} camp") is not null)
+                .Select(c => new CreatureGroup(c.Kind, c.Count, c.Near, Math.Clamp(c.M, 0, 2000), c.Toward.Length > 0 ? c.Toward : "north", Math.Clamp(c.Spread, 2, 80))).ToList();
+            var dungeons = List(u, "dungeons").Select(d => new DungeonPlan(Hex(S(d, "landblock")), S(d, "name"),
+                    List(d, "creatures").Select(c => (S(c, "kind"), Math.Clamp((int)F(c, "count", 0), 0, 60))).Where(c => c.Item1.Length > 0 && c.Item2 > 0).ToList()))
+                .Where(d => d.Landblock is > 0 and <= 0xFFFF && d.Name.Length > 0 && d.Creatures.Count > 0).ToList();
+            var quests = List(u, "quests").Select(q => new QuestPlan(S(q, "giver"), S(q, "title"), S(q, "text"), S(q, "kind"),
+                    (uint)Math.Clamp(F(q, "goal", 5), 1, 100), (uint)Math.Clamp(F(q, "level", 1), 1, 60), (uint)Math.Clamp(F(q, "xpPercent", 20), 1, 200),
+                    (uint)Math.Clamp(F(q, "repeatMinutes", 0), 0, 100000)))
+                .Where(q => q.Giver.Length > 0 && q.Title.Length > 0 && q.Text.Length > 0 && q.Kind.Length > 0).ToList();
+            var equipment = List(u, "equipment").Select(e => new EquipmentPlan(Hex(S(e, "item")), S(e, "vendor") is { Length: > 0 } v ? v : null,
+                    (uint)Math.Clamp(F(e, "price", 40), 1, 100000), S(e, "loot") is { Length: > 0 } l ? l : null, (uint)Math.Clamp(F(e, "weight", 1), 1, 1000)))
+                .Where(e => e.Item != 0 && (e.Vendor is not null || e.LootKind is not null)).ToList();
+            var clears = List(u, "clear").Select(c => new ClearPlan(S(c, "near"), Math.Clamp(F(c, "metres", 50), 5, 500), (uint)Math.Clamp(F(c, "aboveLevel", 0), 0, 100),
+                    S(c, "kind") is { Length: > 0 } k ? k : null, S(c, "text")))
+                .Where(c => Known(c.Near, "a clearing") is not null).ToList();
+            Balance? balance = null;
+            if (u.TryGetProperty("balance", out var b) && b.ValueKind == JsonValueKind.Object)
+            {
+                var skills = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+                if (b.TryGetProperty("skills", out var s) && s.ValueKind == JsonValueKind.Object)
+                    foreach (var entry in s.EnumerateObject())
+                        if (entry.Value.ValueKind == JsonValueKind.Number && entry.Value.TryGetSingle(out var factor) && factor is >= 0.1f and <= 10) skills[entry.Name] = factor;
+                balance = new Balance(Math.Clamp(F(b, "playerDamage", 1), 0.1f, 10), Math.Clamp(F(b, "creatureDamage", 1), 0.1f, 10),
+                    Math.Clamp(F(b, "experience", 1), 0.1f, 10), skills);
+            }
+            var community = new List<CommunityEvent>();
+            foreach (var c in List(u, "community"))
+            {
+                if (S(c, "title") is not { Length: > 0 } eventTitle || When(S(c, "starts")) is not { } from || When(S(c, "ends")) is not { } to || to <= from)
+                { problem?.Invoke($"'{title}': a community event is left out: it needs a title, a start and a later end (yyyy-mm-dd hh:mm)"); continue; }
+                var boss = S(c, "boss") is { Length: > 0 } near ? Known(near, $"'{eventTitle}' boss") : null;
+                community.Add(new CommunityEvent(eventTitle, from, to, Math.Clamp(F(c, "experience", 1), 1, 10), (int)Math.Clamp(F(c, "loot", 1), 1, 5), boss, S(c, "text")));
+            }
+            live.Updates.Add(new Update(0, starts, title, S(u, "notes"), S(u, "chapter") is { Length: > 0 } ch ? ch : null, creatures, dungeons, quests,
+                equipment, clears, balance, community));
+        }
+        live.Updates.Sort((a, b) => a.Starts.CompareTo(b.Starts));
+        for (var i = 0; i < live.Updates.Count; i++) live.Updates[i] = live.Updates[i] with { Number = i + 1 };
+        return live;
+    }
+
+    // ---- placing the updates' creatures and dungeons, and clearing --------------------------------------------------------
+
+    /// <summary>A step of <paramref name="metres"/> toward a compass direction ("north", "south-east", …): (east, north).</summary>
+    public static (float Dx, float Dy) Step(string toward, float metres)
+    {
+        var names = new[] { "north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west" };
+        var index = Array.FindIndex(names, n => n.Equals(toward.Replace(' ', '-'), StringComparison.OrdinalIgnoreCase));
+        var angle = (index < 0 ? 0 : index) * MathF.PI / 4;
+        return (MathF.Sin(angle) * metres, MathF.Cos(angle) * metres);
+    }
+
+    /// <summary>The live-world namespace of placement ids: update, group and the creature's number in it.</summary>
+    private static ulong IdOf(int update, int group, int n) => 0x8140F70000000000UL | ((ulong)update << 24) | ((ulong)group << 12) | (uint)n;
+
+    private static WorldActor? Template(WorldPopulation population, string kind) =>
+        population.Actors.Values.Where(a => a.IsCreature && !a.Temporary && a.Name.Equals(kind, StringComparison.OrdinalIgnoreCase)).MinBy(a => a.Id);
+
+    private static WorldActor Copy(WorldActor template, ulong id, Placement at) => new()
+    {
+        Id = id, Entity = template.Entity, Visual = template.Visual, Type = template.Type, At = at, SpawnAt = at,
+        Orientation = template.Orientation, Scale = template.Scale, Name = template.Name, NativeName = template.NativeName,
+        Level = template.Level, Maximum = template.Maximum, Health = template.Maximum, Damage = template.Damage, Xp = template.Xp,
+        Perception = template.Perception, Homesick = template.Homesick, Description = template.Description
+    };
+
+    /// <summary>
+    /// The arrived updates' new creature camps and dungeons, and their clearings, applied to the population while it is built
+    /// (before the dungeons are found, so a new dungeon gets its portal in the halls and its warden like any other). Returns
+    /// what was done, for the log.
+    /// </summary>
+    public (int Camps, int Creatures, int Dungeons, int Cleared) ApplyPlacements(WorldPopulation population, DateOnly today, Action<string> problem)
+    {
+        int camps = 0, placed = 0, dungeons = 0, cleared = 0;
+        foreach (var update in Arrived(today))
+        {
+            // World changes: areas cleared of creatures (of a kind, or above a level).
+            foreach (var clear in update.Clears)
+            {
+                var place = PlaceNamed(clear.Near)!; var centre = new Placement(place.Cell, place.X, place.Y, place.Z, 0);
+                foreach (var gone in population.Actors.Values.Where(a => a.IsCreature && !a.Temporary && a.Level > clear.AboveLevel &&
+                             (clear.Kind is null || a.Name.Equals(clear.Kind, StringComparison.OrdinalIgnoreCase)) &&
+                             WorldPopulation.Distance(centre, a.At) <= clear.Metres).Select(a => a.Id).ToList())
+                { population.Actors.Remove(gone); cleared++; }
+            }
+            // New creatures: a camp of a kind the data draws, around a point a step from a named place.
+            for (var g = 0; g < update.Creatures.Count; g++)
+            {
+                var group = update.Creatures[g];
+                if (Template(population, group.Kind) is not { } template) { problem($"'{update.Title}': no {group.Kind} is in this world, so its camp is left out"); continue; }
+                var place = PlaceNamed(group.Near)!;
+                var (dx, dy) = Step(group.Toward, group.Metres);
+                var (centreCell, cx, cy) = OutdoorGrid.Offset(place.Cell, place.X, place.Y, dx, dy);
+                for (var n = 0; n < group.Count; n++)
+                {
+                    // Spread on a sunflower: evenly, never two in one spot.
+                    var r = group.Spread * MathF.Sqrt((n + 0.5f) / group.Count); var a = n * 2.39996f;
+                    var (cell, x, y) = OutdoorGrid.Offset(centreCell, cx, cy, MathF.Cos(a) * r, MathF.Sin(a) * r);
+                    var at = population.Surfaces.NearestGround(new Placement(cell, x, y, place.Z, (byte)(n * 37))) ?? new Placement(cell, x, y, place.Z, 0);
+                    var id = IdOf(update.Number, g, n);
+                    if (population.Actors.ContainsKey(id)) continue;
+                    population.Actors[id] = Copy(template, id, at);
+                    placed++;
+                }
+                camps++;
+            }
+            // New dungeons: an unpopulated dungeon landblock of the 2002 data given creatures, spread over its rooms.
+            for (var d = 0; d < update.Dungeons.Count; d++)
+            {
+                var plan = update.Dungeons[d];
+                if (population.Actors.Values.Any(a => a.At.Cell >> 16 == plan.Landblock && OutdoorGrid.IsIndoor(a.At.Cell)))
+                { problem($"'{update.Title}': landblock 0x{plan.Landblock:X4} already holds something, so {plan.Name} is left out"); continue; }
+                var rooms = population.Surfaces.RoomFloors(plan.Landblock);
+                var total = plan.Creatures.Sum(c => c.Count);
+                if (rooms.Count < 4) { problem($"'{update.Title}': landblock 0x{plan.Landblock:X4} has {rooms.Count} rooms with a floor, so {plan.Name} is left out"); continue; }
+                var slot = 0; var made = 0;
+                foreach (var (kind, count) in plan.Creatures)
+                {
+                    if (Template(population, kind) is not { } template) { problem($"'{update.Title}': no {kind} is in this world for {plan.Name}"); continue; }
+                    for (var n = 0; n < count; n++, slot++)
+                    {
+                        var room = rooms[(int)((long)slot * rooms.Count / Math.Max(1, total))];
+                        var id = IdOf(update.Number, 0x800 | d, slot);
+                        if (population.Actors.ContainsKey(id)) continue;
+                        population.Actors[id] = Copy(template, id, room);
+                        made++;
+                    }
+                }
+                if (made == 0) continue;
+                DungeonPortals.ExtraNames[plan.Landblock] = plan.Name;
+                placed += made; dungeons++;
+            }
+        }
+        return (camps, placed, dungeons, cleared);
+    }
+}
