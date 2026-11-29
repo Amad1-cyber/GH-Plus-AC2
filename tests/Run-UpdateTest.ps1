@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory)][string]$PlayerDir,   # a built Player program: the copy "installed" on a player's PC
-    [Parameter(Mandatory)][string]$WorkDir
+    [Parameter(Mandatory)][string]$WorkDir,
+    [switch]$HeadlessOnly
 )
 # MOD-AC2S Player keeps itself up to date with what www.mod-ac2.net publishes (player\Updater.cs, 0.4.32). Here a small web
 # server on 127.0.0.1 stands in for the site: it publishes player-update.json and the zip under /download/, as site\deploy.ps1
@@ -10,6 +11,8 @@ param(
 # - The newer Player is taken: headless (--update), then once more (up to date; what the update set aside is removed), and
 #   through the Player's window (started minimised: it downloads, puts the files in place and starts the new version).
 $ErrorActionPreference = 'Stop'
+$PlayerDir = [IO.Path]::GetFullPath($PlayerDir)
+$WorkDir = [IO.Path]::GetFullPath($WorkDir)
 $project = Split-Path -Parent $PSScriptRoot
 $failed = 0
 function Check([bool]$ok, [string]$what) { if ($ok) { Write-Output "PASS  $what" } else { Write-Output "FAIL  $what"; $script:failed++ } }
@@ -45,8 +48,12 @@ $server = Start-Job -ArgumentList $site, $port -ScriptBlock {
     $listener = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, $port)
     $listener.Start()
     $inside = [IO.Path]::GetFullPath($root).TrimEnd('\') + '\'
+    try {
     while ($true) {
+        # Stop-Job cannot interrupt a blocking native AcceptTcpClient call.
+        if (-not $listener.Pending()) { Start-Sleep -Milliseconds 50; continue }
         $client = $listener.AcceptTcpClient()
+        $client.ReceiveTimeout = 5000
         try {
             $stream = $client.GetStream()
             $reader = New-Object IO.StreamReader($stream, [Text.Encoding]::ASCII, $false, 4096, $true)
@@ -65,6 +72,7 @@ $server = Start-Job -ArgumentList $site, $port -ScriptBlock {
         catch { }
         finally { $client.Close() }
     }
+    } finally { $listener.Stop() }
 }
 $savedManifest = $env:MODAC2_PLAYER_UPDATE_URL
 $windowed = @()
@@ -140,6 +148,8 @@ try {
     $stages = @(Get-ChildItem -LiteralPath (Join-Path $dataA 'updates') -Directory -ErrorAction SilentlyContinue)
     Check ($r.Code -eq 10 -and $left.Count -eq 0 -and $stages.Count -eq 0) "started again it is the newest, and what the update set aside is removed ($($r.Text); $($left.Count) set aside, $($stages.Count) staging folders left)"
 
+    if ($HeadlessOnly) { Write-Output 'SKIP  windowed updater restart (headless checks only)' }
+    else {
     # Taken: through the Player's window, started minimised.
     $b = New-Installed 'installed-b'
     $dataB = Join-Path $WorkDir 'data-b'
@@ -160,6 +170,7 @@ try {
     do { Start-Sleep -Milliseconds 500; $leftB = @(Get-ChildItem -LiteralPath $b -Filter '*.old' -File) } until ($leftB.Count -eq 0 -or (Get-Date) -gt $deadline)
     Check ($null -ne $second -and $firstGone -and (Get-Version $b) -eq $newerVersion -and $second.CommandLine -match '--data') "through its window the Player downloads $newerVersion, puts it in place and starts it in its own place (process $($first.Id) -> $(if ($second) { $second.ProcessId } else { 'none' }))"
     Check ($leftB.Count -eq 0) "the new version removes what the update set aside once the old one has closed ($($leftB.Count) left)"
+    }
 }
 finally {
     # Only the copies this test started, from its own folder.

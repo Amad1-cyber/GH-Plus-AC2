@@ -137,7 +137,7 @@ internal sealed partial class GameServer
                 return true;
             case "@help":
                 client.Send(Script2002.Chat("Commands: @resurrect (when dead), @recall (Lifestone Recall to your bound lifestone), " +
-                                            "@news (the storyline chapter and the next raid and roaming boss), " +
+                                            "@news (the storyline chapter and the next raid and roaming boss), @incursions (regional waves and leaders), " +
                                             "@npcs [name] (find nearby NPCs or search by name), " +
                                             "@dungeons [name] (dungeons for your level and where their portals are), " +
                                             "@shop and @buy N (after double-clicking a vendor), " +
@@ -149,7 +149,7 @@ internal sealed partial class GameServer
                                             "@glyphs [NAME] (vault glyphs: what you carry, which vault each opens, who drops them), " +
                                             "@update (what Kingsland's latest content update brought), @events (community events on now and coming), " +
                                             "@quests (the quests you are on and how far along), @quests abandon NAME, @quests retail [WORD] " +
-                                            "(the game's own quests and who gives them), @effects, @emotes, @emote NAME, " +
+                                            "(the game's own quests and who gives them), @couriers (the delivery route), @effects, @emotes, @emote NAME, @music 1-10, @music stop, " +
                                             "@crafting, @recipes WORD, @recipe ID, @craft ID; @materials, @material NAME COUNT (at a vendor), " +
                                             "@pvp (where players may fight each other), @territories (which kingdom holds what), " +
                                             "@movecheck (your speed; moves faster than anyone can run are put back), @help. " +

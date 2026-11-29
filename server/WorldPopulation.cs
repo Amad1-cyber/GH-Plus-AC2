@@ -793,9 +793,10 @@ internal sealed class WorldPopulation
 internal sealed record HuntQuest(uint Id, uint Npc, string Title, string Text, uint Goal, uint Level,
     uint Prerequisite, uint LimitSeconds, uint RepeatSeconds, uint XpBasisPoints, uint XpCap, uint[] Targets,
     QuestGoal Kind = QuestGoal.Kill, string Item = "", double Chance = 1, string Dungeon = "", uint RewardItem = 0,
-    int Chapter = 0, string Kingdom = "", string RewardName = "", string RewardText = "", int RewardArmour = -1, int RewardXpBonus = 0, bool Once = false);
+    int Chapter = 0, string Kingdom = "", string RewardName = "", string RewardText = "", int RewardArmour = -1, int RewardXpBonus = 0, bool Once = false,
+    uint Receiver = 0, string ReceiverName = "", bool RequireCompleted = false);
 
-internal enum QuestGoal { Kill, Collect, Warden, Vault }
+internal enum QuestGoal { Kill, Collect, Warden, Vault, Delivery }
 
 internal sealed record ObservedLootBundle(uint Weight, SavedItem[] Items);
-internal sealed record StoreOffer(uint Definition, double Price, string Name);
+internal sealed record StoreOffer(uint Definition, double Price, string Name, uint Remaining = uint.MaxValue);

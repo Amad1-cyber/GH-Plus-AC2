@@ -69,7 +69,7 @@ internal static class PvpScenario
         // ---- the Shadow takes the field ------------------------------------------------------------------------------------------
         var taken = Wait(() => Heard(a, "[Kingsland] The Shadow has taken the Crownless Field!"), 75);
         Check(taken, "holding the field alone for the claim time, the Shadow takes it, and everyone hears");
-        Check(Heard(a, "Your kingdom holds the Crownless Field: you gain") && Heard(b, "Your kingdom holds the Crownless Field: you gain"),
+        Check(Wait(() => Heard(a, "Your kingdom holds the Crownless Field: you gain") && Heard(b, "Your kingdom holds the Crownless Field: you gain")),
             $"and its members gain experience ({First(a, "Your kingdom holds")})");
         a.Drain(); Say(a, "@territories");
         Check(Wait(() => Heard(a, "the Crownless Field: held by the Shadow.")), $"@territories says who holds it ({First(a, "Crownless")})");

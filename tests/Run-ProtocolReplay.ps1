@@ -4,14 +4,45 @@ param(
     [switch]$SkipLauncherCheck,
     [switch]$GameplayOnly,
     [string]$StartPhase = 'keep',
-    [string[]]$OnlyPhases = @()
+    [string[]]$OnlyPhases = @(),
+    [string]$CandidateDirectory = '',
+    [switch]$Headless
 )
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $evidence = Join-Path ([IO.Path]::GetTempPath()) ('modac2-replay-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $evidence | Out-Null
-& dotnet build (Join-Path $project 'server\MODAC2.Server.csproj') -c Release -o "$evidence\server" --nologo -v quiet
-if ($LASTEXITCODE -ne 0) { throw 'Server build failed.' }
+$serverOutput = Join-Path $evidence 'server'
+$playerOutput = Join-Path $evidence 'player'
+$packageDist = Join-Path $project 'dist'
+$candidateHashes = @{}
+if ($CandidateDirectory) {
+    $packageDist = (Resolve-Path -LiteralPath $CandidateDirectory).Path
+    $serverOutput = Join-Path $packageDist 'server'
+    $playerOutput = Join-Path $packageDist 'player'
+    $version = $null
+    foreach ($program in @('MOD-AC2S.exe', 'server\MODAC2.Server.exe', 'player\MOD-AC2S Player.exe')) {
+        $path = Join-Path $packageDist $program
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing candidate program: $program" }
+        $actualVersion = (Get-Item -LiteralPath $path).VersionInfo.FileVersion
+        if ($version -and $version -ne $actualVersion) { throw 'Candidate launcher, server and Player versions do not match.' }
+        $version = $actualVersion
+    }
+    foreach ($program in Get-ChildItem -LiteralPath $packageDist -Recurse -File | Where-Object Extension -in '.exe', '.dll') {
+        $candidateHashes[$program.FullName] = (Get-FileHash -LiteralPath $program.FullName -Algorithm SHA256).Hash
+    }
+    Write-Output "CANDIDATE=$packageDist; VERSION=$version; SERVER_SHA256=$($candidateHashes[(Join-Path $serverOutput 'MODAC2.Server.exe')])"
+} else {
+    & dotnet build (Join-Path $project 'server\MODAC2.Server.csproj') -c Release -o $serverOutput --nologo -v quiet
+    if ($LASTEXITCODE -ne 0) { throw 'Server build failed.' }
+}
+function Confirm-CandidatePrograms {
+    foreach ($path in $candidateHashes.Keys) {
+        if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $candidateHashes[$path]) { throw "Candidate changed during the replay: $path" }
+    }
+    if ($candidateHashes.Count) { Write-Output "PASS  $($candidateHashes.Count) candidate programs retain their original SHA-256 after the replay" }
+}
+$worldContent = Join-Path $serverOutput 'content\world.json'
 & dotnet build (Join-Path $PSScriptRoot 'ProtocolReplay\ProtocolReplay.csproj') -c Release -o "$evidence\protocol" --nologo -v quiet
 if ($LASTEXITCODE -ne 0) { throw 'Replay build failed.' }
 & dotnet build (Join-Path $PSScriptRoot 'GameplayReplay\GameplayReplay.csproj') -c Release -o "$evidence\gameplay" --nologo -v quiet
@@ -42,7 +73,7 @@ foreach ($phase in $selectedPhases) {
   }
   try {
     $info = New-Object Diagnostics.ProcessStartInfo
-    $info.FileName = "$evidence\server\MODAC2.Server.exe"
+    $info.FileName = Join-Path $serverOutput 'MODAC2.Server.exe'
     # The replay clients reach creatures and NPCs by jumping straight to them, which the default movement check refuses;
     # only the 'movement' phase runs with the default (refusing), and tests it.
     $moveCheck = if ($phase -eq 'movement') { '' } else { ' --movecheck log' }
@@ -105,7 +136,7 @@ foreach ($phase in $selectedPhases) {
       $scenario = switch ($phase) { 'gameplay' { 'combat' } 'multiplayer' { 'multiplayer' } default { $phase } }
       $last = if ($phase -eq 'skills') { $GameDirectory } else { "$evidence\characters.json" }
       # The game directory is also passed as a fifth argument, which only 'travel' reads.
-      & dotnet "$evidence\gameplay\GameplayReplay.dll" $scenario $Port (Join-Path $project 'server\content\world.json') $last $GameDirectory
+      & dotnet "$evidence\gameplay\GameplayReplay.dll" $scenario $Port $worldContent $last $GameDirectory
       if ($LASTEXITCODE -ne 0) { throw "Gameplay replay ($scenario) failed." }
     } else {
       & dotnet "$evidence\protocol\ProtocolReplay.dll" $Port $phase
@@ -125,6 +156,7 @@ foreach ($phase in $selectedPhases) {
   }
 }
 if ($OnlyPhases.Count -gt 0) {
+    Confirm-CandidatePrograms
     Write-Output "Selected replay phases passed: $($selectedPhases -join ', '). Evidence: $evidence"
     return
 }
@@ -135,54 +167,62 @@ if ($backups.Count -lt $minimumBackups) { throw "Expected the server starts to h
 if ($startIndex -eq 0 -and (Get-Content (Join-Path $evidence 'keep-server.log') -Raw) -notmatch 'No saved characters to back up yet') { throw 'The first server start did not report that there was nothing to back up yet.' }
 Write-Output "PASS  the server starts made $($backups.Count) backups of the saved characters, none before there was anything to save"
 if ($GameplayOnly) {
-    foreach ($contentReplay in @('GlyphReplay', 'CraftingReplay', 'AdvancedReplay')) {
-        & dotnet run --project (Join-Path $PSScriptRoot "$contentReplay\$contentReplay.csproj") -c Release -- "$evidence\server\MODAC2.Server.exe" $GameDirectory ($Port + 160)
+    foreach ($contentReplay in @('GlyphReplay', 'CraftingReplay', 'AdvancedReplay', 'DeathReplay', 'Grade2Replay', 'CombatMusicReplay', 'PlayerCombatReplay', 'ContentReplay')) {
+        & dotnet run --project (Join-Path $PSScriptRoot "$contentReplay\$contentReplay.csproj") -c Release -- (Join-Path $serverOutput 'MODAC2.Server.exe') $GameDirectory ($Port + 160)
         if ($LASTEXITCODE -ne 0) { throw "$contentReplay failed." }
     }
+    Confirm-CandidatePrograms
     Write-Output "Gameplay replay evidence: $evidence"
     return
 }
 # Local host controls: starts its own loopback server so stdin commands and multiple clients can be checked together.
-& dotnet "$evidence\gameplay\GameplayReplay.dll" host-tools $Port "$evidence\server\MODAC2.Server.exe" "$evidence\host-tools\characters.json" $GameDirectory
+& dotnet "$evidence\gameplay\GameplayReplay.dll" host-tools $Port (Join-Path $serverOutput 'MODAC2.Server.exe') "$evidence\host-tools\characters.json" $GameDirectory
 if ($LASTEXITCODE -ne 0) { throw 'Host-tools replay failed.' }
 # The online-world bridge, on loopback: real server <- host bridge <- WebSocket <- join bridge <- replay client.
-& (Join-Path $PSScriptRoot 'Run-TunnelTest.ps1') -ServerDir "$evidence\server" -GameDirectory $GameDirectory -Port $Port -ProtocolReplayPath "$evidence\protocol\ProtocolReplay.dll" -GameplayReplayPath "$evidence\gameplay\GameplayReplay.dll"
+& (Join-Path $PSScriptRoot 'Run-TunnelTest.ps1') -ServerDir $serverOutput -GameDirectory $GameDirectory -Port $Port -ProtocolReplayPath "$evidence\protocol\ProtocolReplay.dll" -GameplayReplayPath "$evidence\gameplay\GameplayReplay.dll"
 # MOD-AC2S Player, the players' program: account creation with a password and PIN, the sealed sign-in, a game session through
 # its own bridge and a refused wrong password, against a world with passwords on (loopback).
-& dotnet build (Join-Path $project 'player\MODAC2.Player.csproj') -c Release -o "$evidence\player" --nologo -v quiet
-if ($LASTEXITCODE -ne 0) { throw 'Player program build failed.' }
-& (Join-Path $PSScriptRoot 'Run-PlayerTest.ps1') -ServerDir "$evidence\server" -PlayerDir "$evidence\player" -GameDirectory $GameDirectory -Port ($Port + 20) -ProtocolReplayPath "$evidence\protocol\ProtocolReplay.dll"
+if (-not $CandidateDirectory) {
+    & dotnet build (Join-Path $project 'player\MODAC2.Player.csproj') -c Release -o $playerOutput --nologo -v quiet
+    if ($LASTEXITCODE -ne 0) { throw 'Player program build failed.' }
+}
+& (Join-Path $PSScriptRoot 'Run-PlayerTest.ps1') -ServerDir $serverOutput -PlayerDir $playerOutput -GameDirectory $GameDirectory -Port ($Port + 20) -ProtocolReplayPath "$evidence\protocol\ProtocolReplay.dll"
 if ($LASTEXITCODE -ne 0) { throw 'Player program test failed.' }
 # MOD-AC2S Player keeps itself up to date from the site: a newer Player published by a stand-in site on this PC is taken (headless
 # and through its window, which restarts as the new version); a wrong SHA-256, a mislabelled package, a path leading out of the
 # package and an older Player are refused, leaving the installed copy as it was.
-& (Join-Path $PSScriptRoot 'Run-UpdateTest.ps1') -PlayerDir "$evidence\player" -WorkDir "$evidence\player-update"
+& (Join-Path $PSScriptRoot 'Run-UpdateTest.ps1') -PlayerDir $playerOutput -WorkDir "$evidence\player-update" -HeadlessOnly:$Headless
 if ($LASTEXITCODE -ne 0) { throw 'Player update test failed.' }
 # The join-link format and the reading of cloudflared's output.
 & dotnet run --project (Join-Path $PSScriptRoot 'LinkTests\LinkTests.csproj') -c Release
 if ($LASTEXITCODE -ne 0) { throw 'Link tests failed.' }
 & dotnet run --project (Join-Path $PSScriptRoot 'NpcTests\NpcTests.csproj') -c Release -- $GameDirectory
 if ($LASTEXITCODE -ne 0) { throw 'NPC catalog/terrain checks failed.' }
-& dotnet run --project (Join-Path $PSScriptRoot 'GlyphReplay\GlyphReplay.csproj') -c Release -- "$evidence\server\MODAC2.Server.exe" $GameDirectory ($Port + 140)
+& dotnet run --project (Join-Path $PSScriptRoot 'GlyphReplay\GlyphReplay.csproj') -c Release -- (Join-Path $serverOutput 'MODAC2.Server.exe') $GameDirectory ($Port + 140)
 if ($LASTEXITCODE -ne 0) { throw 'Vault glyph replay failed.' }
-& dotnet run --project (Join-Path $PSScriptRoot 'CraftingReplay\CraftingReplay.csproj') -c Release -- "$evidence\server\MODAC2.Server.exe" $GameDirectory ($Port + 160)
+& dotnet run --project (Join-Path $PSScriptRoot 'CraftingReplay\CraftingReplay.csproj') -c Release -- (Join-Path $serverOutput 'MODAC2.Server.exe') $GameDirectory ($Port + 160)
 if ($LASTEXITCODE -ne 0) { throw 'Crafting replay failed.' }
-& dotnet run --project (Join-Path $PSScriptRoot 'AdvancedReplay\AdvancedReplay.csproj') -c Release -- "$evidence\server\MODAC2.Server.exe" $GameDirectory ($Port + 180)
+& dotnet run --project (Join-Path $PSScriptRoot 'AdvancedReplay\AdvancedReplay.csproj') -c Release -- (Join-Path $serverOutput 'MODAC2.Server.exe') $GameDirectory ($Port + 180)
 if ($LASTEXITCODE -ne 0) { throw 'Advanced gameplay replay failed.' }
+foreach ($contentReplay in @('DeathReplay', 'Grade2Replay', 'CombatMusicReplay', 'PlayerCombatReplay', 'ContentReplay')) {
+    & dotnet run --project (Join-Path $PSScriptRoot "$contentReplay\$contentReplay.csproj") -c Release -- (Join-Path $serverOutput 'MODAC2.Server.exe') $GameDirectory ($Port + 180)
+    if ($LASTEXITCODE -ne 0) { throw "$contentReplay failed." }
+}
 # The launcher: its name, version and build count, and a window that draws at any size.
-if (-not $SkipLauncherCheck) {
+if (-not $SkipLauncherCheck -and -not $Headless) {
     & (Join-Path $PSScriptRoot 'Run-LauncherCheck.ps1') -OutputDir "$evidence\launcher"
 }
 # The package for another PC, made from the built dist\ folder: the program and nothing of this PC's own.
-if (Test-Path (Join-Path $project 'dist\MOD-AC2S.exe')) {
-    & (Join-Path $PSScriptRoot 'Run-PackageCheck.ps1') -DistDir (Join-Path $project 'dist') -WorkDir "$evidence\package" -GameDirectory $GameDirectory
+if (Test-Path (Join-Path $packageDist 'MOD-AC2S.exe')) {
+    & (Join-Path $PSScriptRoot 'Run-PackageCheck.ps1') -DistDir $packageDist -WorkDir "$evidence\package" -GameDirectory $GameDirectory
 }
 # The players' download, made from dist\player: the player program alone, its guide and its library's licence.
-if (Test-Path (Join-Path $project 'dist\player\MOD-AC2S Player.exe')) {
-    & (Join-Path $PSScriptRoot 'Run-PlayerPackageCheck.ps1') -PlayerDir (Join-Path $project 'dist\player') -WorkDir "$evidence\player-package"
+if (Test-Path (Join-Path $packageDist 'player\MOD-AC2S Player.exe')) {
+    & (Join-Path $PSScriptRoot 'Run-PlayerPackageCheck.ps1') -PlayerDir (Join-Path $packageDist 'player') -WorkDir "$evidence\player-package"
     if ($LASTEXITCODE -ne 0) { throw 'Player package check failed.' }
 }
 } finally {
   try { [Console]::InputEncoding = $savedInputEncoding } catch { }
 }
 Write-Output "Replay evidence: $evidence"
+Confirm-CandidatePrograms

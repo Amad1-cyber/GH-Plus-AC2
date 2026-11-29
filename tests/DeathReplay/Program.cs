@@ -1,0 +1,152 @@
+using System.Diagnostics;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using AC2RE.Definitions;
+using GameplayReplay;
+using MODAC2.Server;
+
+if (args.Length < 2) { Console.WriteLine("Usage: DeathReplay <server.exe> <game folder> [port]"); return 2; }
+var port = args.Length > 2 ? int.Parse(args[2]) : 29520;
+var scratch = Path.Combine(Path.GetTempPath(), "modac2-death-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(scratch);
+var data = Path.Combine(scratch, "characters.json");
+LiveWorld.SetNow(new DateTime(2026, 11, 1, 12, 0, 0));
+var world = WorldPopulation.Load(args[1]);
+var start = Appearance.Find(SpeciesType.Human, SexType.Male)!.Start;
+var sword = world.ItemTemplates[0x470007EE];
+var gear = new SavedItem { Id = 0x8180000000000101, Entity = sword.Entity, Visual = sword.Visual, Mask = sword.Mask,
+    Hand = sword.Hand, Name = "Recovery Blade", Equipped = 0x40, Authored = true, ArmourOverride = 3, ExperienceBonus = 5 };
+gear.TakeDefinitionFrom(sword);
+var hero = new SavedCharacter { Id = new InstanceId(InstanceId.IdType.Player, 1).id, Name = "Deathwalker", Account = ReplayClient.Account,
+    Species = SpeciesType.Human, Sex = SexType.Male, Class = ClassType.Warrior, Implement = 2, Level = 20, Gold = 2000,
+    MaxHealth = 620, Health = 620, MaxVigor = 670, Vigor = 670, Position = start, Binding = start,
+    Skills = new() { [0x343] = 1 }, Items = [gear], StarterGearGranted = true };
+File.WriteAllText(data, JsonSerializer.Serialize(new[] { hero }));
+SavedCharacter Saved() => JsonSerializer.Deserialize<SavedCharacter[]>(File.ReadAllText(data))!.Single(c => c.Name == hero.Name);
+var failures = 0;
+void Check(bool ok, string what) { Console.WriteLine($"{(ok ? "PASS" : "FAIL")}  {what}"); if (!ok) failures++; }
+Process? process = null; Task<string>? output = null, errors = null; var run = 0;
+void Start()
+{
+    process = new Process { StartInfo = new ProcessStartInfo(Path.GetFullPath(args[0])) { UseShellExecute = false, CreateNoWindow = true,
+        RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true } };
+    foreach (var arg in new[] { "--port", port.ToString(), "--dats", args[1], "--data", data, "--dev", "--movecheck", "log", "--live-now", "2026-11-01 12:00" }) process.StartInfo.ArgumentList.Add(arg);
+    process.Start(); output = process.StandardOutput.ReadToEndAsync(); errors = process.StandardError.ReadToEndAsync();
+    var until = DateTime.UtcNow.AddSeconds(30);
+    while (!process.HasExited && !System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveUdpListeners().Any(p => p.Port == port + 1) && DateTime.UtcNow < until) Thread.Sleep(100);
+}
+void Stop()
+{
+    if (process is null) return;
+    if (!process.HasExited) { process.StandardInput.WriteLine("stop"); process.StandardInput.Flush(); if (!process.WaitForExit(5000)) process.Kill(); }
+    process.WaitForExit();
+    var log = output!.GetAwaiter().GetResult(); var err = errors!.GetAwaiter().GetResult();
+    File.WriteAllText(Path.Combine(scratch, $"server-{++run}.log"), log + err);
+    Check(process.ExitCode == 0 && !log.Contains("WARNING") && err.Length == 0, "death-recovery server stops without errors");
+    process.Dispose(); process = null;
+}
+ReplayClient Login()
+{
+    var client = new ReplayClient(port);
+    Check(client.Connect() is null && client.EnterWorld(new InstanceId(hero.Id)), "death-recovery character enters the world");
+    client.SceneRenderingComplete(); client.Collect(1.3); return client;
+}
+void Say(ReplayClient client, string text) { client.Drain(); client.Script(Wire.SayRequest, Wire.Text(text)); }
+bool Said(ReplayClient client, string text) => Wire.Chats(client.Inbox).Any(t => t.Contains(text, StringComparison.OrdinalIgnoreCase));
+void Approach(ReplayClient client, Placement at) { client.SendPosition(at.Cell, at.X, at.Y, at.Z, exactCell: true); client.Collect(1.4); client.Drain(); }
+try
+{
+    Start();
+    using (var client = Login())
+    {
+        Say(client, "@die"); Check(client.WaitFor(() => Said(client, "worn item(s) remain"), 3), "death announces a recoverable equipment corpse");
+        var dead = Saved();
+        Check(dead.Items.Count == 0 && dead.DeathCorpses.Count == 1 && dead.DeathCorpses[0].Items.Single().Name == "Recovery Blade" && dead.Gold == 2000,
+            "death atomically moves worn gear to a saved corpse and preserves pyreal");
+        var corpse = dead.DeathCorpses.Single();
+        client.Script(Wire.UseRequest, Wire.UseObject(corpse.Id, hero.Id));
+        Check(client.WaitFor(() => Said(client, "must be alive"), 3), "dead players cannot take their corpse contents");
+        client.LeaveWorld(); client.Collect(0.4); client.Logoff();
+    }
+    Stop(); Start();
+    using (var client = Login())
+    {
+        Check(Saved().DeathCorpses.Single().Items.Single().Name == "Recovery Blade", "unclaimed death equipment survives a server restart");
+        Say(client, "@resurrect"); Check(client.WaitFor(() => Wire.PositionsOf(client.Inbox, hero.Id).Any(), 3), "resurrection still returns the owner to its binding");
+        client.SceneRenderingComplete(); client.Collect(5.2);
+        var corpse = Saved().DeathCorpses.Single(); Approach(client, corpse.Position);
+        client.Script(Wire.UseRequest, Wire.UseObject(corpse.Id, hero.Id));
+        Check(client.WaitFor(() => Wire.Calls(client.Inbox).Any(c => c.Function == Wire.OpenedLootCall), 3), "the restored corpse opens through the native loot window");
+        var item = corpse.Items.Single(); client.Drain(); client.Script(Wire.UseRequest, Wire.UseObject(item.Id, hero.Id));
+        Check(client.WaitFor(() => Said(client, "Loot collected."), 3), "worn equipment is recovered by the real double-click pickup request");
+        var recovered = Saved();
+        Check(recovered.DeathCorpses.Count == 0 && recovered.Items.Single().Name == "Recovery Blade" && recovered.Items.Single().ExperienceBonus == 5 && recovered.Items.Single().ArmourOverride == 3,
+            "recovery removes the corpse and preserves unique equipment properties exactly once");
+        client.Drain(); client.Script(Wire.UseRequest, Wire.UseObject(item.Id, hero.Id));
+        Check(client.WaitFor(() => Said(client, "no longer available"), 3) && Saved().Items.Count == 1, "a repeated recovery request cannot duplicate the item");
+        var owned = recovered.Items.Single(); client.Drain(); client.Script(Wire.UseRequest, Wire.UseObject(owned.Id, hero.Id));
+        Check(client.WaitFor(() => Said(client, "Equipped"), 3), "recovered equipment can be worn again");
+        var vendor = world.Actors.Values.First(a => a.IsNpc && a.Name == "Human Weapon Vendor");
+        Approach(client, vendor.At); client.Collect(5.2); client.Script(Wire.UseRequest, Wire.UseObject(vendor.Id, hero.Id)); client.Collect(0.5);
+        var selected = 0; var pageFound = 0;
+        for (var page = 1; page <= 20 && selected == 0; page++)
+        {
+            Say(client, "@shop " + page); client.Collect(0.3);
+            var text = string.Join(" ", Wire.Chats(client.Inbox));
+            var match = Regex.Match(text, @"(\d+)\. Death Sigil");
+            if (match.Success) { selected = int.Parse(match.Groups[1].Value); pageFound = page; Check(text.Contains("50 in stock"), "vendors stock 50 Death Sigils"); }
+        }
+        Check(selected > 0, "the sigil is offered in an actual vendor's shop");
+        Say(client, "@buy " + selected);
+        Check(client.WaitFor(() => Said(client, "Bought Death Sigil for 30"), 3) && Saved().Gold == 1970, "a Death Sigil costs exactly 30 pyreal");
+        Say(client, "@shop " + pageFound); Check(client.WaitFor(() => Said(client, "49 in stock"), 3), "buying decrements the vendor's finite stock");
+        var penalty = Saved().VitaePenalty; Say(client, "@die");
+        Check(client.WaitFor(() => Said(client, "equipment and vitae are protected"), 3), "a carried Death Sigil protects the next death automatically");
+        var protectedHero = Saved();
+        Check(protectedHero.Items.Count == 1 && protectedHero.Items[0].Equipped == 0x40 && protectedHero.DeathCorpses.Count == 0 && protectedHero.VitaePenalty == penalty,
+            "exactly one sigil is consumed; equipment and vitae remain, with no duplicate corpse");
+        ScriptLibrary.Audit(client.Transcript, args[1], Check);
+        client.LeaveWorld(); client.Collect(0.4); client.Logoff();
+    }
+    Stop();
+    // Restore an actual startup backup into a separate world, including unclaimed equipment.
+    // The source world and backup must remain unchanged throughout the drill.
+    var originalData = data;
+    var originalBytes = File.ReadAllBytes(originalData);
+    var corpseBackup = CharacterBackups.List(originalData).LastOrDefault(path =>
+        JsonSerializer.Deserialize<SavedCharacter[]>(File.ReadAllText(path))!.Single(c => c.Name == hero.Name).DeathCorpses.Count == 1);
+    Check(corpseBackup is not null, "a real server-start backup retains the unclaimed death corpse");
+    if (corpseBackup is not null)
+    {
+        var backupBytes = File.ReadAllBytes(corpseBackup);
+        var restoreTime = Stopwatch.StartNew();
+        var restoredFolder = Path.Combine(scratch, "restored-world"); Directory.CreateDirectory(restoredFolder);
+        data = Path.Combine(restoredFolder, "characters.json"); File.Copy(corpseBackup, data);
+        Check(File.ReadAllBytes(data).AsSpan().SequenceEqual(backupBytes), "the separate world's initial save is byte-for-byte the chosen backup");
+        Start();
+        using (var client = Login())
+        {
+            var restored = Saved();
+            Check(restored.Health == 0 && restored.Gold == 2000 && restored.DeathCorpses.Count == 1 && restored.DeathCorpses[0].Items.Single().Name == "Recovery Blade",
+                "the restored world loads the character, money and unclaimed equipment instead of the later live state");
+            Say(client, "@resurrect");
+            Check(client.WaitFor(() => Wire.PositionsOf(client.Inbox, hero.Id).Any(), 3), "the restored character resurrects through the normal request");
+            client.Collect(5.2); var corpse = Saved().DeathCorpses.Single(); Approach(client, corpse.Position);
+            client.Script(Wire.UseRequest, Wire.UseObject(corpse.Id, hero.Id));
+            Check(client.WaitFor(() => Wire.Calls(client.Inbox).Any(c => c.Function == Wire.OpenedLootCall), 3), "the restored corpse opens with the native loot message");
+            client.Drain(); client.Script(Wire.UseRequest, Wire.UseObject(corpse.Items.Single().Id, hero.Id));
+            Check(client.WaitFor(() => Said(client, "Loot collected."), 3) && Saved().DeathCorpses.Count == 0 &&
+                Saved().Items.Single().ArmourOverride == 3 && Saved().Items.Single().ExperienceBonus == 5,
+                "backup recovery preserves unique equipment properties and removes the corpse exactly once");
+            ScriptLibrary.Audit(client.Transcript, args[1], Check);
+            client.LeaveWorld(); client.Collect(.4); client.Logoff();
+        }
+        Stop();
+        Check(File.ReadAllBytes(originalData).AsSpan().SequenceEqual(originalBytes) && File.ReadAllBytes(corpseBackup).AsSpan().SequenceEqual(backupBytes),
+            "the recovery drill changes neither the source world nor its backup");
+        Console.WriteLine($"RESTORE DRILL: {restoreTime.Elapsed.TotalSeconds:0.0} seconds, separate scratch world; replay verification only.");
+    }
+}
+finally { Stop(); Console.WriteLine("Death replay evidence: " + scratch); }
+Console.WriteLine(failures == 0 ? "ALL DEATH REPLAY CHECKS PASSED" : $"{failures} FAILED");
+return failures;

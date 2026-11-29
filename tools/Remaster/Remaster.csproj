@@ -6,10 +6,15 @@
     <BuildNumber Condition="'$(BuildNumber)' == ''">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\..\build.number').Trim())</BuildNumber>
     <FileVersion>$(VersionPrefix).$(BuildNumber)</FileVersion>
   </PropertyGroup>
+  <PropertyGroup Condition="Exists('$(MSBuildThisFileDirectory)../../src/Makers.cs')">
+    <DefineConstants>$(DefineConstants);HAS_MAKERS</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../shared/MODAC2.WorldCraft.csproj" />
     <ProjectReference Include="../../third_party/ac2re/src/AC2RE-master/src/AC2RE.Definitions/AC2RE.Definitions.csproj" />
     <None Include="../../server/AC2RE-LICENSE.txt" Link="AC2RE-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Update="README.md" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The makers' line, Mod-AC2 edition only: the public export leaves Makers.cs out. -->
+    <Compile Include="../../src/Makers.cs" Link="Makers.cs" Condition="Exists('$(MSBuildThisFileDirectory)../../src/Makers.cs')" />
   </ItemGroup>
 </Project>

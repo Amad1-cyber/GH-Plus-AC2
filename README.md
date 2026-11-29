@@ -1,6 +1,6 @@
 # **GH+ AC2**
 
-**The open edition of an Asheron's Call 2: Fallen Kings server, for players and developers.** Version 0.4.40, build 60.
+**The open edition of an Asheron's Call 2: Fallen Kings server, for players and developers.** Version 0.4.44, build 67.
 
 GH+ AC2 brings the original 2002 Asheron's Call 2 client (version 2.0.20.6330) back online: a new game server that speaks
 the 2002 game's own protocol, a world built from the game's own data (Kingsland), a launcher for hosts and a Player for

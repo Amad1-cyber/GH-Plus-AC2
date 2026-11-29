@@ -10,15 +10,20 @@ namespace MODAC2.Server;
 /// <c>GP_&lt;creature&gt;&lt;place&gt;_GlyphDropperHoard</c>, enum 0x23000106: Banderling Ravers of Oriad, Gurog Captains of
 /// Winterhollows, Tanglefoot Vermin ...) and places a portal inside each vault named after it ("Oriad Vault Dungeon"), and its
 /// items read 720 = 1 for a key and 722 = 2 for a glyph, its doors and portals 721 for the lock; but it holds no glyph items
-/// except a test one. Kingsland makes each glyph from that Test Glyph (entity 0x47001335: its own model and icon, the vault's
+/// except a test one. Kingsland makes each glyph from a Runic Talisman (entity 0x470010D4: its model and icon, the vault's
 /// glyph name), lets the hoarding creatures drop them, and opens its surface entrance for its glyph. Unavailable original
 /// destinations use explicitly labelled Kingsland routes into inhabited dungeons.
 /// </summary>
 internal sealed class VaultGlyphs
 {
-    /// <summary>The 2002 Test Glyph every glyph is made from (its model and icon).</summary>
-    public const uint GlyphEntity = 0x47001335;
-    private const uint GlyphQualities = 0x81001335, HoardProfiles = 0x23000106;
+    /// <summary>The 2002 item every glyph (and every quest item) is drawn as: since 0.4.40 the Runic Talisman, its model and icon.</summary>
+    public const uint GlyphEntity = 0x470010D4; // the Runic Talisman: a real jewel the game draws in packs and loot
+    private const uint GlyphQualities = 0x81000000 | (GlyphEntity & 0xFFFFFF), HoardProfiles = 0x23000106;
+    /// <summary>
+    /// The 2002 Test Glyph glyphs were made from until 0.4.40. Its developer class hung the game when a glyph lay in a corpse
+    /// (the first glyph ever looted, 29 November 02:11); glyphs saved with it become Runic Talisman glyphs at login.
+    /// </summary>
+    public const uint LegacyGlyphEntity = 0x47001335;
 
     internal sealed class Vault(string key, string glyph, string portalName, uint entranceCell, string[] places)
     {
@@ -51,11 +56,12 @@ internal sealed class VaultGlyphs
     /// <summary>A glyph item for <paramref name="vault"/>.</summary>
     public SavedItem Make(Vault vault, ulong id) => new()
     {
-        Id = id, Entity = GlyphEntity, Visual = Template!.Visual, Icon = Template.Icon, Mask = 0, Hand = 1, Name = vault.Glyph
+        Id = id, Entity = GlyphEntity, Visual = Template!.Visual, Icon = Template.Icon, Mask = 0, Hand = 1, Name = vault.Glyph, Authored = true
     };
 
-    /// <summary>A vault glyph (quest items share the glyphs' model, so they are told apart by their quest).</summary>
-    public static bool IsGlyph(SavedItem item) => item.Entity == GlyphEntity && item.Quest == 0;
+    /// <summary>A glyph: Kingsland's own item on the Runic Talisman (or the old Test Glyph), named "… Glyph", not a quest item.</summary>
+    public static bool IsGlyph(SavedItem item) => (item.Entity == GlyphEntity || item.Entity == LegacyGlyphEntity) && item.Quest == 0 &&
+        item.Name.EndsWith(" Glyph", StringComparison.Ordinal);
 
     internal static IEnumerable<uint> EntranceLandblocks(string contentPath)
     {
@@ -100,10 +106,10 @@ internal sealed class VaultGlyphs
             return glyphs;
         }
 
-        // The Test Glyph: its icon from its own description, its model from its physics object ([0x0B][id][type][visual]).
+        // A finished Runic Talisman: its own icon and physics model, with a literal vault name.
         try
         {
-            if (!portal.contains(new DataId(GlyphEntity)) || !portal.contains(new DataId(GlyphQualities))) throw new InvalidDataException("no Test Glyph");
+            if (!portal.contains(new DataId(GlyphEntity)) || !portal.contains(new DataId(GlyphQualities))) throw new InvalidDataException("no Runic Talisman");
             using var reader = new AC2Reader(new MemoryStream(portal.readFileBytes(new DataId(GlyphQualities))));
             var quality = new CBaseQualities(reader);
             var physics = quality.dids?.TryGetValue((DataIdStat)1, out var phys) == true ? phys.id : 0;
@@ -112,11 +118,10 @@ internal sealed class VaultGlyphs
             var icon = quality.weenieDesc?.iconDid.id ?? 0;
             if (visual == 0 || !portal.contains(new DataId(visual)) || icon == 0 || !portal.contains(new DataId(icon))) throw new InvalidDataException("its model or icon is missing");
             glyphs.Template = new SavedItem { Entity = GlyphEntity, Visual = visual, Icon = icon, Mask = 0, Hand = 1, Name = "Glyph" };
-            population.ItemTemplates[GlyphEntity] = glyphs.Template;
         }
         catch (Exception ex)
         {
-            Log.Warn($"Glyphs: the 2002 Test Glyph (0x{GlyphEntity:X8}) cannot be used ({ex.Message}); vaults open without glyphs.");
+            Log.Warn($"Glyphs: the 2002 Runic Talisman (0x{GlyphEntity:X8}) cannot be used ({ex.Message}); vaults open without glyphs.");
             return glyphs;
         }
 
@@ -196,7 +201,7 @@ internal sealed class VaultGlyphs
         }
         Log.Info($"Vault glyphs: {glyphs.Vaults.Count} vaults ({placed.Count} surface entrances placed, {glyphs.Vaults.Count(v => v.Dungeon is not null)} open " +
                  $"for their glyph); {glyphs.Profiles} creature profiles hoard them, {population.Actors.Values.Count(a => a.Glyph is not null)} creatures carry one " +
-                 $"(dropped {glyphs.DropChance:P0} of the time); each glyph is the 2002 Test Glyph (model 0x{glyphs.Template.Visual:X8}, icon 0x{glyphs.Template.Icon:X8}).");
+                 $"(dropped {glyphs.DropChance:P0} of the time); each glyph is drawn as the 2002 Runic Talisman (model 0x{glyphs.Template.Visual:X8}, icon 0x{glyphs.Template.Icon:X8}).");
         return glyphs;
     }
 }

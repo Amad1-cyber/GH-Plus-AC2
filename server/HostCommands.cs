@@ -299,6 +299,7 @@ internal sealed partial class GameServer
         if (!ok) { Log.Warn($"Host: {message} {character.Name} was not reset."); return; }
         Log.Info(message);
         RemoveGroundItems(character.Id);
+        RemoveDeathCorpses(character.Id);
         _characters.ResetProgress(character);
         Log.Info($"Host: reset {character.Name} (was {was}); it starts again at level 1 at its starting place. " +
                  "The backup above keeps it as it was.");

@@ -94,7 +94,7 @@ $live = $TunnelUrl.Length -gt 0
 $replayAccount = if ($live) { 'liveguest' } else { 'modactest' }
 $savedReplayAccount = $env:REPLAY_ACCOUNT
 if ($live) { $env:REPLAY_ACCOUNT = $replayAccount } else { Remove-Item Env:REPLAY_ACCOUNT -ErrorAction SilentlyContinue }
-$worldJson = Join-Path $project 'server\content\world.json'
+$worldJson = Join-Path $ServerDir 'content\world.json'
 try {
     $data = Join-Path $work 'characters.json'
     # A friend's account from before passwords: it has a character and no password.

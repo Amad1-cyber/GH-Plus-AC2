@@ -22,11 +22,13 @@ internal sealed partial class GameServer
     private bool UseHuntNpc(Connection client, WorldActor npc)
     {
         var giver = WorldPopulation.NpcIdentity(npc);
-        // In the order the world lists them: Kingsland's own work first, then the monthly updates', then the game's own quests.
-        var offered = _world?.Population.HuntQuests.Where(quest => quest.Npc == giver).ToArray() ?? [];
-        if (offered.Length == 0 || client.Playing is not { } character) return false;
+        if (_world is null || client.Playing is not { } character) return false;
         var now = DateTimeOffset.UtcNow;
         ExpireQuests(client, character, now);
+        if (ReceiveCourierDelivery(client, npc)) return true;
+        // In the order the world lists them: Kingsland's own work first, then the monthly updates', then the game's own quests.
+        var offered = _world.Population.HuntQuests.Where(quest => quest.Npc == giver).ToArray();
+        if (offered.Length == 0) return false;
 
         // 1. The quests of theirs you have finished are handed in, each with its reward.
         var mine = offered.Where(quest => character.ActiveHunts.ContainsKey(quest.Id)).ToArray();
@@ -38,6 +40,16 @@ internal sealed partial class GameServer
         }
         if (handedIn) return true;
 
+        // A bound parcel survives death and cannot be traded/dropped. Repair older or
+        // manually edited saves without opening a second active copy of the quest.
+        if (mine.FirstOrDefault(q => q.Kind == QuestGoal.Delivery && !character.Items.Any(i => i.Quest == q.Id)) is { } missing)
+        {
+            if (character.Items.Count(i => i.Equipped == 0) >= PackRoom) { client.Send(Script2002.Chat("Make room in your backpack for the replacement parcel.")); return true; }
+            var replacement = NewCourierParcel(character, missing); character.Items.Add(replacement); _characters.Save();
+            client.Send(Script2002.Item(character, replacement)); client.Send(Script2002.Initialize(character));
+            client.Send(Script2002.Chat($"A replacement {missing.Item} is in your backpack. Deliver it to {missing.ReceiverName}.", 8)); return true;
+        }
+
         // 2. Otherwise each double-click gives the next quest they have for you.
         bool Open(HuntQuest quest) => !character.ActiveHunts.ContainsKey(quest.Id) && WhyNot(character, quest, now) is null;
         if (offered.FirstOrDefault(Open) is { } next)
@@ -47,9 +59,17 @@ internal sealed partial class GameServer
                 client.Send(Script2002.Chat($"You are on {MaxActiveQuests} quests already: finish one, or give one up with @quests abandon NAME."));
                 return true;
             }
+            SavedItem? parcel = null;
+            if (next.Kind == QuestGoal.Delivery)
+            {
+                if (character.Items.Count(i => i.Equipped == 0) >= PackRoom || _world.Population.Glyphs.Template is null)
+                { client.Send(Script2002.Chat("Make room in your backpack before accepting the courier parcel.")); return true; }
+                parcel = NewCourierParcel(character, next); character.Items.Add(parcel);
+            }
             character.ActiveHunts[next.Id] = new ActiveHunt { StartedAt = now };
             UpdateJournal(client, next, 0x10000000);
             _characters.Save();
+            if (parcel is not null) { client.Send(Script2002.Item(character, parcel)); client.Send(Script2002.Initialize(character)); }
             client.Send(Script2002.Chat($"{(next.Kind == QuestGoal.Kill ? "Hunt" : "Quest")} accepted: {next.Title}. {next.Text}", 8));
             // (Counted again: a chain's next quest has just opened.)
             var more = offered.Count(Open);
@@ -67,10 +87,12 @@ internal sealed partial class GameServer
             if (later is not null) client.Send(Script2002.Chat($"More work later: {later}", 8));
             return true;
         }
+        // A resident or trader whose courier leg is still locked keeps its usual dialogue/shop.
+        if (offered.All(q => q.Kind == QuestGoal.Delivery)) return false;
         if (_npcLife.GiverNotReady.Length > 0)
             client.Send(Script2002.Chat($"{npc.Name} says, \"{NpcLifeContent.Fill(_npcLife.GiverNotReady[Random.Shared.Next(_npcLife.GiverNotReady.Length)], character.Name, npc.Name, TownOf(npc.At))}\"", 0x10));
         client.Send(Script2002.Chat(later ?? "There are no available hunts here."));
-        return true;
+        return npc.StoreOffers.Count == 0;
     }
 
     /// <summary>Quests past their time limit end, wherever they came from; quests this world no longer has are dropped.</summary>
@@ -82,6 +104,7 @@ internal sealed partial class GameServer
             if (active is not null && (active.LimitSeconds == 0 || now - progress.StartedAt < TimeSpan.FromSeconds(active.LimitSeconds))) continue;
             character.ActiveHunts.Remove(id);
             character.QuestJournal.Remove(id);
+            if (active?.Kind == QuestGoal.Delivery || id >> 24 == 0x4D) RemoveCourierParcels(client, character, id);
             if (active is not null) UpdateJournal(client, active, 0x40000000);
             _characters.Save();
             if (active is not null) client.Send(Script2002.Chat($"The time for {active.Title} has expired."));
@@ -95,19 +118,21 @@ internal sealed partial class GameServer
     private bool HandIn(Connection client, SavedCharacter character, HuntQuest quest, DateTimeOffset now)
     {
         var reward = quest.RewardItem != 0 && _world!.Population.ItemTemplates.TryGetValue(quest.RewardItem, out var template) ? template : null;
-        var freed = quest.Kind == QuestGoal.Collect ? (int)quest.Goal : 0;
+        var freed = quest.Kind is QuestGoal.Collect or QuestGoal.Delivery ? (int)quest.Goal : 0;
         if (reward is not null && character.Items.Count(i => i.Equipped == 0) - freed >= PackRoom)
         {
             client.Send(Script2002.Chat("Your backpack is full: make room for your reward, then speak to me again."));
             return false;
         }
-        if (quest.Kind == QuestGoal.Collect) TakeQuestItems(client, character, quest);
+        if (quest.Kind is QuestGoal.Collect or QuestGoal.Delivery) TakeQuestItems(client, character, quest);
         character.ActiveHunts.Remove(quest.Id);
         character.HuntCompletions[quest.Id] = now;
         UpdateJournal(client, quest, 0x30000000);
         var experience = HuntReward(quest, character);
-        AwardExperience(client, character, experience);
         var given = reward is not null ? GiveItem(client, character, reward, quest) : null;
+        // AwardExperience saves: include the reward before that first commit so a
+        // restart cannot retain completion while losing its equipment reward.
+        AwardExperience(client, character, experience);
         client.Send(Script2002.Chat($"{(quest.Kind == QuestGoal.Kill ? "Hunt" : "Quest")} complete: {quest.Title}. You receive {experience} experience" +
                                     (given is null ? "." : $" and {given.Name}."), 8));
         Log.Info($"{character.Name} completed '{quest.Title}' ({experience} experience{(given is null ? "" : $", {given.Name}")}).");
@@ -120,7 +145,8 @@ internal sealed partial class GameServer
     {
         if (character.Level < quest.Level) return $"{quest.Title} requires level {quest.Level}.";
         // A chain's next quest opens once the one before it is under way (or done): the giver's next double-click gives it.
-        if (quest.Prerequisite != 0 && !character.HuntCompletions.ContainsKey(quest.Prerequisite) && !character.ActiveHunts.ContainsKey(quest.Prerequisite))
+        if (quest.Prerequisite != 0 && !character.HuntCompletions.ContainsKey(quest.Prerequisite) &&
+            (quest.RequireCompleted || !character.ActiveHunts.ContainsKey(quest.Prerequisite)))
             return $"{quest.Title} comes after {_world?.Population.HuntQuests.FirstOrDefault(q => q.Id == quest.Prerequisite)?.Title ?? "the hunt before it"}.";
         if (quest.Chapter > 0 && (Events.Current(DateOnly.FromDateTime(LiveWorld.Now))?.Number ?? 0) < quest.Chapter)
             return $"{quest.Title} belongs to a later chapter of the story.";
@@ -147,6 +173,7 @@ internal sealed partial class GameServer
         QuestGoal.Collect => $"{done}/{quest.Goal} {(quest.Goal == 1 ? quest.Item : WorldEventsContent.Plural(quest.Item))} collected",
         QuestGoal.Warden => done >= quest.Goal ? $"the warden of {quest.Dungeon} is defeated" : $"the warden of {quest.Dungeon} still stands",
         QuestGoal.Vault => done >= quest.Goal ? "the vault is open" : $"open the vault's portal with {VaultGlyphs.WithArticle(quest.Dungeon)}",
+        QuestGoal.Delivery => done >= quest.Goal ? $"delivered to {quest.ReceiverName}" : $"deliver {quest.Item} to {quest.ReceiverName}",
         _ => $"{done}/{quest.Goal} creatures defeated"
     };
 
@@ -198,7 +225,7 @@ internal sealed partial class GameServer
             var item = new SavedItem
             {
                 Id = 0x8191000000000000UL | (++_nextCorpseItem & 0x0000FFFFFFFFFFFFUL), Entity = VaultGlyphs.GlyphEntity,
-                Visual = model.Visual, Icon = model.Icon, Mask = 0, Hand = 1, Name = quest.Item, Quest = quest.Id
+                Visual = model.Visual, Icon = model.Icon, Mask = 0, Hand = 1, Name = quest.Item, Quest = quest.Id, Authored = true
             };
             if (_corpseLoot.TryGetValue(creature.Id, out var existing) && existing.Owner == owner.Id) existing.Items.Add(item);
             else _corpseLoot[creature.Id] = new PendingCorpseLoot(owner.Id, [item]);
@@ -246,6 +273,7 @@ internal sealed partial class GameServer
     /// </summary>
     private bool HandleQuestCommand(Connection client, string text)
     {
+        if (HandleCourierCommand(client, text)) return true;
         if (text.Trim().Equals("@journal", StringComparison.OrdinalIgnoreCase) && client.Playing is not null)
         { TellJournal(client); return true; }
         // @quests retail [WORD]: Asheron's Call 2's own quests in play (RetailQuestGameplay.cs) and who offers each.
@@ -281,6 +309,7 @@ internal sealed partial class GameServer
                 return true;
             }
             quitter.ActiveHunts.Remove(matching[0].Id);
+            if (matching[0].Kind == QuestGoal.Delivery) RemoveCourierParcels(client, quitter, matching[0].Id);
             UpdateJournal(client, matching[0], 0x50000000);
             _characters.Save();
             client.Send(Script2002.Chat($"You give up {matching[0].Title}. Whoever gave it to you can give it again.", 8));

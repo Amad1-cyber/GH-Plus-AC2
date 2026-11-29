@@ -18,7 +18,24 @@ internal static class Program
         sequence = new(); sequence.Press(0x30, 0); sequence.Press(0x41, 100);
         Check(!Enumerable.Range(0, 9).Any(i => sequence.Press(0x30, 200 + i * 100)), "another key resets the sequence");
         Check(!sequence.Press(0x30, 20000), "a long gap resets the sequence");
-        Check(EditorSequence.VerifyPin("03291990") && !EditorSequence.VerifyPin("00000000") && !EditorSequence.VerifyPin("0329199"), "the configured PIN is required; wrong and partial PINs are refused");
+        // The editor PIN is never written in the source (a plain hash of an 8-digit PIN is reversed in seconds): Mod-AC2's own is
+        // checked only when given in MODAC2_EDITOR_PIN; the comparison and a host's own PIN (GH+ AC2) are checked with test PINs.
+        Check(!EditorSequence.VerifyPin("00000000") && !EditorSequence.VerifyPin("12345678") && !EditorSequence.VerifyPin(""), "wrong PINs are refused");
+        if (Environment.GetEnvironmentVariable("MODAC2_EDITOR_PIN") is { Length: > 1 } configured)
+            Check(EditorSequence.VerifyPin(configured) && !EditorSequence.VerifyPin(configured[..^1]), "the configured PIN is required; a partial PIN is refused");
+        var testHash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("2580"));
+        Check(EditorSequence.Matches("2580", testHash) && !EditorSequence.Matches("2581", testHash) && !EditorSequence.Matches("258", testHash),
+            "the PIN comparison accepts only the exact PIN");
+        var hostPin = Path.Combine(Path.GetTempPath(), "modac2-editor-pin-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            Check(HostEditorPin.Check("12") is not null && HostEditorPin.Check("12ab") is not null && HostEditorPin.Check("123456789") is not null &&
+                  HostEditorPin.Check("2580") is null, "a host's own editor PIN is 4-8 digits");
+            HostEditorPin.ChooseAt(hostPin, "2580");
+            Check(HostEditorPin.MatchesAt(hostPin, "2580") && !HostEditorPin.MatchesAt(hostPin, "2581") && !HostEditorPin.MatchesAt(hostPin, "258") &&
+                  !File.ReadAllText(hostPin).Contains("\"2580\""), "a host's own editor PIN is kept salted and slow-hashed, and only that PIN opens the editor");
+        }
+        finally { File.Delete(hostPin); }
         var doc = new CraftDocument();
         try { doc.Climate.RainAmount = 2; doc.Validate(); Check(false, "invalid rain refused"); }
         catch (InvalidDataException) { Check(true, "invalid climate values are refused before writing"); }

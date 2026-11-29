@@ -356,8 +356,8 @@ internal sealed class OnlineGuest
     public async Task<int> JoinAsync(string link, int preferredPort, string account, string password, Action<string> log, CancellationToken cancel)
     {
         Leave();
-        if (!TunnelLink.TryParse(link, out _, out _))
-            throw new FormatException("That does not look like a join link. It starts with wss:// and ends with # and a code.");
+        if (!TunnelLink.TryParse(link, out var endpoint, out _) || !TunnelLink.IsAllowedWorld(endpoint))
+            throw new FormatException(TunnelLink.OpenEdition ? "Enter an encrypted world link." : $"Kingsland is available only at {TunnelLink.SiteHost}.");
         var serverExe = Settings.BundledServerPath;
         if (!File.Exists(serverExe)) throw new FileNotFoundException("The bundled server program was not found.", serverExe);
 

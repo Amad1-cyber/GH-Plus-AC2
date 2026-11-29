@@ -75,6 +75,8 @@ internal sealed class SavedCharacter
     public List<SavedItem> Items { get; set; } = new();
     /// <summary>Items this character put on the ground. Kept in the same atomic save as inventory so a restart cannot duplicate a drop.</summary>
     public List<SavedGroundItem> GroundItems { get; set; } = new();
+    /// <summary>Recoverable worn equipment, saved atomically with inventory.</summary>
+    public List<SavedDeathCorpse> DeathCorpses { get; set; } = new();
     public Dictionary<uint, uint> CraftProgress { get; set; } = new();
     public HashSet<uint> KnownRecipes { get; set; } = new();
     public DateTimeOffset CraftReadyAt { get; set; }
@@ -307,6 +309,7 @@ internal sealed class CharacterStore
         character.Hotbar = new(); character.HotbarCustomized = false;
         character.Items = new(); character.StarterGearGranted = false; character.StarterPotionGranted = false;
         character.GroundItems = new();
+        character.DeathCorpses = new();
         character.CraftProgress = new(); character.KnownRecipes = new(); character.CraftReadyAt = default;
         character.Kingdom = ""; character.Patron = 0;
         Save();
@@ -327,12 +330,26 @@ internal sealed class CharacterStore
     public void Save()
     {
         var temporary = _path + ".tmp";
-        using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+        // Antivirus, sync clients and readers can briefly prevent replacement on Windows.
+        // Retry the durable write before failing the gameplay request; the existing save
+        // remains intact if access never returns. Bound the total wait to 375 ms.
+        for (var attempt = 0; ; attempt++)
         {
-            JsonSerializer.Serialize(stream, _characters, new JsonSerializerOptions { WriteIndented = true });
-            stream.Flush(flushToDisk: true);
+            try
+            {
+                using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    JsonSerializer.Serialize(stream, _characters, new JsonSerializerOptions { WriteIndented = true });
+                    stream.Flush(flushToDisk: true);
+                }
+                File.Move(temporary, _path, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (attempt < 4 && ex is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(25 << attempt);
+            }
         }
-        File.Move(temporary, _path, overwrite: true);
     }
 }
 

@@ -161,10 +161,15 @@ internal sealed partial class GameServer
             if (StartBoss(Position(character)) is { } why) client.Send(Script2002.Chat(why));
             return true;
         }
+        if (words[0].Equals("@incursion", StringComparison.OrdinalIgnoreCase))
+        {
+            if (StartIncursion(Position(character), command.Length > 10 ? command[10..].Trim() : "") is { } why) client.Send(Script2002.Chat(why));
+            return true;
+        }
         if (command.Equals("@event end", StringComparison.OrdinalIgnoreCase))
         {
-            if (_raid is null && _boss is null) client.Send(Script2002.Chat("No world event is under way."));
-            EndRaid(); EndBoss();
+            if (_raid is null && _boss is null && _incursion is null) client.Send(Script2002.Chat("No world event is under way."));
+            EndRaid(); EndBoss(); EndIncursion(false);
             return true;
         }
         // @die: dies on the spot, through the same death sequence a creature's blow uses (vitae included).

@@ -39,7 +39,7 @@ Get-ChildItem $root -Recurse -File | ForEach-Object {
         $script:copied++
     }
 }
-foreach ($doc in 'PLAYER-GUIDE.md', 'README.md', 'DEVELOPMENT-CHECKLIST.md', 'WORLD-EDITOR.md') {
+foreach ($doc in 'PLAYER-GUIDE.md', 'README.md', 'DEVELOPMENT-CHECKLIST.md', 'WORLD-EDITOR.md', '1.0.00-CHECKLIST.md', 'FEATURE-CHECKLIST.md', 'ROADMAP-1.0.md') {
     $source = Join-Path $project $doc
     if (Test-Path $source) { Copy-Item $source $stage; $copied++ }
 }

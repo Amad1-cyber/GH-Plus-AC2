@@ -155,16 +155,24 @@ internal static class QuestsScenario
         var teltawa = GoTo("Teltawa");
         Check(teltawa != 0, "@goto finds Teltawa, who has two quests in update 1");
         Use(teltawa);
-        Check(c.WaitFor(() => Told("Hunt accepted: Beetles at the Door.") && Told("Teltawa has another quest for you: double-click again."), 3),
+        Check(c.WaitFor(() => Told("Hunt accepted: Beetles at the Door.") && Chats().Any(t => Regex.IsMatch(t, @"Teltawa has (another quest|\d+ more quests) for you: double-click again\.")), 3),
             $"double-clicked, Teltawa gives quest 1 and says there is another ({First("accepted")} | {First("Teltawa has")})");
         Use(teltawa);
         Check(c.WaitFor(() => Told("Hunt accepted: Into the Sunken Cellars."), 3), $"double-clicked again, quest 2 is added ({First("accepted")})");
-        Use(teltawa);
-        Check(c.WaitFor(() => Told("Beetles at the Door: 0/6 creatures defeated.") && Told("Into the Sunken Cellars: 0/8 creatures defeated."), 3),
-            $"once more, with nothing more to give, Teltawa says how far along both are ({string.Join(" | ", Chats())})");
+        var extraQuests = new HashSet<string>();
+        for (var offerIndex = 0; offerIndex < 10; offerIndex++)
+        {
+            Use(teltawa);
+            c.WaitFor(() => Told("accepted:") || Told("Beetles at the Door: 0/6"), 3);
+            var accepted = Regex.Match(First("accepted:"), @"^(?:Hunt|Quest) accepted: (?<title>[^.]+)\.");
+            if (!accepted.Success) break;
+            extraQuests.Add(accepted.Groups["title"].Value);
+        }
+        Check(Told("Beetles at the Door: 0/6 creatures defeated.") && Told("Into the Sunken Cellars: 0/8 creatures defeated.") && !Told("accepted:"),
+            $"after accepting any additional work, Teltawa reports progress on both original hunts ({string.Join(" | ", Chats())})");
         c.Drain(); Say("@quests");
-        Check(c.WaitFor(() => Told("You are on 3 quests (of 12 at most):") && Told("Beetles at the Door: 0/6") && Told("Into the Sunken Cellars: 0/8") &&
-                              Told("For the Kingdoms' Peace: 0/5"), 3), $"@quests lists all three, from two givers ({First("You are on")})");
+        Check(c.WaitFor(() => Told($"You are on {3 + extraQuests.Count} quests (of 12 at most):") && Told("Beetles at the Door: 0/6") && Told("Into the Sunken Cellars: 0/8") &&
+                              Told("For the Kingdoms' Peace: 0/5") && extraQuests.All(q => Told(q)), 3), $"@quests lists the original hunts and every additional quest ({First("You are on")})");
         c.Drain(); Say("@quests abandon Beetles");
         Check(c.WaitFor(() => Told("You give up Beetles at the Door."), 3), $"@quests abandon gives one up ({First("give up")})");
         Use(teltawa);

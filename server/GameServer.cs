@@ -57,13 +57,17 @@ internal sealed partial class GameServer : IDisposable
         // Kingsland's NPCs at work: hunts (with stand-ins), the vendors' stock, greetings (content/npc-life.json).
         ActivateNpcs();
         ActivateLiveWorld(); // the content updates' quests, equipment and balancing (LiveWorldGameplay.cs)
+        ActivateDeathSigils();
         ApplyRetailQuests(); // Asheron's Call 2's own quests, from the installed data (RetailQuestGameplay.cs)
+        ActivateCourierQuests(); // Kingsland's authored delivery chain, after the installed NPCs and items are available.
+        ActivateIncursions();
         NamePortals(); // every recorded portal named for where it leads (PortalNames.cs)
         // Kingsland's armour rule (content/combat.json), read now so the start-up log says what is in force.
         _ = Armour;
         // Each dungeon's warden (its strongest creature, made an Elder one).
         CrownDungeonBosses();
         RestoreGroundItems();
+        RestoreDeathCorpses();
         ActivateWorldCraft();
         Log.Info($"World clock: {WorldClock.Describe(WireTime)}. Day and night carry on across restarts (the hour follows the real clock).");
     }
@@ -394,6 +398,7 @@ internal sealed partial class GameServer : IDisposable
                 if (_characters.Delete(client.Account, deletion.characterId))
                 {
                     RemoveGroundItems(deletion.characterId.id);
+                    RemoveDeathCorpses(deletion.characterId.id);
                     Log.Info($"'{client.Account}' deleted a character.");
                     SendCharacterList(client);
                 }
@@ -492,9 +497,11 @@ internal sealed partial class GameServer : IDisposable
         client.Attacking = false;
         client.Target = 0;
         client.CombatMode = PeaceMode;
+        client.MusicBehavior = 0; client.MusicInstrument = 0;
         client.BehaviorStamp = 0;
         client.ExperienceAgainAt = 0;
         client.Visible.Clear();
+        client.SceneLifetimes.Clear();
         client.NpcTopicIndex.Clear();
         client.GreetedBy.Clear(); client.NextGreeting = 0;
         client.ShopActor = 0; client.ShopExpiresAt = 0;

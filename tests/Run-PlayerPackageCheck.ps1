@@ -6,6 +6,8 @@ param(
 # guide and its library's licence, and nothing of the host's (no server, no world, no saved characters, no settings); unpacked,
 # the program runs.
 $ErrorActionPreference = 'Stop'
+$PlayerDir = [IO.Path]::GetFullPath($PlayerDir)
+$WorkDir = [IO.Path]::GetFullPath($WorkDir)
 $project = Split-Path -Parent $PSScriptRoot
 $failed = 0
 function Check([bool]$ok, [string]$what) { if ($ok) { Write-Output "PASS  $what" } else { Write-Output "FAIL  $what"; $script:failed++ } }
@@ -33,5 +35,15 @@ $p = [Diagnostics.Process]::Start($info)
 if (-not $p.WaitForExit(60000)) { Stop-Process -Id $p.Id -Force }
 $lines = if (Test-Path $report) { @(Get-Content $report) } else { @() }
 Check ($p.ExitCode -eq 0 -and $lines -contains 'ALL PASSED') "the unpacked player program runs its checks and reports an unreachable world ($(@($lines -match 'refuses') -join ''))"
+# Its window draws off-screen, also with the connection's progress over the play page (0.4.44 build 66: no separate window).
+foreach ($case in @(@{ Name = 'window'; Extra = '' }, @{ Name = 'window-connecting'; Extra = ' --connecting' })) {
+    $png = Join-Path $WorkDir "player-$($case.Name).png"
+    $info = New-Object Diagnostics.ProcessStartInfo
+    $info.FileName = Join-Path $unpacked 'MOD-AC2S Player.exe'; $info.UseShellExecute = $false; $info.CreateNoWindow = $true
+    $info.Arguments = "--snapshot `"$png`" `"$(Join-Path $WorkDir 'profile')`"$($case.Extra)"
+    $p = [Diagnostics.Process]::Start($info)
+    if (-not $p.WaitForExit(60000)) { Stop-Process -Id $p.Id -Force }
+    Check ($p.ExitCode -eq 0 -and (Test-Path $png) -and (Get-Item $png).Length -gt 5000) "the player window draws without error: $($case.Name)"
+}
 Write-Output ($(if ($failed -eq 0) { 'ALL PLAYER PACKAGE CHECKS PASSED' } else { "$failed FAILED" }))
 exit $failed

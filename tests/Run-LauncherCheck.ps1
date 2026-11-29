@@ -28,7 +28,10 @@ $cases = @(
     @{ Name = 'details';   Extra = @('--settings', '--activity') },
     @{ Name = 'host-controls'; Extra = @('--host-controls') },
     @{ Name = 'squeezed';  Extra = @('--settings', '--height', '300') },
-    @{ Name = 'flat';      Extra = @('--height', '40') }
+    @{ Name = 'flat';      Extra = @('--height', '40') },
+    # The connection's progress inside the main window, in the artwork's place (0.4.44 build 66: no separate window).
+    @{ Name = 'connecting'; Extra = @('--connecting') },
+    @{ Name = 'connecting-squeezed'; Extra = @('--connecting', '--height', '300') }
 )
 foreach ($case in $cases) {
     $png = Join-Path $pictures "$($case.Name).png"

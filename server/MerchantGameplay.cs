@@ -55,7 +55,8 @@ internal sealed partial class GameServer
             { client.Send(Script2002.Chat("Use @shop or @shop 2 to browse the stock.")); return true; }
             var start = (int)startLong;
             var offers = merchant.StoreOffers.Skip(start).Take(offersPerPage).Select((offer, offset) =>
-                $"{start + offset + 1}. {offer.Name} — {offer.Price:0.##} gold");
+                $"{start + offset + 1}. {offer.Name} — {offer.Price:0.##} gold" +
+                (offer.Remaining == uint.MaxValue ? "" : $" ({offer.Remaining} in stock; pyreal)"));
             var suffix = start + offersPerPage < merchant.StoreOffers.Count ? $" Say @shop {page + 1} for more." : "";
             client.Send(Script2002.Chat(string.Join(" | ", offers) + suffix, 8));
             return true;
@@ -64,6 +65,7 @@ internal sealed partial class GameServer
         if (parts.Length != 2 || !int.TryParse(parts[1], out var selected) || selected < 1 || selected > merchant.StoreOffers.Count)
         { client.Send(Script2002.Chat("Choose a numbered offer with @buy N.")); return true; }
         var entry = merchant.StoreOffers[selected - 1];
+        if (entry.Remaining == 0) { client.Send(Script2002.Chat("That offer is sold out until the next server restock.")); return true; }
         if (!_world!.Population.ItemTemplates.TryGetValue(entry.Definition, out var template) ||
             !double.IsFinite(entry.Price) || entry.Price < 1 || entry.Price > uint.MaxValue)
         { client.Send(Script2002.Chat("That stock item is not supported by the server.")); return true; }
@@ -81,7 +83,9 @@ internal sealed partial class GameServer
         };
         // Everything the definition says (its native name and icon, its slots, its worn look by species), as loot gets it.
         item.TakeDefinitionFrom(template);
+        item.Authored = template.Authored; item.Text = template.Text;
         character.Gold -= price;
+        if (entry.Remaining != uint.MaxValue) merchant.StoreOffers[selected - 1] = entry with { Remaining = entry.Remaining - 1 };
         character.Items.Add(item);
         _characters.Save();
         client.Send(Script2002.Item(character, item));

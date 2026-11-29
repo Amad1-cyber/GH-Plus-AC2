@@ -80,6 +80,7 @@ internal sealed partial class GameServer
         var pack = Pack(character);
         if (number > pack.Count) { client.Send(Script2002.Chat($"Your pack has {pack.Count} item(s); see @items.")); return; }
         var item = pack[number - 1];
+        if (item.Quest != 0) { client.Send(Script2002.Chat("Quest items are bound to their owner and cannot be traded.")); return; }
         _offers[other.Id] = (character.Id, item.Id, Elapsed + OfferSeconds);
         client.Send(Script2002.Chat($"You offer {item.Name} to {other.Name}.", 8));
         receiver.Send(Script2002.Chat($"{character.Name} offers you {item.Name}. Type @take within a minute to accept it.", 8));
@@ -94,6 +95,7 @@ internal sealed partial class GameServer
         var item = giver?.Items.FirstOrDefault(i => i.Id == offer.Item && i.Equipped == 0);
         if (giver is null || giverClient is null || item is null || WorldPopulation.Distance(Position(character), Position(giver)) > GiveDistance)
         { client.Send(Script2002.Chat("The offer is no longer possible: you must both still be here, and the item still in the pack.")); return; }
+        if (item.Quest != 0) { client.Send(Script2002.Chat("Quest items are bound to their owner and cannot be traded.")); return; }
         // The item leaves one pack and a copy with a new identity enters the other (the receiver's game makes it its own).
         giver.Items.Remove(item);
         giverClient.Send(DestroyObject(item.Id, item.InstanceFor(giver)));

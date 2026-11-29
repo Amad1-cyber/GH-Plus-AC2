@@ -39,7 +39,9 @@ internal sealed class PlayerForm : Form
     private readonly TextBox _playPin = Field(secret: true);
     private readonly Button _go = Primary("Play");
     private Process? _game;
-    private ConnectionProgressForm? _connectionProgress;
+    // The connection's progress, over the play page inside this window (0.4.44: no separate window).
+    private readonly ConnectionProgressView _connectionProgress = new() { Dock = DockStyle.Fill };
+    private static readonly string[] ConnectionSteps = ["Client files", "Local PIN", "Encrypted connection", "Account authentication", "Game startup"];
 
     // Keeping up to date (Updater): a newer Player published at www.mod-ac2.net is downloaded at start, put in place once nothing
     // is going on (no sign-in under way, the game not running, nothing typed) and started in place of this one.
@@ -283,6 +285,22 @@ internal sealed class PlayerForm : Form
             _bridge.Stop(); _vault.Forget(); ShowView(View.Setup); Say("Signed out of this PC.");
         };
         _play.Controls.Add(table);
+        // Over the play page while connecting, hidden otherwise; the page's own fields are out of reach meanwhile (no Enter
+        // in a covered PIN box), and come back with Close or when the game has started.
+        _play.Controls.Add(_connectionProgress);
+        _connectionProgress.BringToFront();
+        _connectionProgress.VisibleChanged += (_, _) => table.Visible = !_connectionProgress.Visible;
+    }
+
+    /// <summary>For the layout check (<c>--snapshot FILE.png [DATA] --connecting</c>): a sign-in under way, as Play shows it.</summary>
+    internal void ShowConnectingSample()
+    {
+        ShowView(View.Play);
+        _connectionProgress.Start(ConnectionSteps);
+        _connectionProgress.Set("Client files", 100, "The installed game's own files");
+        _connectionProgress.Set("Local PIN", 100, "Saved sign-in unlocked");
+        _connectionProgress.Set("Encrypted connection", 100, "Encrypted world connection established");
+        _connectionProgress.Set("Account authentication", 40, "Account challenge received");
     }
 
     private void ShowView(View view)
@@ -338,30 +356,40 @@ internal sealed class PlayerForm : Form
     {
         if (!_go.Enabled || _vault.Current is not { } profile) return;
         if (_game is { HasExited: false }) { Say("The game is already running."); return; }
-        _connectionProgress?.Close();
-        _connectionProgress = new("Client files", "Local PIN", "Encrypted connection", "Account authentication", "Game startup");
-        _connectionProgress.Show(this); _connectionProgress.Set("Client files", 1, "Checking native client data");
-        if (GameClient.Check(profile.GameFolder) is { } missing) { _connectionProgress.Fail(missing); Say(missing + " Use Game folder… below.", bad: true); return; }
-        try { await Task.Run(() => ClientArchiveCheck.Verify(profile.GameFolder, (percent, detail) => _connectionProgress.Set("Client files", percent, detail))); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _connectionProgress.Fail(ex.Message); Say(ex.Message, bad: true); return; }
+        // What the player fixes on the play page itself (the game folder, the PIN) is said in the status line, and the
+        // progress does not cover that page: it shows only once the sign-in is under way.
+        if (GameClient.Check(profile.GameFolder) is { } missing) { Say(missing + " Use Game folder… below.", bad: true); return; }
         PlayerVault.Secret secret;
-        _connectionProgress.Set("Local PIN", 1, "Unlocking the saved sign-in");
         try { secret = _vault.Unlock(_playPin.Text); }
         catch (Exception ex) when (ex is PlayerVault.WrongPinException or PlayerVault.LockedException)
         {
             _playPin.Text = "";
-            _connectionProgress.Fail(ex.Message);
             Say(ex.Message, bad: true);
             if (_vault.Current is { Sealed.Length: 0 }) ShowView(View.Setup);
             return;
         }
         _playPin.Text = "";
-        _connectionProgress.Set("Local PIN", 100, "Saved sign-in unlocked");
-        _connectionProgress.Set("Encrypted connection", 1, "Connecting to the world");
-        _go.Enabled = false; Say($"Signing in to {profile.World} as {profile.Account}…");
+        _go.Enabled = false; // one sign-in at a time, until it fails or the game has closed
         try
         {
-            if (await _bridge.ConnectAsync(secret, profile.Account, 9010, Note, CancellationToken.None) is { } failure) { _connectionProgress.Fail(failure); Say(failure, bad: true); return; }
+            _connectionProgress.Start(ConnectionSteps);
+            _connectionProgress.Set("Client files", 1, "Checking native client data");
+            // The archive check only looks at a generated Remastery copy, and only warns: it refuses the installed game's own,
+            // unchanged files (0.4.39), so it must never stop a player from playing.
+            if (!File.Exists(Path.Combine(profile.GameFolder, "remaster-grade1.json")))
+                _connectionProgress.Set("Client files", 100, "The installed game's own files");
+            else
+                try { await Task.Run(() => ClientArchiveCheck.Verify(profile.GameFolder, (percent, detail) => _connectionProgress.Set("Client files", percent, detail))); }
+                catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+                {
+                    Say($"The Remastery copy's file check found something to look at ({ex.Message}). Starting anyway.", bad: true);
+                    _connectionProgress.Set("Client files", 100, "Checked (see the message below)");
+                }
+            _connectionProgress.Set("Local PIN", 100, "Saved sign-in unlocked");
+            _connectionProgress.Set("Encrypted connection", 1, "Connecting to the world");
+            Say($"Signing in to {profile.World} as {profile.Account}…");
+            if (await _bridge.ConnectAsync(secret, profile.Account, 9010, Note, CancellationToken.None) is { } failure)
+            { _connectionProgress.Fail(failure + " Close this to try again."); Say(failure, bad: true); return; }
             _connectionProgress.Set("Encrypted connection", 100, "World bridge ready");
             _connectionProgress.Set("Account authentication", 100, "Sign-in accepted by the world");
             _connectionProgress.Set("Game startup", 1, "Starting the client process");
@@ -379,8 +407,8 @@ internal sealed class PlayerForm : Form
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or IOException)
         {
-            _bridge.Stop(); _go.Enabled = true;
-            _connectionProgress.Fail(ex.Message);
+            _bridge.Stop();
+            _connectionProgress.Fail(ex.Message + " Close this to try again.");
             Say("Could not start the game: " + ex.Message, bad: true);
         }
         finally { if (_game is not { HasExited: false }) _go.Enabled = true; }

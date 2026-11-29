@@ -18,6 +18,10 @@ internal sealed partial class GameServer
         var item = character.Items.FirstOrDefault(item => item.Id == id);
         if (item is null)
         { client.Send(Script2002.Chat("That item is not in your backpack.")); return; }
+        if (IsDeathSigil(item))
+        { client.Send(Script2002.Chat("Keep the Death Sigil in your pack. One is consumed automatically when you die, protecting your equipment and vitae.", 8)); return; }
+        if (item.Quest >> 24 == 0x4D && _world?.Population.HuntQuests.FirstOrDefault(q => q.Id == item.Quest) is { Kind: QuestGoal.Delivery } courier)
+        { client.Send(Script2002.Chat($"Deliver {item.Name} to {courier.ReceiverName}; double-click the recipient while nearby. @couriers shows your route.", 8)); return; }
         if (item.Requirements.Refusal(character) is { } requirementError)
         { client.Send(Script2002.Chat(requirementError)); return; }
         // Double-clicking something worn takes it off, into the pack (0.4.39, your "moving equipment back to inventory"): the

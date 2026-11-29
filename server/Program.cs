@@ -95,7 +95,11 @@ internal static class Program
     private static int Main(string[] args)
     {
         var port = 9000;
+#if OPEN_EDITION
         var address = IPAddress.Any;
+#else
+        var address = IPAddress.Loopback;
+#endif
         var name = "Kingsland"; // the world's name, as the game's server list shows it
         var verbose = false;
         var dev = false;
@@ -167,6 +171,12 @@ internal static class Program
             if (dats.Length == 0) { Log.Warn("--cloud needs --dats with the world data."); return 2; }
             return CloudWorld.Run(dats, data, name, verbose);
         }
+
+#if !OPEN_EDITION
+        // The public entrance is the authenticated bridge at www.mod-ac2.net.
+        // Old saved launcher arguments must not reopen an unauthenticated LAN listener.
+        address = IPAddress.Loopback;
+#endif
 
         CharacterStore characters;
         try
@@ -267,6 +277,11 @@ internal static class Program
         if (!TunnelLink.TryParse(join, out var endpoint, out var joinToken))
         {
             Log.Warn("The join link is not valid. It looks like wss://example.trycloudflare.com/b#token");
+            return 2;
+        }
+        if (!TunnelLink.IsAllowedWorld(endpoint))
+        {
+            Log.Warn($"This edition joins only Kingsland at {TunnelLink.SiteHost} (or loopback for local tests).");
             return 2;
         }
         return new TunnelClient(endpoint, joinToken, port, account, password).RunAsync(cancel.Token).GetAwaiter().GetResult();

@@ -184,6 +184,14 @@ internal sealed partial class GameServer
         foreach (var item in character.Items)
         {
             item.Instance = 0; // a new world entry starts every item's lifetime stamp afresh
+            // Glyphs and quest items are Kingsland's own, drawn as the Runic Talisman since 0.4.40 (the old Test Glyph's class hung
+            // the game's loot window): never worn, their literal names shown.
+            if (item.Quest != 0 || item.Entity == VaultGlyphs.LegacyGlyphEntity || VaultGlyphs.IsGlyph(item) || IsDeathSigil(item))
+            {
+                if (_world.Population.Glyphs.Template is { } jewel) { item.Entity = VaultGlyphs.GlyphEntity; item.Visual = jewel.Visual; item.Icon = jewel.Icon; }
+                item.Mask = 0; item.Authored = true; item.NativeName = null;
+                continue;
+            }
             if (!_world.Population.ItemTemplates.TryGetValue(item.Entity, out var template)) continue;
             var nativeName = item.NativeName;
             item.TakeDefinitionFrom(template);

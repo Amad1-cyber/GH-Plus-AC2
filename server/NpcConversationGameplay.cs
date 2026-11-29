@@ -7,7 +7,7 @@ internal sealed partial class GameServer
         ["chat"] = "Press Enter to speak nearby. For world chat use @general MESSAGE, @trade MESSAGE or @lfg MESSAGE. " +
             "@chat lists rooms and membership. Private tells use the game's Tell command. The retired GUN service's room panel is not connected.",
         ["quests"] = "Use @npcs NAME to find people. Double-click a hunt giver to hear available work, your progress or claim a completed hunt. " +
-            "Follow the hunt's named creatures and return to its giver. Some Kingsland hunts name a substitute creature explicitly.",
+            "Follow the hunt's named creatures and return to its giver. @couriers lists the four-stage delivery route; its parcels go to the named recipients. Some Kingsland hunts name a substitute creature explicitly.",
         ["shops"] = "Use @npcs Vendor to locate a trader. Stand nearby and double-click them, then use @shop and @buy NUMBER. " +
             "Check the price, species and equipment slot before buying. Creatures award gold.",
         ["skills"] = "Open Skills to train, raise or untrain. Training costs skill credits; raising costs experience and respects prerequisites. " +
@@ -32,7 +32,7 @@ internal sealed partial class GameServer
             "@recipes boots finds recipes, @recipe 33 explains Basic Leather Boots, and @craft 33 makes them from level 5. Five crafts master a recipe and unlock its successors. " +
             "Crafted quality adds weapon damage or armour. Crafting currently uses chat commands; gathering, vocations and the native recipe window remain unfinished.",
         ["world"] = "Kingsland spans Osteth, Omishan and Linvak. Use @news for the current storyline. " +
-            "Raids and roaming bosses are announced as world events. @npcs finds people; @dungeons finds dungeon portals appropriate to your level."
+            "Raids and roaming bosses are announced as world events. @incursions lists regional waves and their leaders. @npcs finds people; @dungeons finds dungeon portals appropriate to your level."
     };
 
     private bool HandleConversationCommand(Connection client, string text)

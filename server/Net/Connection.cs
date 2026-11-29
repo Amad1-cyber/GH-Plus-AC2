@@ -59,6 +59,10 @@ internal sealed class Connection
     public SavedCharacter? Playing { get; set; }
 
     public HashSet<uint> ReportedMessages { get; } = new();
+    public SceneLifetimes SceneLifetimes { get; } = new();
+    public ulong MusicInstrument { get; set; }
+    public uint MusicBehavior { get; set; }
+    public float NextMusic { get; set; }
 
     /// <summary>Data records the game has asked for (type, id), each logged once.</summary>
     public HashSet<(uint Type, uint Id)> ReportedDataRequests { get; } = new();
@@ -142,13 +146,15 @@ internal sealed class Connection
             msg.write(data);
         }
 
+        var payload = SceneLifetimes.Rewrite(buffer.ToArray());
+        if (payload.Length == 0) return;
         _orderingStamps.TryGetValue(msg.orderingType, out var stamp);
         stamp++;
         var blob = new NetBlob
         {
             blobId = new(msg.blobFlags, msg.orderingType, stamp, _blobSeq),
             queueId = msg.queueId,
-            payload = buffer.ToArray()
+            payload = payload
         };
         blob.fragmentize();
         foreach (var frag in blob.frags.Values)

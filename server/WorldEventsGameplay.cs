@@ -84,6 +84,7 @@ internal sealed partial class GameServer
         if (Events.Current(Today) is { } chapter) SayLong(client, $"[Kingsland] Chapter {chapter.Number}: {chapter.Title}. {chapter.Text}");
         if (_raid is { } raid) client.Send(Script2002.Chat($"[Kingsland] Right now {raid.Band} are raiding {raid.Town.Name}.", 8));
         if (_boss is { } boss) client.Send(Script2002.Chat($"[Kingsland] Right now a {boss.Name} roams {boss.Where}.", 8));
+        if (_incursion is { } incursion) client.Send(Script2002.Chat($"[Kingsland] {incursion.Plan.Title} is under way at {incursion.Plan.Region}, wave {incursion.Wave}/{incursion.Plan.Waves.Length + 1}. @incursions shows its progress.", 8));
         if (!withTimes) return;
         string In(float at) => float.IsFinite(at) && at < float.MaxValue ? $"in about {Math.Max(1, Math.Ceiling((at - Elapsed) / 60)):0} minutes" : "not at all";
         var parts = new List<string>();
@@ -98,6 +99,7 @@ internal sealed partial class GameServer
     private void TickWorldEvents(float elapsed)
     {
         if (_world is null) return;
+        TickIncursions(elapsed);
         var events = Events;
         if (float.IsNaN(_nextRaidAt)) _nextRaidAt = events.Raids is { } r && events.Towns.Count > 0 ? elapsed + r.FirstAfterMinutes * 60 : float.MaxValue;
         if (float.IsNaN(_nextBossAt)) _nextBossAt = events.Bosses is { } b && events.Towns.Count > 0 ? elapsed + b.FirstAfterMinutes * 60 : float.MaxValue;

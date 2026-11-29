@@ -10,7 +10,7 @@
     <Product>MOD-AC2S server</Product>
     <AssemblyTitle>MOD-AC2S server</AssemblyTitle>
     <Description>The MOD-AC2S game server for Asheron's Call 2: Fallen Kings, with the online-world bridge</Description>
-    <VersionPrefix>0.4.40</VersionPrefix>
+    <VersionPrefix>0.4.44</VersionPrefix>
     <BuildNumber Condition="'$(BuildNumber)' == ''">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\build.number').Trim())</BuildNumber>
     <FileVersion>$(VersionPrefix).$(BuildNumber)</FileVersion>
     <InformationalVersion>$(VersionPrefix)+build.$(BuildNumber)</InformationalVersion>
@@ -28,6 +28,10 @@
   <ItemGroup>
     <InternalsVisibleTo Include="NpcTests" />
     <InternalsVisibleTo Include="GlyphReplay" />
+    <InternalsVisibleTo Include="DeathReplay" />
+    <InternalsVisibleTo Include="CombatMusicReplay" />
+    <InternalsVisibleTo Include="PlayerCombatReplay" />
+    <InternalsVisibleTo Include="ContentReplay" />
     <InternalsVisibleTo Include="CraftingReplay" />
     <InternalsVisibleTo Include="AdvancedReplay" />
     <InternalsVisibleTo Include="Grade2Replay" />
@@ -40,5 +44,7 @@
     <None Update="content\glyphs.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="content\updates.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="content\pvp.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="content\couriers.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="content\incursions.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

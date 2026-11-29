@@ -87,7 +87,9 @@ internal sealed class MainForm : Form
     private readonly EditorSequence _editorSequence = new();
     private WorldEditorForm? _worldEditor;
     private bool _editorPrompt;
-    private ConnectionProgressForm? _connectionProgress;
+    // The connection's progress, in the main window where the artwork is (0.4.44: no separate window).
+    private readonly ConnectionProgressView _connectionProgress = new() { Dock = DockStyle.Fill };
+    private static readonly string[] ConnectionSteps = ["Client files", "Server startup", "Authentication", "Client data exchange", "Character list"];
 
     public MainForm(bool autoPlay = false)
     {
@@ -167,11 +169,48 @@ internal sealed class MainForm : Form
         finally { _editorPrompt = false; }
     }
 
+    /// <summary>Started with <c>--online</c> (the sign-in shortcut): open Kingsland online once the window is up.</summary>
+    [System.ComponentModel.Browsable(false), System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal bool AutoOnline { get; set; }
+
     protected override async void OnShown(EventArgs e)
     {
         base.OnShown(e);
         ActiveControl = _log; // no highlighted text box on opening
-        if (_autoPlay) await PlayNowAsync();
+        if (AutoOnline) await KeepOnlineAsync();
+        else if (_autoPlay) await PlayNowAsync();
+    }
+
+    /// <summary>
+    /// <c>--online</c> (0.4.44, your "we want that online all the time"): starts the server and opens Kingsland at
+    /// www.mod-ac2.net without asking again (turning on "Always online" in Settings asked once). The world stays online while
+    /// this PC is on and signed in; around the clock without this PC needs the cloud world.
+    /// </summary>
+    private async Task KeepOnlineAsync()
+    {
+#if OPEN_EDITION
+        Log("Starting online at sign-in is for Kingsland's own address (the Mod-AC2 edition).", LogKind.Dim);
+        await Task.CompletedTask;
+#else
+        if (_busy || _onlineHost.IsOpen) return;
+        SetBusy(true);
+        _work = new CancellationTokenSource();
+        try
+        {
+            if (!await EnsureServerAsync()) return;
+            var link = await _onlineHost.OpenAsync((int)_port.Value, line => Post(() => Log(line, LogKind.Dim)),
+                text => Post(() => SetOnlineStatus(text, Palette.Silver)), _work.Token);
+            _linkOut.Text = link;
+            Log($"Kingsland is online at {TunnelLink.SiteHost} (opened at sign-in).", LogKind.Good);
+            SetOnlineStatus($"Online at {TunnelLink.SiteHost}.", Palette.Gold);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log("Could not open Kingsland online: " + ex.Message, LogKind.Bad);
+            _onlineHost.Close();
+        }
+        finally { SetBusy(false); }
+#endif
     }
 
     // ---------- layout ----------
@@ -186,8 +225,13 @@ internal sealed class MainForm : Form
         var main = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, RowCount = 1 };
         main.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 56));
         main.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 44));
-        main.Controls.Add(new LauncherArtwork { Dock = DockStyle.Fill, MinimumSize = new Size(0, 400),
-            Margin = new Padding(0, 0, 18, 0) }, 0, 0);
+        // The artwork's place also shows the connection's progress while Play connects (0.4.44: no separate window).
+        var stage = new Panel { Dock = DockStyle.Fill, MinimumSize = new Size(0, 400), Margin = new Padding(0, 0, 18, 0) };
+        var artwork = new LauncherArtwork { Dock = DockStyle.Fill };
+        stage.Controls.Add(_connectionProgress);
+        stage.Controls.Add(artwork);
+        _connectionProgress.VisibleChanged += (_, _) => artwork.Visible = !_connectionProgress.Visible;
+        main.Controls.Add(stage, 0, 0);
         var actions = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, Margin = Padding.Empty };
         actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         main.Controls.Add(actions, 1, 0);
@@ -202,7 +246,12 @@ internal sealed class MainForm : Form
         _play.Margin = new Padding(3);
         _play.Dock = DockStyle.Fill;
         quick.Controls.Add(_play, 0, 0);
-        quick.Controls.Add(new Label { Text = "Start your server and launch the game.", AutoSize = true,
+#if OPEN_EDITION
+        const string playText = "Start your server and launch the game.";
+#else
+        const string playText = "Start your server and join Kingsland through www.mod-ac2.net (password under Play with friends).";
+#endif
+        quick.Controls.Add(new Label { Text = playText, AutoSize = true,
             Anchor = AnchorStyles.Left, Margin = new Padding(3, 6, 3, 3) }, 0, 1);
         var chips = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, 4, 0, 0), Anchor = AnchorStyles.Left };
         foreach (var chip in new[] { _chipGame, _chipServer })
@@ -274,6 +323,34 @@ internal sealed class MainForm : Form
         AddRow(server, "Arguments", _serverArgs);
         AddRow(server, "", new Panel { Height = 0 }, _start);
         AddNote(server, _serverStatus);
+#if !OPEN_EDITION
+        // Always online (0.4.44): a Windows sign-in shortcut starts this program with --online.
+        var alwaysState = new Label { AutoSize = true, ForeColor = Palette.Silver, MaximumSize = new Size(520, 0) };
+        var alwaysOn = new GoldButton("Turn on");
+        var alwaysOff = new GoldButton("Turn off");
+        void ShowAlways() => alwaysState.Text = Shortcuts.OnlineAtSignIn
+            ? $"On: Kingsland opens online at {TunnelLink.SiteHost} whenever you sign in to Windows."
+            : "Off: the world is online only while you host it or play.";
+        alwaysOn.Click += (_, _) =>
+        {
+            var sure = MessageBox.Show(this, $"Whenever you sign in to Windows, {AppInfo.Name} will start minimized, start the server and " +
+                $"open Kingsland to the internet at {TunnelLink.SiteHost}, without asking each time. Players can then join while this PC is on." +
+                "\n\nTurn this on?", AppInfo.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+            if (sure != DialogResult.Yes) return;
+            try { Shortcuts.SetOnlineAtSignIn(true); Log("Always online is on: Kingsland opens online at each Windows sign-in.", LogKind.Good); }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or COMException)
+            { Log("Could not turn on Always online: " + ex.Message, LogKind.Bad); }
+            ShowAlways();
+        };
+        alwaysOff.Click += (_, _) =>
+        {
+            try { Shortcuts.SetOnlineAtSignIn(false); Log("Always online is off.", LogKind.Good); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log("Could not turn off Always online: " + ex.Message, LogKind.Bad); }
+            ShowAlways();
+        };
+        ShowAlways();
+        AddRow(server, "Always online", alwaysState, alwaysOn, alwaysOff);
+#endif
 
         var hostTools = AddGroup(_settingsPanel, "Host controls");
         _hostAction.SetItems(["Players", "Broadcast", "Send home", "Kick", "Teleport", "Ban", "Unban", "Bans", "Reset character", "Password reset"]);
@@ -611,9 +688,7 @@ internal sealed class MainForm : Form
     {
         if (_busy) return;
         SetBusy(true);
-        _connectionProgress?.Close();
-        _connectionProgress = new("Client files", "Server startup", "Authentication", "Client data exchange", "Character list");
-        _connectionProgress.Show(this);
+        _connectionProgress.Start(ConnectionSteps);
         try
         {
             _connectionProgress.Set("Client files", 1, "Checking native archives");
@@ -635,8 +710,15 @@ internal sealed class MainForm : Form
             if (!await EnsureServerAsync()) { _connectionProgress.Fail("The world did not become ready. See Activity."); return; }
             _connectionProgress.Set("Server startup", 100, "Server is listening");
             _connectionProgress.Set("Authentication", 1, "Waiting for the game's login handshake");
+#if OPEN_EDITION
             Log("Server is ready. Launching the game...", LogKind.Good);
             if (!LaunchGameAt("127.0.0.1", (int)_port.Value)) _connectionProgress.Fail("The game could not start. See Activity.");
+#else
+            // Through www.mod-ac2.net, like every other player: the world opens online if it is not yet, then the game joins
+            // through the site's bridge.
+            Log($"Server is ready. Joining through {TunnelLink.SiteHost}...", LogKind.Good);
+            if (!await PlayThroughSiteAsync()) _connectionProgress.Fail($"The game could not join through {TunnelLink.SiteHost}. See Activity.");
+#endif
         }
         catch (Exception ex)
         {
@@ -717,8 +799,15 @@ internal sealed class MainForm : Form
         }
 
         var full = Path.GetFullPath(path);
+#if OPEN_EDITION
+        var bind = SelectedIp?.ToString() ?? "0.0.0.0";
+#else
+        // Kingsland is reached only through www.mod-ac2.net (0.4.41, your "fix server to only use www.mod-ac2.net"): the server
+        // listens on this PC alone, and the site's bridge (and your own Play, through it) reaches it here. No direct LAN entry.
+        const string bind = "127.0.0.1";
+#endif
         var args = _serverArgs.Text
-            .Replace("{ip}", SelectedIp?.ToString() ?? "0.0.0.0")
+            .Replace("{ip}", bind)
             .Replace("{port}", port.ToString())
             .Replace("{gamedir}", _gameDir.Text.Trim())
             .Replace("{worlddir}", WorldCopy.Resolve(_gameDir.Text.Trim(), WorldCopy.DefaultDirectory));
@@ -1064,6 +1153,55 @@ internal sealed class MainForm : Form
         }
     }
 
+#if !OPEN_EDITION
+    /// <summary>
+    /// Play through www.mod-ac2.net (0.4.41): opens the world online when it is not, then joins it through the site's bridge
+    /// with the account and the Password box. Your own account has characters and, the first time, no password: as the host,
+    /// the launcher allows it to choose one (password reset) and joins again, so the password you typed becomes its password.
+    /// </summary>
+    private async Task<bool> PlayThroughSiteAsync()
+    {
+        var account = _account.Text.Trim();
+        var password = _joinPassword.Text;
+        if (password.Length < 6)
+        {
+            Log($"Play goes through {TunnelLink.SiteHost}: type your password (6 or more characters) in Password under Play with " +
+                "friends, then press Play. The first time, it becomes your account's password.", LogKind.Bad);
+            return false;
+        }
+        _work ??= new CancellationTokenSource();
+        if (!_onlineHost.IsOpen)
+        {
+            var link = await _onlineHost.OpenAsync((int)_port.Value, line => Post(() => Log(line, LogKind.Dim)),
+                text => Post(() => SetOnlineStatus(text, Palette.Silver)), _work.Token);
+            _linkOut.Text = link;
+            SetOnlineStatus($"Online at {TunnelLink.SiteHost}.", Palette.Gold);
+        }
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                var port = await _onlineGuest.JoinAsync(_linkOut.Text, (int)_port.Value, account, password,
+                    line => Post(() => Log(line, LogKind.Dim)), _work.Token);
+                Log($"Joined through {TunnelLink.SiteHost}; the game uses the bridge on 127.0.0.1, UDP {port}.", LogKind.Good);
+                return LaunchGameAt("127.0.0.1", port);
+            }
+            catch (Exception ex) when (attempt == 0 && ex.Message.Contains("no password yet", StringComparison.OrdinalIgnoreCase) && ServerRunning)
+            {
+                Log($"Your account '{account}' has no password on this world yet: allowing it to choose one now (you are the host).", LogKind.Dim);
+                _server!.StandardInput.WriteLine($"password reset {account}");
+                _server.StandardInput.Flush();
+                await Task.Delay(1500);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Log($"Could not join through {TunnelLink.SiteHost}: {ex.Message}", LogKind.Bad);
+                return false;
+            }
+        }
+    }
+#endif
+
     private async Task JoinAndPlayAsync()
     {
         if (_busy) return;
@@ -1195,7 +1333,8 @@ internal sealed class MainForm : Form
     }
 
     /// <summary>Renders the window to an image without showing it on screen (for checking the design).</summary>
-    public void SaveSnapshot(string path, bool withSettings, int clientHeight = 0, bool withActivity = false, bool withHostControls = false)
+    public void SaveSnapshot(string path, bool withSettings, int clientHeight = 0, bool withActivity = false, bool withHostControls = false,
+        bool withConnecting = false)
     {
         StartPosition = FormStartPosition.Manual;
         Location = new Point(-32000, -32000);
@@ -1203,6 +1342,14 @@ internal sealed class MainForm : Form
         Show();
         if (withSettings || withHostControls) ShowSettings(true);
         if (withActivity) ShowActivity(true);
+        if (withConnecting)
+        {
+            // A connection under way, where the artwork is (as Play shows it).
+            _connectionProgress.Start(ConnectionSteps);
+            _connectionProgress.Set("Client files", 100, "The installed game's own files");
+            _connectionProgress.Set("Server startup", 100, "Server is listening");
+            _connectionProgress.Set("Authentication", 40, "Waiting for the game's login handshake");
+        }
         if (clientHeight > 0)
         {
             MinimumSize = Size.Empty; // lets a test squeeze the window further than a person could

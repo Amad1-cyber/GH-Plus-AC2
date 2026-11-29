@@ -7,6 +7,21 @@ internal sealed partial class GameServer
     private void Relocate(Connection client, Placement destination)
     {
         var character = client.Playing!;
+        StopMusic(client);
+        // End the old interaction before tearing down its scene. In particular a recall
+        // must not leave a corpse window or a merchant pointing into the previous landblock.
+        foreach (var corpse in _corpseLoot.Where(p => p.Value.Owner == character.Id))
+            client.Send(Script2002.ClosedLoot(corpse.Key));
+        client.ShopActor = 0; client.ShopExpiresAt = 0;
+        client.ProtectedUntil = Elapsed + CreatureAggression.ArrivalGrace;
+        // Existing pursuers must also release this character. The perception check
+        // respects arrival protection, but an already assigned target bypasses it.
+        if (_world is not null)
+            foreach (var pursuer in _world.Population.Actors.Values.Where(a => a.IsCreature && a.Attacker == character.Id))
+            {
+                pursuer.Attacker = 0;
+                pursuer.NextAggroCheck = client.ProtectedUntil;
+            }
         if (destination.Cell >> 16 != Position(character).Cell >> 16) client.TeleportStamp++;
         else client.ForceStamp++;
         client.PositionStamp++;
@@ -80,6 +95,7 @@ internal sealed partial class GameServer
         if (PickupGroundItem(client, id)) return;
         if (_world is null || !_world.Population.Actors.TryGetValue(id, out var actor) || !client.Visible.Contains(id))
         { client.Send(Script2002.Chat("That world object is not available.")); return; }
+        if (_deathCorpses.ContainsKey(id)) { OpenCorpse(client, actor); return; }
         if (character.Health == 0) { client.Send(Script2002.Chat("You cannot use world objects while dead.")); return; }
         if (WorldPopulation.Distance(Position(character), actor.At) > (actor.IsNpc ? 8 : 4))
         { client.Send(Script2002.Chat(actor.IsNpc

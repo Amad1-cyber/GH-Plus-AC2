@@ -64,6 +64,13 @@ internal static class NpcLifeScenario
             .ToList();
         var vendorNames = life.Shops.Select(s => s.Vendor).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var giverNames = hunts.Select(h => h.Giver).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var courierNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var courierFile = Path.Combine(Path.GetDirectoryName(worldPath)!, "couriers.json");
+        if (File.Exists(courierFile))
+        {
+            using var couriers = JsonDocument.Parse(File.ReadAllText(courierFile));
+            foreach (var q in couriers.RootElement.EnumerateArray()) if (S(q, "giver") is { } name) courierNames.Add(name);
+        }
         // People of the reference catalog with nothing to tell of their own: what they say comes from npc-life.json.
         var quiet = world.RootElement.GetProperty("npcCatalog").EnumerateArray()
             .GroupBy(r => Regex.Replace(S(r, "name") ?? "", @"\s*\[[A-Za-z]{1,4}\]", "").Trim(), StringComparer.OrdinalIgnoreCase)
@@ -103,7 +110,8 @@ internal static class NpcLifeScenario
             // Someone near the arrival point may already have greeted; greetings are at least greetGapSeconds apart.
             var greeted = client.WaitFor(() => Chats().Any(t => t.StartsWith($"{resident.Name} says, \"")), life.GreetGapSeconds + 2);
             var greeting = Chats().FirstOrDefault(t => t.StartsWith($"{resident.Name} says, \""));
-            var expected = life.GreetingsFor("Arwic").Select(l => $"{resident.Name} says, \"{NpcLifeContent.Fill(l, "Wanderer", resident.Name, "Arwic")}\"").ToHashSet();
+            var greetingLines = courierNames.Contains(resident.Name) ? life.GiverGreetings : life.GreetingsFor("Arwic");
+            var expected = greetingLines.Select(l => $"{resident.Name} says, \"{NpcLifeContent.Fill(l, "Wanderer", resident.Name, "Arwic")}\"").ToHashSet();
             Check(greeted && greeting is not null && expected.Contains(greeting), $"walking up to {resident.Name}, it greets the player by name: {greeting}");
             var greetedAt = DateTime.UtcNow;
             client.Drain();
@@ -119,7 +127,8 @@ internal static class NpcLifeScenario
             client.Script(Wire.ExamineRequestFunction, Wire.ExamineRequest(resident.Id));
             client.WaitFor(() => Wire.ExamineProfiles(client.Inbox).Any(), 3);
             var profile = Wire.ExamineProfiles(client.Inbox).FirstOrDefault();
-            Check(profile.WellFormed && profile.Texts.Contains("A resident of Kingsland. Double-click to talk."),
+            var description = courierNames.Contains(resident.Name) ? "Has courier work for adventurers. Double-click to ask about it." : "A resident of Kingsland. Double-click to talk.";
+            Check(profile.WellFormed && profile.Texts.Contains(description),
                 $"examined, it says what it is ({string.Join(" | ", profile.Texts?.Skip(1) ?? [])})");
             // Past the pause between greetings, still beside it: the same person does not greet again (not for minutes).
             while (DateTime.UtcNow < greetedAt.AddSeconds(life.GreetGapSeconds + 2.5)) client.Collect(0.5);

@@ -40,6 +40,7 @@ internal sealed partial class GameServer
         foreach (var actor in actors.Values)
             if (client.Visible.Add(actor.Id))
             {
+                client.SceneLifetimes.Track(actor.Id);
                 client.Send(actor.Create());
                 if (actor.IsCreature && actor.Health == 0)
                     client.Send(new RawMessage(0x1006A, OrderingType.VISUAL_ORDERED, Script2002.Build(data =>
@@ -175,6 +176,7 @@ internal sealed partial class GameServer
 
     private void SetCombat(Connection client, bool active)
     {
+        if (active) StopMusic(client);
         if (active && client.Playing!.Health == 0) { client.Send(Script2002.Chat("You cannot fight while dead.")); return; }
         client.Attacking = active;
         SetPlayerMode(client, active ? WeaponMode(client.Playing!) : PeaceMode);
@@ -202,7 +204,7 @@ internal sealed partial class GameServer
     private bool Attack(Connection client, uint skill, out WorldActor? struck)
     {
         struck = null;
-        if (_world is null || client.Playing is not { } character || character.Health == 0) return false;
+        if (_world is null || !client.SceneReady || client.Playing is not { } character || character.Health == 0) return false;
         if (Elapsed < client.StunnedUntil) return false;
         if (Elapsed < client.NextAttack) { if (skill != 0) client.Send(Script2002.Chat("Wait for your previous attack to finish.")); return false; }
         // A duel opponent selected: player against player (DuelGameplay.cs); otherwise only creatures can be attacked.
@@ -243,6 +245,7 @@ internal sealed partial class GameServer
         if (!CombatRules.PlayerHits(character, actor, ratings.Attack, ratings.Defense))
         {
             client.Send(Script2002.Chat($"Your attack misses {actor.Name}.", 2));
+            if (skill == 0) StrikeOffhand(client, character, actor);
             return true;
         }
         var normal = EffectDamage(character.Effects, BalancedPlayerDamage((uint)(8 + character.Level * 2 + (skill == 0 ? 0 : character.Skills.GetValueOrDefault(skill) * 3)) + CraftWeaponBonus(character)));
@@ -254,6 +257,7 @@ internal sealed partial class GameServer
         client.Send(Script2002.Chat(critical ? $"Critical hit! You hit {actor.Name} for {damage} damage." : $"You hit {actor.Name} for {damage} damage.", 2));
         if (actor.Health == 0) DefeatCreature(client, character, actor);
         else struck = actor;
+        if (skill == 0 && actor.Health > 0) StrikeOffhand(client, character, actor);
         if (skill != 0 && definition is not null) AreaAttack(client, character, definition, actor, normal);
         return true;
     }
@@ -355,16 +359,17 @@ internal sealed partial class GameServer
     private void KillPlayer(Connection client, SavedCharacter character, string killer, bool vitae = true)
     {
         character.Health = 0;
+        var protectedDeath = DropDeathEquipment(client, character);
         client.Effects.Clear();
         PlayerDied(client);
         client.Send(Script2002.Chat("You have died. Use Resurrect to return to your lifestone."));
         client.Send(new RawMessage(0x1006B, OrderingType.PRIVATE_ORDERED,
             Script2002.Build(data => { data.Write(0x117u); data.Write(1u); })));
         AnnounceDeath(client, $"You were defeated by {killer}.");
-        if (!vitae)
+        if (!vitae || protectedDeath)
         {
             // Kingsland's rule: a death at another player's hands costs no vitae.
-            client.Send(Script2002.Chat("A death at another player's hands costs no vitae.", 8));
+            if (!protectedDeath) client.Send(Script2002.Chat("A death at another player's hands costs no vitae.", 8));
             Script2002.SendVitals(client, character);
             _characters.Save();
             Log.Info($"{character.Name} was defeated by {killer} (no vitae lost).");
@@ -417,6 +422,7 @@ internal sealed partial class GameServer
         foreach (var client in _clients.Values.Where(c => c.Playing is not null && c.SceneReady))
         {
             // Inventory initialization and level rewards also replace the repository; restore live UI/recharge metadata.
+            TickMusic(client);
             if (client.Playing!.SkillDisplayNeedsRefresh) SendSkills(client);
             if (elapsed >= client.NextScene) RefreshScene(client);
             if (client.Attacking && elapsed >= client.NextAttack) Attack(client);
@@ -427,7 +433,9 @@ internal sealed partial class GameServer
             }
         }
         var gone = new List<ulong>();
-        foreach (var actor in _world.Population.Actors.Values.Where(a => a.IsCreature))
+        // Death can add a recoverable corpse; enumerate this tick's creatures independently
+        // of those population changes, so a lethal creature blow cannot terminate the world loop.
+        foreach (var actor in _world.Population.Actors.Values.Where(a => a.IsCreature).ToArray())
         {
             if (actor.Health == 0)
             {
@@ -486,7 +494,7 @@ internal sealed partial class GameServer
             { actor.Attacker = 0; continue; }
             var distance = WorldPopulation.Distance(Position(character), actor.At);
             // The leash applies at every distance: standing beside a pursuer outside its home cannot pin it there.
-            if (CreatureAggression.BeyondLeash(actor) || distance > 25 ||
+            if (CreatureAggression.BeyondLeash(actor) || distance > CreatureAggression.PursuitDistance ||
                 DungeonCells.SameDungeon(actor.At.Cell, Position(character).Cell) &&
                 !_world.Population.Dungeons.Sees(actor.At.Cell, Position(character).Cell))
             { actor.Attacker = 0; actor.NextAggroCheck = elapsed + 3; continue; }
@@ -494,7 +502,7 @@ internal sealed partial class GameServer
             {
                 // Out of reach: too far, past its leash, or somewhere it cannot walk to (indoors from outdoors, another
                 // dungeon, or a room of its dungeon it cannot see).
-                if (distance > 25 || CreatureAggression.BeyondLeash(actor) ||
+                if (distance > CreatureAggression.PursuitDistance || CreatureAggression.BeyondLeash(actor) ||
                     !MoveCreature(actor, Position(character), Math.Min(1.25f, distance - 3.5f), chasing: true))
                 { actor.Attacker = 0; continue; }
                 actor.NextAttack = elapsed + 0.5f;

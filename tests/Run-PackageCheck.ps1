@@ -6,6 +6,8 @@ param(
 )
 # The package for another PC must hold the program and nothing of this PC's own, and it must run from wherever it is unpacked.
 $ErrorActionPreference = 'Stop'
+$DistDir = [IO.Path]::GetFullPath($DistDir)
+$WorkDir = [IO.Path]::GetFullPath($WorkDir)
 $project = Split-Path -Parent $PSScriptRoot
 $failed = 0
 function Check([bool]$ok, [string]$what) { if ($ok) { Write-Output "PASS  $what" } else { Write-Output "FAIL  $what"; $script:failed++ } }

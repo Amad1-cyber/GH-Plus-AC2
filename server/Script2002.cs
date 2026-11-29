@@ -219,7 +219,8 @@ internal static class Script2002
         data.Write(held ? 0xA2u : 0u); data.Write(item.InstanceFor(owner)); data.Write((ushort)0);
         if (held) {
             data.Write(0x40000001u); data.Write(1u); data.Write(0x4000000Au); data.Write(1f); data.Write(0f);
-            data.Write(owner.Id); data.Write(item.Hand); data.Write(owner.Instance); data.Write((ushort)0);
+            data.Write(owner.Id); data.Write(item.Equipped == 0x80 ? (item.Secondary != 0 ? item.Secondary : 2u) : item.Hand);
+            data.Write(owner.Instance); data.Write((ushort)0);
         }
         data.Write(0UL);
         // The weenie description's fields come in the order of its flags: entity, name, icon (0x10), container (0x20) or

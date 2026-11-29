@@ -10,8 +10,10 @@ namespace MODAC2.Server;
 /// </summary>
 internal static class CreatureAggression
 {
-    /// <summary>Never notice from further than the distance at which a chase is given up (25 m), or the creature would give up the moment it started.</summary>
-    public const float NoticeCap = 24f;
+    /// <summary>Native perception still applies, with a wider upper bound for alert creatures.</summary>
+    public const float NoticeCap = 48f;
+    /// <summary>The gap a pursuer tolerates; its native home leash still ends a chase.</summary>
+    public const float PursuitDistance = 60f;
 
     /// <summary>A creature only starts a fight with a player whose level is at least its own level minus this.</summary>
     public const uint LevelMargin = 2;

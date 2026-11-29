@@ -9,6 +9,8 @@ using MODAC2.Server;
 
 var failures = 0;
 void Check(bool ok, string text) { Console.WriteLine($"{(ok ? "PASS" : "FAIL")}  {text}"); if (!ok) failures++; }
+SceneLifetimeChecks.Run(Check);
+CharacterSaveChecks.Run(Check);
 await TunnelFrameChecks.Run(Check);
 var hostileList = new byte[24];
 BitConverter.GetBytes((uint)NetPacket.Flag.NAK).CopyTo(hostileList, 4);
@@ -49,6 +51,11 @@ Check(CombatRules.PlayerHitChance(hero, enemy) > chance, "raising the matching a
 Check(CombatRules.PlayerHitChance(hero, enemy, 12, 13) == chance, "raising melee rating does not improve missile hit chance");
 enemy.At = enemy.At with { X = 25 };
 Check(CreatureAggression.BeyondLeash(enemy) && !CreatureAggression.AtHome(enemy), "leash and home checks use the creature's spawn position");
+enemy.At = enemy.SpawnAt; enemy.Health = 100; enemy.Perception = 100;
+Check(CreatureAggression.WouldAttack(enemy, hero, 30) && !CreatureAggression.WouldAttack(enemy, hero, 49),
+    "alert creatures notice players beyond 24 metres but never beyond the 48 metre cap");
+enemy.Perception = 15;
+Check(!CreatureAggression.WouldAttack(enemy, hero, 16), "wider notice preserves a creature's shorter native perception");
 
 using (var receiving = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
 using (var sending = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))

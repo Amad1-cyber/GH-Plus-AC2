@@ -66,10 +66,12 @@ internal sealed partial class GameServer
         var range = _world?.Population.Skills.TryGetValue(skill, out var definition) == true ? Math.Max(3f, definition.Range) : 3f;
         if (WorldPopulation.Distance(Position(character), Position(foe)) > range)
         { client.Send(Script2002.Chat("Your opponent is out of range.")); client.Attacking = false; return true; }
-        client.NextAttack = Elapsed + AttackInterval(character);
         var mode = WeaponMode(character);
-        if (client.CombatMode != mode) SetPlayerMode(client, mode);
         var behavior = skill != 0 && _world?.Population.Skills.TryGetValue(skill, out var active) == true && active.Behavior != 0 ? active.Behavior : BasicBehavior(mode);
+        if (_world?.Population.Animations.Supports(Appearance.Find(character.Species, character.Sex)!.Visual, mode, behavior) != true)
+        { client.Attacking = false; client.Send(Script2002.Chat("Equip a weapon that supports this attack before using it.")); return true; }
+        client.NextAttack = Elapsed + AttackInterval(character);
+        if (client.CombatMode != mode) SetPlayerMode(client, mode);
         BroadcastPlayer(client, AttackStory(character, ++client.BehaviorStamp, behavior, foe.Id, skill));
         attacked = true;
         var ratings = CombatRatings(mode);
@@ -77,17 +79,22 @@ internal sealed partial class GameServer
         {
             client.Send(Script2002.Chat($"Your attack misses {foe.Name}.", 2));
             foeClient.Send(Script2002.Chat($"{character.Name} misses you.", 2));
-            return true;
         }
-        var normal = EffectDamage(character.Effects, BalancedPlayerDamage((uint)(8 + character.Level * 2 + (skill == 0 ? 0 : character.Skills.GetValueOrDefault(skill) * 3)) + CraftWeaponBonus(character)));
-        var critical = RollCritical(false);
-        var full = critical ? CriticalHits.Damage(normal) : normal;
-        var blow = Math.Min(foe.Health - 1, ArmourRule.Reduce(full, ArmourOf(foe)));
-        foe.Health -= blow;
-        Script2002.SendVitals(foeClient, foe);
-        client.Send(Script2002.Selection(foe.Id, foe.Health, foe.HealthCap, foe.Vigor, foe.VigorCap));
-        client.Send(Script2002.Chat($"{(critical ? "Critical hit! " : "")}You hit {foe.Name} for {blow} damage.", 2));
-        foeClient.Send(Script2002.Chat($"{character.Name} {(critical ? "critically hits" : "hits")} you for {blow} damage.", 2));
+        else
+        {
+            var normal = EffectDamage(character.Effects, BalancedPlayerDamage((uint)(8 + character.Level * 2 + (skill == 0 ? 0 : character.Skills.GetValueOrDefault(skill) * 3)) + CraftWeaponBonus(character)));
+            var critical = RollCritical(false);
+            var full = critical ? CriticalHits.Damage(normal) : normal;
+            var blow = Math.Min(foe.Health - 1, ArmourRule.Reduce(full, ArmourOf(foe)));
+            foe.Health -= blow;
+            ShowPlayerDamage(foeClient, character.Id, -(int)blow);
+            Script2002.SendVitals(foeClient, foe);
+            client.Send(Script2002.Selection(foe.Id, foe.Health, foe.HealthCap, foe.Vigor, foe.VigorCap));
+            client.Send(Script2002.Chat($"{(critical ? "Critical hit! " : "")}You hit {foe.Name} for {blow} damage.", 2));
+            foeClient.Send(Script2002.Chat($"{character.Name} {(critical ? "critically hits" : "hits")} you for {blow} damage.", 2));
+            _positionsChanged = true;
+        }
+        if (skill == 0) StrikeOffhandPlayer(client, character, foeClient, healthFloor: 1);
         if (foe.Health <= 1) EndDuel(duel, character, $"{foe.Name} yields");
         return true;
     }

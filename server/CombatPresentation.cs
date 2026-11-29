@@ -49,6 +49,8 @@ internal sealed partial class GameServer
     private static uint WeaponMode(SavedCharacter c)
     {
         var weapon = c.Items.FirstOrDefault(i => i.Equipped == 0x40);
+        if (OffhandWeapon(c) is not null && weapon?.Implement is > 0 &&
+            weapon.CombatMode is not (0x41000010 or 0x41000011 or 0x41000015)) return 0x4100000E;
         return weapon?.CombatMode is > 0 ? weapon.CombatMode : weapon?.Implement switch
         {
             4 or 0x8000 => 0x41000010, 0x1000 => 0x41000015,
@@ -151,6 +153,7 @@ internal sealed partial class GameServer
     }
     private void PlayerDied(Connection client)
     {
+        StopMusic(client);
         client.Attacking = false; client.CombatMode = DeadMode;
         BroadcastPlayer(client, Behavior(client.Playing!.Id, client.Playing.Instance, ++client.BehaviorStamp, DeathBehavior, DeadMode, locked: true));
         client.Send(Script2002.Call(0x8204001B, Script2002.Build(w => Script2002.Integer(w, 0))));

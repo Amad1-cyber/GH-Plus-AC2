@@ -215,16 +215,16 @@ internal sealed class HeaderBanner : Control
         TextRenderer.DrawText(g, AppInfo.Name, title, new Point(left, 10), Palette.Gold, TextFormatFlags.NoPadding);
         TextRenderer.DrawText(g, "Asheron's Call 2: Fallen Kings", subtitle, new Point(left, 49), Palette.Silver,
             TextFormatFlags.NoPadding);
-        // The world's name and its makers' initials under the game's title (your request, 0.4.38).
+        // Under the game's title: the makers' line, then the world's name (your request, 0.4.41); the open edition shows the
+        // world's name alone (no personal details in anything public: Makers.cs is not exported).
         using (var world = new Font("Segoe UI Semibold", 9F))
         {
-            const string place = "Kingsland";
-            TextRenderer.DrawText(g, place, world, new Point(left, 65), Palette.Gold, TextFormatFlags.NoPadding);
-#if !OPEN_EDITION
-            // Initials stay out of the public open edition (no personal details in anything public): Makers.cs is not exported.
-            var placeWidth = TextRenderer.MeasureText(g, place, world, Size.Empty, TextFormatFlags.NoPadding).Width;
-            TextRenderer.DrawText(g, "·  " + Makers.Initials, subtitle, new Point(left + placeWidth + 7, 65), Palette.Silver, TextFormatFlags.NoPadding);
+            var x = left;
+#if HAS_MAKERS && !OPEN_EDITION
+            TextRenderer.DrawText(g, Makers.Line, subtitle, new Point(x, 65), Palette.Silver, TextFormatFlags.NoPadding);
+            x += TextRenderer.MeasureText(g, Makers.Line, subtitle, Size.Empty, TextFormatFlags.NoPadding).Width; // "…server of :Kingsland"
 #endif
+            TextRenderer.DrawText(g, "Kingsland", world, new Point(x, 65), Palette.Gold, TextFormatFlags.NoPadding);
         }
 
         // The version number and the build count, where they cannot be missed.

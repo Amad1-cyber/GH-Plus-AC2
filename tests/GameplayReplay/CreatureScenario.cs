@@ -2,7 +2,7 @@ namespace GameplayReplay;
 
 /// <summary>
 /// How a creature behaves around a player. A creature that is shot from a distance closes in on its attacker one report
-/// at a time; once the attacker is more than 25 m away it gives up and walks back to its spawn point and stays there; and a
+/// at a time; once the attacker is beyond the pursuit limit it gives up and walks back to its spawn point and stays there; and a
 /// creature that is killed leaves a corpse that is removed after about 30 s, when a new one (a new instance, at the spawn
 /// point, with full health and no loot) takes its place.
 /// </summary>
@@ -56,8 +56,14 @@ internal static class CreatureScenario
         {
             var k = chaser;
             var standX = k.X + start;
-            float FromMe(float x, float y) => MathF.Sqrt((x - standX) * (x - standX) + (y - k.Y) * (y - k.Y));
-            float FromHome(float x, float y) => MathF.Sqrt((x - k.X) * (x - k.X) + (y - k.Y) * (y - k.Y));
+            float Distance((uint Cell, float X, float Y, float Z) report, float x)
+            {
+                var dx = report.X - x + ((int)(report.Cell >> 24) - (int)(k.Cell >> 24)) * 160f;
+                var dy = report.Y - k.Y + ((int)((report.Cell >> 16) & 255) - (int)((k.Cell >> 16) & 255)) * 160f;
+                return MathF.Sqrt(dx * dx + dy * dy);
+            }
+            float FromMe((uint Cell, float X, float Y, float Z) report) => Distance(report, standX);
+            float FromHome((uint Cell, float X, float Y, float Z) report) => Distance(report, k.X);
             List<(uint Cell, float X, float Y, float Z)> Reports() => Wire.PositionsOf(c.Inbox, k.Iid).ToList();
 
             c.SendPosition(k.Cell, standX, k.Y, k.Z);
@@ -67,20 +73,29 @@ internal static class CreatureScenario
             var reports = Reports();
             Check(closing && Wire.Chats(c.Inbox).All(t => !t.StartsWith("Your target is out of range")),
                 $"shooting a creature from {start:0.#} m makes it move: it sends position reports");
-            Check(reports.Count >= 2 && reports.All(r => r.Cell == k.Cell) &&
-                  FromMe(reports[0].X, reports[0].Y) < start - 0.5f &&
-                  reports.Zip(reports.Skip(1)).All(p => FromMe(p.Second.X, p.Second.Y) < FromMe(p.First.X, p.First.Y)),
-                "each report brings it closer to its attacker: " + string.Join(" > ", reports.Select(r => FromMe(r.X, r.Y).ToString("0.0") + " m")));
+            Check(reports.Count >= 2 && FromMe(reports[0]) < start - 0.5f &&
+                  reports.Zip(reports.Skip(1)).All(p => FromMe(p.Second) < FromMe(p.First)),
+                "each report brings it closer to its attacker: " + string.Join(" > ", reports.Select(r => FromMe(r).ToString("0.0") + " m")));
             if (Wire.Chats(c.Inbox).Any(t => t.Contains(" hits you for "))) Note("the creature landed a blow before the character moved away");
 
-            // The attacker runs 40 m further off. Beyond 25 m the creature gives up and returns to where it was placed.
             c.Script(Wire.LeaveCombatRequest, []);
-            c.SendPosition(k.Cell, standX + 40f, k.Y, k.Z);
-            var home = c.WaitFor(() => Reports() is { Count: > 0 } r && FromHome(r[^1].X, r[^1].Y) <= 0.6f && r.Count > reports.Count, 30);
+            // The old 25 m cutoff would retreat here; the wider pursuit continues until the native leash applies.
+            var beforeWiderChase = Reports().Count;
+            var initialDistance = reports.Count > 0 ? FromHome(reports[^1]) : 0;
+            c.SendPosition(k.Cell, standX + 35f, k.Y, k.Z);
+            Check(c.WaitFor(() => Reports() is { Count: > 0 } r && r.Count >= beforeWiderChase + 2 && FromHome(r[^1]) > initialDistance + 1, 5),
+                "the creature continues pursuing an attacker beyond the former 25 m cutoff");
+            var beforeRetreat = Reports().Count;
+            // Stay beyond the widened 60 m pursuit limit even after the creature's first approach.
+            c.SendPosition(k.Cell, standX + 80f, k.Y, k.Z);
+            var home = c.WaitFor(() => Reports() is { Count: > 0 } r && FromHome(r[^1]) <= 0.6f && r.Count > beforeRetreat, 30);
+            // The server uses a 3D 0.5 m arrival radius; allow its final sub-metre step
+            // after this horizontal 0.6 m observation before checking that it stays idle.
+            if (home) c.Collect(1);
             var all = Reports();
-            Check(home, $"with its attacker {FromMe(k.X, k.Y) + 40f:0} m away the creature walks back to its spawn point (last report {FromHome(all[^1].X, all[^1].Y):0.0} m from it)");
-            var farthest = all.Select((r, i) => (Distance: FromHome(r.X, r.Y), Index: i)).MaxBy(x => x.Distance).Index;
-            var walk = all.Skip(farthest).Select(r => FromHome(r.X, r.Y)).ToList();
+            Check(home, $"with its attacker {start + 80f:0} m away the creature walks back to its spawn point (last report {(all.Count > 0 ? FromHome(all[^1]) : float.NaN):0.0} m from it)");
+            var farthest = all.Count == 0 ? 0 : all.Select((r, i) => (Distance: FromHome(r), Index: i)).MaxBy(x => x.Distance).Index;
+            var walk = all.Skip(farthest).Select(FromHome).ToList();
             Check(walk.Zip(walk.Skip(1)).All(p => p.Second <= p.First + 0.01f),
                 "from its farthest point it walks straight back: " + string.Join(" > ", walk.Select(d => d.ToString("0.0"))));
             var reportCount = all.Count;

@@ -52,6 +52,39 @@ internal static class Shortcuts
         return path;
     }
 
+    /// <summary>
+    /// The sign-in shortcut that starts this program with <c>--online</c> (0.4.44, your "we want that online all the time"):
+    /// whenever you sign in to Windows, the server starts and Kingsland opens at www.mod-ac2.net, minimized.
+    /// </summary>
+    private static string StartupLink =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), AppInfo.Name + " - Kingsland online.lnk");
+
+    public static bool OnlineAtSignIn => File.Exists(StartupLink);
+
+    public static void SetOnlineAtSignIn(bool on)
+    {
+        if (!on) { if (File.Exists(StartupLink)) File.Delete(StartupLink); return; }
+        var type = Type.GetTypeFromProgID("WScript.Shell")
+                   ?? throw new InvalidOperationException("Windows Script Host is not available, so a shortcut cannot be made.");
+        object shell = Activator.CreateInstance(type)!;
+        try
+        {
+            dynamic link = ((dynamic)shell).CreateShortcut(StartupLink);
+            try
+            {
+                link.TargetPath = ProgramPath;
+                link.Arguments = "--online";
+                link.WorkingDirectory = Path.GetDirectoryName(ProgramPath);
+                link.WindowStyle = 7; // minimized
+                link.Description = "Opens Kingsland online at www.mod-ac2.net when you sign in to Windows";
+                link.IconLocation = ProgramPath + ",0";
+                link.Save();
+            }
+            finally { Marshal.FinalReleaseComObject(link); }
+        }
+        finally { Marshal.FinalReleaseComObject(shell); }
+    }
+
     /// <summary>Renames this program's existing desktop shortcut for this version and build. Null if there is none: nothing is created.</summary>
     public static string? UpdateExisting()
     {

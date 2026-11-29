@@ -188,7 +188,13 @@ internal sealed partial class GameServer
         { client.Send(Script2002.Chat("You must be alive to loot a creature.")); return; }
         if (actor.Health != 0 || WorldPopulation.Distance(Position(character), actor.At) > 4)
         { client.Send(Script2002.Chat("Move within four meters of a defeated creature to loot it.")); return; }
-        if (!_corpseLoot.TryGetValue(actor.Id, out var reward) || reward.Owner != character.Id)
+        if (!_corpseLoot.TryGetValue(actor.Id, out var reward))
+        {
+            client.Send(Script2002.OpenedLoot(actor.Id, []));
+            client.Send(Script2002.Chat("This corpse has no items left.", 8));
+            return;
+        }
+        if (reward.Owner != character.Id)
         { client.Send(Script2002.Chat("This creature has no loot available to you.")); return; }
 
         foreach (var item in reward.Items) client.Send(Script2002.CorpseItem(actor, item));
@@ -223,6 +229,10 @@ internal sealed partial class GameServer
         { client.Send(Script2002.ClosedLoot(request.Container)); return; }
         if (request.Function == 0x820E006C)
         { client.Send(Script2002.Chat("Transmuting corpse loot is not implemented.")); return; }
+        if (request.Function == 0x820E000C && !_corpseLoot.ContainsKey(request.Container) && client.Playing is { Health: > 0 } opening &&
+            client.Visible.Contains(request.Container) && _world?.Population.Actors.TryGetValue(request.Container, out var empty) == true &&
+            empty.IsCreature && empty.Health == 0 && WorldPopulation.Distance(Position(opening), empty.At) <= 4)
+        { OpenCorpse(client, empty); return; }
         if (client.Playing is not { } character || character.Health == 0 || request.Player != 0 && request.Player != character.Id ||
             !_corpseLoot.TryGetValue(request.Container, out var reward) || reward.Owner != character.Id ||
             !_world!.Population.Actors.TryGetValue(request.Container, out var actor) || actor.Health != 0 ||
@@ -263,8 +273,8 @@ internal sealed partial class GameServer
                 _world?.Population.HuntQuests.FirstOrDefault(q => q.Id == owned.Quest) is { } collectQuest)
                 UpdateJournal(client, collectQuest);
             if (request.MoveData is not null) PutInBag(character, owned, packSlot);
-            _characters.Save();
             reward.Items.Remove(item);
+            _characters.Save();
             client.Send(Script2002.Item(character, owned));
             // The client's MoveItem_Done removes the original from the corpse list and adds splitItemID to the pack.
             // The new object must exist before that call; the original must still exist until the call has run.
@@ -280,7 +290,7 @@ internal sealed partial class GameServer
             if (request.MoveData is null) client.Send(Script2002.Initialize(character));
             client.Send(Script2002.Chat(collected == 1 ? "Loot collected." : $"Collected {collected} loot items." , 8));
         }
-        if (reward.Items.Count == 0) _corpseLoot.Remove(request.Container);
+        if (reward.Items.Count == 0) { _corpseLoot.Remove(request.Container); FinishDeathCorpse(request.Container); }
     }
 
     private static void RejectLoot(Connection client, LootRequest request, string reason)

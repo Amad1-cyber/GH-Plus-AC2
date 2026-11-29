@@ -14,7 +14,8 @@ internal static class Program
     /// <c>--play</c> starts the server and the game as soon as the window opens (the desktop shortcut uses it).
     /// <c>--make-shortcut</c> puts that shortcut on the desktop and exits; <c>--update-shortcut</c> renames an existing one
     /// for this version and build (nothing happens if there is none).
-    /// <c>--snapshot FILE.png [--settings] [--activity] [--host-controls] [--height N]</c> saves a picture without showing the window;
+    /// <c>--snapshot FILE.png [--settings] [--activity] [--host-controls] [--connecting] [--height N]</c> saves a picture without showing the window
+    /// (<c>--connecting</c>: the connection's progress where the artwork is, as Play shows it);
     /// the exit code is 3 if anything went wrong while drawing it.
     /// </summary>
     [STAThread]
@@ -73,12 +74,15 @@ internal static class Program
             var clientHeight = height >= 0 && height + 1 < args.Length && int.TryParse(args[height + 1], out var h) ? h : 0;
             using var form = new MainForm();
             form.SaveSnapshot(args[snapshot + 1], args.Contains("--settings", StringComparer.OrdinalIgnoreCase), clientHeight,
-                args.Contains("--activity", StringComparer.OrdinalIgnoreCase), args.Contains("--host-controls", StringComparer.OrdinalIgnoreCase));
+                args.Contains("--activity", StringComparer.OrdinalIgnoreCase), args.Contains("--host-controls", StringComparer.OrdinalIgnoreCase),
+                args.Contains("--connecting", StringComparer.OrdinalIgnoreCase));
             return _problems > 0 ? 3 : 0;
         }
 
         using var main = new MainForm(autoPlay: args.Contains("--play", StringComparer.OrdinalIgnoreCase));
         if (args.Contains("--editor", StringComparer.OrdinalIgnoreCase)) main.Shown += (_, _) => main.OpenWorldEditor();
+        // --online (the sign-in shortcut): start the server and open Kingsland at www.mod-ac2.net (0.4.44, "online all the time").
+        main.AutoOnline = args.Contains("--online", StringComparer.OrdinalIgnoreCase);
         Application.Run(main);
         return 0;
     }

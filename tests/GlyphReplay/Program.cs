@@ -8,6 +8,9 @@ var port = args.Length > 2 ? int.Parse(args[2]) : 29380;
 var scratch = Path.Combine(Path.GetTempPath(), "modac2-glyphs-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(scratch);
 var data = Path.Combine(scratch, "characters.json");
+// The catalogue and the isolated server must load the same content update. Otherwise the
+// replay chooses a hoarder that is absent on the server and expects a different vault route.
+LiveWorld.SetNow(new DateTime(2026, 11, 1, 12, 0, 0));
 var world = WorldPopulation.Load(args[1]);
 var failures = 0;
 void Check(bool ok, string what) { Console.WriteLine($"{(ok ? "PASS" : "FAIL")}  {what}"); if (!ok) failures++; }
@@ -112,6 +115,10 @@ try
     }
     Check(Items().Count(i => i.Entity == VaultGlyphs.GlyphEntity) == before + 1 && Items().Any(i => i.Name == hoarder.Glyph),
         "corpse pickup saves exactly one correctly named vault glyph");
+    client.Drain(); client.Script(0x820E000C, Wire.Identity(hoarder.Id));
+    Check(client.WaitFor(() => Wire.Calls(client.Inbox).Any(c => c.Function == Wire.OpenedLootCall), 3) &&
+        Wire.Calls(client.Inbox).Where(c => c.Function == Wire.OpenedLootCall).Select(c => Wire.ReadOpenedLoot(c.Args)).All(c => c.Items.Count == 0),
+        "opening an emptied corpse completes the native request with an empty item list");
     ScriptLibrary.Audit(client.Transcript, args[1], Check);
     client.LeaveWorld(); client.Collect(0.5); client.Logoff();
     server.StandardInput.WriteLine("stop"); server.StandardInput.Flush();

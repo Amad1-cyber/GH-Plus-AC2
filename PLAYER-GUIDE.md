@@ -52,6 +52,17 @@ the game runs). (MOD-AC2S can join too: **Friend's link**
 `wss://www.mod-ac2.net/b#kingsland-open-world-2026`, a **password**, **Join game**.) Friends on your home network who
 connect directly need no password.
 
+**Local 0.4.43 adventures:** `@couriers` lists the delivery route from Teltawa to Harald, Thorsten and Polauri, then back to
+Teltawa. Double-click each sender to accept a parcel and its named recipient to deliver it; use `@npcs NAME` for directions.
+The next leg requires the previous delivery to be complete. Parcels remain bound to you; abandoning a leg removes its parcel.
+All four legs give 375 XP in total and a Courier's Token, worn at the neck for 2% extra XP.
+
+`@incursions` lists The Northern Watch near Arwic, Raiders at the Halls and Thorns at the Tumerok refuge. Each has two waves
+then a leader. Defeat a wave to advance; there are 20 seconds between waves and 20 minutes to finish. Encounters rotate
+while players are online, first after 30 minutes and then every 90 minutes after an encounter ends. Defeated creatures and
+leaders give their normal loot; a timed-out incursion withdraws. These are authored Kingsland adventures; real-game checks
+remain open.
+
 ## Chat commands
 
 **The chat window (since 0.4.33):** each message is on its own line. Tab 1 shows everything except the blow-by-blow combat
@@ -67,12 +78,16 @@ Type these in the game's chat box:
 | `@help` | Lists the commands |
 | `@resurrect` | When dead, returns you to your bound lifestone (the game's own Resurrect button works too) |
 | `@recall` | Lifestone Recall: back to the lifestone you are bound to (30 s recharge) |
+| `@music 1` through `@music 10` | With an instrument in the main hand, perform an installed tune for nearby players (local 0.4.41 candidate; sound needs real-game verification) |
+| `@music stop` | End your current performance |
 | `@news` | The storyline chapter, any raid or roaming boss under way, and when the next ones are due |
 | `@update` | What Kingsland's latest monthly update brought (new camps, dungeons, quests, equipment, balancing) and when the next one comes |
 | `@events` | Community events on now (more experience or loot, a boss) and the ones coming |
 | `@quests` | The quests you are on (up to 12), how far along each is, and who to return to |
 | `@quests abandon NAME` | Gives up a quest you are on; its giver can give it again (since 0.4.34) |
 | `@quests retail [WORD]` | Asheron's Call 2's own quests in Kingsland and who gives each (since 0.4.34) |
+| `@couriers` | The four-stage courier route, senders, recipients and your completed/current legs (local 0.4.43 candidate) |
+| `@incursions` | Regional encounters, the current wave, enemies remaining and the leader (local 0.4.43 candidate) |
 | (double-click) | A worn item double-clicked goes back into the pack; double-clicked there, it is worn again (since 0.4.40) |
 | `@journal` | One short line per quest you are on: progress, time left and who gave it (the game's Quest window has the full text) |
 | `@pvp` | Where players may fight each other (towns are safe; kingdom against kingdom in the Crownless Field) and where you stand |
@@ -136,6 +151,10 @@ console the same commands are typed as `teleport NAME to PLACE`, `ban NAME becau
 - A creature attacks on sight only if it is no more than two levels above you. Several at once can still be deadly.
 - **Dying costs vitae:** 5% off your maximum health and vigor per death, down to at most 40% off. Earning experience brings
   it back (examine yourself to see where you are).
+- **Candidate 0.4.41 death recovery:** worn equipment goes into your own recoverable corpse; backpack items and pyreal stay.
+  Recover it alive through the corpse's loot window. Vendors stock 50 Death Sigils at 30 pyreal each, restocked at server
+  start; carrying one consumes it on death to protect equipment and vitae. These changes pass replays and still need an
+  actual-game check.
 - About one hit in twenty is a **critical hit** for half again the damage, yours and the creatures'.
 - Professions (Defender, Berserker, Zealot and the rest) are skills you can train from level 15.
 - **Day and night** follow a world clock: a game day lasts about two hours, and since 0.4.22 the hour carries on when the

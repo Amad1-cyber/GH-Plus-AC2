@@ -5,6 +5,18 @@ namespace MODAC2.Remaster;
 
 internal static class RemasterOptions
 {
+#if HAS_MAKERS && !OPEN_EDITION
+    // The makers' line (src\Makers.cs, linked only in the Mod-AC2 edition; the public source carries no personal details).
+    internal const string ConnectionCredit = MODAC2.Makers.Credit;
+#endif
+
+    /// <summary>The makers' line on the connecting screen: only Mod-AC2's own build writes it (false elsewhere).</summary>
+    internal static bool IsConnectionCredit(string text) =>
+#if HAS_MAKERS && !OPEN_EDITION
+        text.StartsWith(ConnectionCredit, StringComparison.Ordinal);
+#else
+        false;
+#endif
     internal static Dictionary<uint, byte[]> Build(DatReader dat, bool audit)
     {
         var edits = new Dictionary<uint, byte[]>();
@@ -20,6 +32,13 @@ internal static class RemasterOptions
                     for (var i = 0; i < entry.Value.strings.Count; i++)
                     {
                         var text = entry.Value.strings[i];
+#if HAS_MAKERS && !OPEN_EDITION
+                        if (text == "Connecting to Authentication Server ...")
+                        {
+                            if (!audit) replacement = ReplaceLiteral(replacement, text, ConnectionCredit + "\nConnecting through www.mod-ac2.net ...");
+                            changed = true;
+                        }
+#endif
                         if (text.Contains("Remastery", StringComparison.OrdinalIgnoreCase) || (text.Contains("texture", StringComparison.OrdinalIgnoreCase) &&
                             (text.Contains("detail", StringComparison.OrdinalIgnoreCase) || text.Contains("resolution", StringComparison.OrdinalIgnoreCase))))
                             Console.WriteLine($"OPTION {id.id:X8}:{entry.Key.id:X8}: {text}");

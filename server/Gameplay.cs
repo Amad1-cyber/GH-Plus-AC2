@@ -146,7 +146,7 @@ internal sealed partial class GameServer
             case 0x82050006: // 6330 say: one StringInfo, without the later channel argument
                 var text = Script2002.ReadText(data);
                 if (data.BaseStream.Position != data.BaseStream.Length) throw new InvalidDataException("Trailing chat data.");
-                if (HandleEmoteCommand(client, text) || HandleEffectsCommand(client, text) || HandleChatCommand(client, text) || HandleConversationCommand(client, text) || HandleFellowshipCommand(client, text) ||
+                if (HandleIncursionCommand(client, text) || HandleMusicCommand(client, text) || HandleEmoteCommand(client, text) || HandleEffectsCommand(client, text) || HandleChatCommand(client, text) || HandleConversationCommand(client, text) || HandleFellowshipCommand(client, text) ||
                     HandlePvpCommand(client, text) || HandleSocietyCommand(client, text) || HandleTrainerCommand(client, text) || HandleDuelCommand(client, text) ||
                     HandleGlyphCommand(client, text) || HandleLiveCommand(client, text) || HandleAdminCommand(client, text) || HandleQuestCommand(client, text) || HandleCraftCommand(client, text) ||
                     HandlePlayerCommand(client, text) || HandleNpcCommand(client, text) || HandleDungeonCommand(client, text) ||

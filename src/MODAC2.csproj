@@ -15,11 +15,20 @@
 
     <!-- Version is edited here (MOD-AC2S Player reads it from here too). The build count lives in ..\build.number and is
          advanced by build.cmd. -->
-    <VersionPrefix>0.4.40</VersionPrefix>
+    <VersionPrefix>0.4.44</VersionPrefix>
     <BuildNumber Condition="'$(BuildNumber)' == ''">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\build.number').Trim())</BuildNumber>
     <FileVersion>$(VersionPrefix).$(BuildNumber)</FileVersion>
     <InformationalVersion>$(VersionPrefix)+build.$(BuildNumber)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+  <!-- Mod-AC2's own World Craft PIN (EditorPin.cs) and makers' line (Makers.cs) stay in the private source; the public export
+       leaves both files out, and a build without them uses the host's own editor PIN and the world's name alone. -->
+  <PropertyGroup Condition="Exists('$(MSBuildThisFileDirectory)EditorPin.cs')">
+    <DefineConstants>$(DefineConstants);HAS_EDITOR_PIN</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="Exists('$(MSBuildThisFileDirectory)Makers.cs')">
+    <DefineConstants>$(DefineConstants);HAS_MAKERS</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>

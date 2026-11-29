@@ -10,7 +10,8 @@ internal static class Program
     {
         if (args.Length > 0 && args[0] == "--selftest") return SelfTest.Run(args[1..]);
         if (args.Length > 0 && args[0] == "--update") return Updater.Run(args[1..]);
-        if (args.Length >= 2 && args[0] == "--snapshot") return Snapshot(args[1], args.Length >= 3 ? args[2] : null);
+        if (args.Length >= 2 && args[0] == "--snapshot")
+            return Snapshot(args[1], args.Length >= 3 && args[2] != "--connecting" ? args[2] : null, args.Contains("--connecting"));
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
@@ -33,14 +34,18 @@ internal static class Program
         return 0;
     }
 
-    /// <summary>The window drawn to a PNG (for checking the layout), with the sign-in kept in <paramref name="data"/>.</summary>
-    private static int Snapshot(string png, string? data)
+    /// <summary>
+    /// The window drawn to a PNG (for checking the layout), with the sign-in kept in <paramref name="data"/>;
+    /// <paramref name="connecting"/> shows the connection's progress over the play page, as Play does.
+    /// </summary>
+    private static int Snapshot(string png, string? data, bool connecting = false)
     {
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         using var form = new PlayerForm(new PlayerVault(data)) { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(-3000, -3000), ShowInTaskbar = false };
         form.Show();
+        if (connecting) form.ShowConnectingSample();
         Application.DoEvents();
         using var bitmap = new System.Drawing.Bitmap(form.Width, form.Height);
         form.DrawToBitmap(bitmap, new System.Drawing.Rectangle(0, 0, form.Width, form.Height));

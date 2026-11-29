@@ -1,6 +1,8 @@
 # Asheron's Call 2: Fallen Kings — every feature, and where Kingsland stands
 
-Release **0.4.40 (build 60)**, 2026-11-29. The World Craft editor, corrected native skill/journal fields, in-game Remastery option, 2x texture levels and remaining checks
+**Release readiness:** [1.0.00 — done, unfinished and acceptance checklist](1.0.00-CHECKLIST.md), updated 29 November 2026. It includes the latest player reports and unpublished continuation work; the historical counts below are not a current completion percentage.
+
+Release **0.4.44 (build 67)**, 2026-11-29 (build 66: the connection's progress inside the main window, no separate window; build 67: a host's own World Craft editor PIN in GH+ AC2). The World Craft editor, corrected native skill/journal fields, in-game Remastery option, 2x texture levels and remaining checks
 are in [DEVELOPMENT-CHECKLIST.md](DEVELOPMENT-CHECKLIST.md). The inventory counts below retain the 0.4.34 baseline until
 the real-game retests are completed. This is your feature list, item by item. It is updated with every build, together
 with [COMPLETION-CHECKLIST.md](COMPLETION-CHECKLIST.md) (what to do next) and [CHECKLIST.md](CHECKLIST.md) (engineering detail).
@@ -202,7 +204,7 @@ not enforced yet.
       it (Begrudge after Aura of Defense), refused before any vigor or cooldown is spent
 - [ ] ⬜ Reactive combat abilities
 - [x] 🧪 Combat openings (0.4.33, Codex): Backstab installs its own timed opening, which Peripheral Blow requires
-- [ ] ◐ Dual wielding: an off-hand weapon can be equipped 🧪; it does not attack
+- [ ] Partial: dual wielding includes independent secondary strikes against creatures, duel opponents and permitted PvP targets (local 0.4.42+ replay). Armour and the one-health duel floor apply; actual animation timing and all body/weapon combinations remain unverified.
 - [x] 🧪 Area-of-effect attacks (0.4.33, Codex): Explosion hurts every creature inside its recovered 20-metre radius
 - [x] 🧪 **Damage numbers** (0.4.33, your "damage counter points"): each hit, blow and heal floats its number over the one
       hit, drawn by the 2002 game itself (a damage story in its own layout, read from its readers); the chat's combat lines
@@ -258,7 +260,7 @@ Arramora…) Kingsland gives a stand-in of similar level near the giver and the 
       since 0.4.30 also collect and warden quests, and `@quests` (the quests you are on, how far along, who gave each)
 - [x] 🧪 Several quests from one person (0.4.34, your request): each double-click adds the giver's next quest ("…has another
       quest for you: double-click again."), hands in finished ones, or says how far along they are; up to 12 at once from
-      anyone; a chain's next quest opens once the one before is under way; `@quests abandon NAME`
+      anyone; older chains open their next quest once the one before is under way; courier chains require completion; `@quests abandon NAME`
 - [x] 🧪 Asheron's Call 2's own quests (0.4.34, your request): 114 in the 2002 data (id, name, each phase's journal line); 45
       playable in their own words (3 hunts, 21 vault bosses, 21 vault shards), each from the townsperson nearest its creatures
       or vault; `@quests retail [WORD]`. The other 69 lack journal text or creatures in this data
@@ -274,6 +276,12 @@ Arramora…) Kingsland gives a stand-in of similar level near the giver and the 
 - [x] 🧪 Kingdom quests (0.4.30): only for those pledged to a kingdom, or one named kingdom (Maera Torvaeya's *For the
       Kingdoms' Peace*)
 - [x] 🧪 Monthly episodic quests (0.4.30): each monthly update brings its own quests of every kind (`updates.json`)
+
+- [x] Replay: delivery quests and completed-stage chains (local 0.4.43 candidate): Teltawa to Harald to Thorsten to Polauri
+      and back to Teltawa. Four bound parcels, recipient checks, abandonment/restart handling, 375 XP and a wearable
+      Courier's Token (+2% XP); `@couriers` lists the route. Escort objectives remain unfinished.
+- [x] Replay: regional incursions (local 0.4.43 candidate): The Northern Watch, Raiders at the Halls and Thorns at the Refuge.
+      Two waves then a named leader, intermissions, time limit, normal loot and cleanup; `@incursions` shows progress.
 
 ## 8. Vault system
 
@@ -437,8 +445,8 @@ the captures saw are placed and tell their kingdom's purpose when used ("This st
 - [x] 🧪 Allegiance chat (0.4.23): `@a MESSAGE`; kingdom chat `@k MESSAGE`
 - [x] 🧪 Player emotes (0.4.33, Codex): all 41 emotes of the installed table from the game's emote menu, seen by players
       nearby, rate-limited; an unknown one is refused
-- [ ] ⬜ Musical instruments
-- [ ] ⬜ Player musical performances
+- [x] 🧪 Musical instruments: installed instrument modes and supported tunes (local 0.4.41 candidate; Lute replay; every body/instrument and actual sound still need checking)
+- [x] 🧪 Player musical performances: `@music 1` through `@music 10`, `@music stop`, nearby playback, rate limit and automatic interruption (local candidate; real-game sound remains unverified)
 - [x] 🧪 Player trading (0.4.23, by chat until the game's trade window requests are recorded): `@items`, `@give NAME N` (the
       other player takes it with `@take`), `@pay NAME N`
 - [ ] 🧪 Cooperative adventuring (two players see each other, chat and fight together)
