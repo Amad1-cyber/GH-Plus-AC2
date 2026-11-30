@@ -41,14 +41,23 @@ internal sealed class LiveWorld
     /// </summary>
     internal sealed record QuestPlan(string Giver, string Title, string Text, string Kind, uint Goal, uint Level, uint XpPercent, uint RepeatMinutes,
         string Type = "hunt", string Item = "", double Chance = 1, string Dungeon = "", uint Reward = 0, int Chapter = 0, string Kingdom = "", string After = "",
-        string RewardName = "", string RewardText = "", int RewardArmour = -1, int RewardXpBonus = 0, bool Once = false);
+        string RewardName = "", string RewardText = "", int RewardArmour = -1, int RewardXpBonus = 0, bool Once = false, string To = "", float Metres = 8);
     internal sealed record EquipmentPlan(uint Item, string? Vendor, uint Price, string? LootKind, uint Weight);
     internal sealed record ClearPlan(string Near, float Metres, uint AboveLevel, string? Kind, string Text);
     internal sealed record Balance(float PlayerDamage, float CreatureDamage, float Experience, Dictionary<string, float> Skills);
     internal sealed record CommunityEvent(string Title, DateTime Starts, DateTime Ends, float Experience, int Loot, string? BossNear, string Text);
+    /// <summary>
+    /// A world objective (0.4.52, <see cref="WorldObjectiveStore"/>): <see cref="Goal"/> of <see cref="Kind"/> defeated by anyone
+    /// across Kingsland; then <see cref="Experience"/> times the experience for <see cref="Hours"/>, and a new round after
+    /// <see cref="RepeatDays"/> (0: never).
+    /// </summary>
+    internal sealed record ObjectivePlan(string Title, string Kind, uint Goal, float Experience, float Hours, int RepeatDays, string Text);
     internal sealed record Update(int Number, DateOnly Starts, string Title, string Notes, string? Chapter, List<CreatureGroup> Creatures,
         List<DungeonPlan> Dungeons, List<QuestPlan> Quests, List<EquipmentPlan> Equipment, List<ClearPlan> Clears, Balance? Balance,
-        List<CommunityEvent> Community, List<PersonPlan>? People = null);
+        List<CommunityEvent> Community, List<PersonPlan>? People = null)
+    {
+        public List<ObjectivePlan> Objectives { get; init; } = [];
+    }
 
     public List<Place> Places { get; } = new();
     public List<Update> Updates { get; } = new();
@@ -135,12 +144,13 @@ internal sealed class LiveWorld
                     S(q, "type") is { Length: > 0 } type ? type.ToLowerInvariant() : "hunt", S(q, "item"), Math.Clamp(F(q, "chance", 1), 0.01, 1),
                     S(q, "dungeon"), Hex(S(q, "reward")), (int)Math.Clamp(F(q, "chapter", 0), 0, 1000), S(q, "kingdom"), S(q, "after"),
                     S(q, "rewardName"), S(q, "rewardText"), (int)Math.Clamp(F(q, "rewardArmour", -1), -1, 100), (int)Math.Clamp(F(q, "rewardXpBonus", 0), 0, 100),
-                    q.TryGetProperty("once", out var once) && once.ValueKind == JsonValueKind.True))
+                    q.TryGetProperty("once", out var once) && once.ValueKind == JsonValueKind.True, S(q, "to"), Math.Clamp(F(q, "metres", 8), 3, 40)))
                 .Where(q => q.Giver.Length > 0 && q.Title.Length > 0 && q.Text.Length > 0 && q.Type switch
                 {
                     "hunt" => q.Kind.Length > 0,
                     "collect" => q.Kind.Length > 0 && q.Item.Length > 0,
                     "warden" => q.Dungeon.Length > 0,
+                    "escort" => Known(q.To, $"the escort '{q.Title}'") is not null,
                     _ => false
                 }).ToList();
             var equipment = List(u, "equipment").Select(e => new EquipmentPlan(Hex(S(e, "item")), S(e, "vendor") is { Length: > 0 } v ? v : null,
@@ -167,8 +177,17 @@ internal sealed class LiveWorld
                 var boss = S(c, "boss") is { Length: > 0 } near ? Known(near, $"'{eventTitle}' boss") : null;
                 community.Add(new CommunityEvent(eventTitle, from, to, Math.Clamp(F(c, "experience", 1), 1, 10), (int)Math.Clamp(F(c, "loot", 1), 1, 5), boss, S(c, "text")));
             }
+            var objectives = List(u, "objectives").Select(o => new ObjectivePlan(S(o, "title").Trim(), S(o, "kind").Trim(),
+                    (uint)Math.Clamp(F(o, "goal", 50), 1, 100000), Math.Clamp(F(o, "experience", 1), 1, 5), Math.Clamp(F(o, "hours", 2), 0, 168),
+                    (int)Math.Clamp(F(o, "repeatDays", 0), 0, 365), S(o, "text")))
+                .Where(o =>
+                {
+                    if (o.Title.Length is > 0 and <= 60 && o.Kind.Length > 0) return true;
+                    problem?.Invoke($"'{title}': an objective is left out: it needs a title (at most 60 letters) and a kind");
+                    return false;
+                }).ToList();
             live.Updates.Add(new Update(0, starts, title, S(u, "notes"), S(u, "chapter") is { Length: > 0 } ch ? ch : null, creatures, dungeons, quests,
-                equipment, clears, balance, community, people));
+                equipment, clears, balance, community, people) { Objectives = objectives });
         }
         live.Updates.Sort((a, b) => a.Starts.CompareTo(b.Starts));
         for (var i = 0; i < live.Updates.Count; i++) live.Updates[i] = live.Updates[i] with { Number = i + 1 };

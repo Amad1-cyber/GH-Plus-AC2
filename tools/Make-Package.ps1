@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$DistDir = '',      # the built program (default: dist\ next to this folder)
     [string]$OutputDir = ''     # where the folder and the zip go (default: release\ next to this folder)
 )
@@ -22,7 +22,7 @@ New-Item -ItemType Directory -Path $stage | Out-Null
 
 # This PC's own files, never packaged: settings, saved characters, the online world's passwords, its admins (on another PC
 # they would make an account an admin there before anyone has set its password) and its bans.
-$personal = @('settings.json', 'characters.json', 'characters.json.tmp', 'accounts.json', 'admins.json', 'bans.json', 'accounts.json.lock')
+$personal = @('settings.json', 'characters.json', 'characters.json.tmp', 'accounts.json', 'admins.json', 'bans.json', 'accounts.json.lock', 'world-objectives.json', 'world-objectives.json.tmp')
 $root = (Resolve-Path $DistDir).Path.TrimEnd('\')
 $copied = 0
 Get-ChildItem $root -Recurse -File | ForEach-Object {

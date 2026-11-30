@@ -30,7 +30,7 @@ internal sealed partial class GameServer
         { client.Attacking = false; client.Send(Script2002.Chat(why)); return true; }
         var mode = WeaponMode(character);
         var behavior = skill != 0 && _world?.Population.Skills.TryGetValue(skill, out var active) == true && active.Behavior != 0 ? active.Behavior : BasicBehavior(mode);
-        var spell = SpellFor(client, character, skill, mode, ref behavior);
+        var spell = StoryFor(client, character, skill, mode, ref behavior);
         var range = skill == 0 && spell is not null ? Math.Max(3f, spell.Range)
             : _world?.Population.Skills.TryGetValue(skill, out var definition) == true ? Math.Max(3f, definition.Range) : 3f;
         if (WorldPopulation.Distance(a, d) > range)

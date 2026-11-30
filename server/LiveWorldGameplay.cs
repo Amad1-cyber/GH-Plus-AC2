@@ -51,18 +51,26 @@ internal sealed partial class GameServer
                 if (population.HuntQuests.Any(h => h.Id == id)) continue;
                 var giver = population.Actors.Values.Where(a => a.IsNpc && NpcPopulation.Plain(a.Name).Equals(plan.Giver, StringComparison.OrdinalIgnoreCase)).MinBy(a => a.Id);
                 var targets = population.Actors.Values.Where(a => a.IsCreature && a.Name.Equals(plan.Kind, StringComparison.OrdinalIgnoreCase)).Select(a => a.Entity).Distinct().ToArray();
-                var kind = plan.Type switch { "collect" => QuestGoal.Collect, "warden" => QuestGoal.Warden, _ => QuestGoal.Kill };
-                if (giver is null || kind != QuestGoal.Warden && targets.Length == 0)
+                var kind = plan.Type switch { "collect" => QuestGoal.Collect, "warden" => QuestGoal.Warden, "escort" => QuestGoal.Escort, _ => QuestGoal.Kill };
+                if (giver is null || kind is not (QuestGoal.Warden or QuestGoal.Escort) && targets.Length == 0)
                 { Log.Warn($"Live world: '{plan.Title}' is left out: {(giver is null ? $"no NPC named {plan.Giver} is placed" : $"no {plan.Kind} is in this world")}."); continue; }
+                // An escort's destination: the named place, on its ground.
+                Placement? destination = null;
+                if (kind == QuestGoal.Escort && Live.PlaceNamed(plan.To) is { } place)
+                {
+                    var at = new Placement(place.Cell, place.X, place.Y, place.Z, 0);
+                    destination = population.Surfaces.NearestGround(at) ?? at;
+                }
                 var reward = plan.Reward;
                 if (reward != 0 && !population.ItemTemplates.ContainsKey(reward))
                 { Log.Warn($"Live world: '{plan.Title}' rewards item 0x{reward:X8}, which this game's data cannot draw: experience only."); reward = 0; }
                 var after = plan.After.Length > 0 ? population.HuntQuests.FirstOrDefault(h => h.Title.Equals(plan.After, StringComparison.OrdinalIgnoreCase))?.Id ?? 0 : 0;
                 if (plan.After.Length > 0 && after == 0) Log.Warn($"Live world: '{plan.Title}' comes after '{plan.After}', which is not a quest of this world.");
-                population.HuntQuests.Add(new HuntQuest(id, WorldPopulation.NpcIdentity(giver), plan.Title, plan.Text, kind == QuestGoal.Warden ? 1 : plan.Goal,
+                population.HuntQuests.Add(new HuntQuest(id, WorldPopulation.NpcIdentity(giver), plan.Title, plan.Text, kind is QuestGoal.Warden or QuestGoal.Escort ? 1 : plan.Goal,
                     plan.Level, after, 0, plan.RepeatMinutes * 60, plan.XpPercent * 100, 1_000_000, targets,
                     kind, plan.Item, plan.Chance, plan.Dungeon, reward, plan.Chapter, plan.Kingdom,
-                    reward != 0 ? plan.RewardName : "", plan.RewardText, plan.RewardArmour, plan.RewardXpBonus, plan.Once));
+                    reward != 0 ? plan.RewardName : "", plan.RewardText, plan.RewardArmour, plan.RewardXpBonus, plan.Once)
+                    { Destination = destination, DestinationName = plan.To, Radius = plan.Metres });
                 _huntGivers.Add(WorldPopulation.NpcIdentity(giver));
                 if (giver.RebuiltNpc && giver.StoreOffers.Count == 0) giver.Description = "Has work for adventurers. Double-click to ask about it.";
                 quests++;
@@ -102,7 +110,16 @@ internal sealed partial class GameServer
 
     // ---- balancing and community events in play -----------------------------------------------------------------------------
 
-    private float CommunityExperience() => Live.Active(LiveWorld.Now).Select(e => e.Experience).DefaultIfEmpty(1).Max();
+    /// <summary>The experience factor of kills now: the best of the community events on now and the world objectives' rewards.</summary>
+    private float CommunityExperience() => Math.Max(Live.Active(LiveWorld.Now).Select(e => e.Experience).DefaultIfEmpty(1).Max(), ObjectiveExperience().Factor);
+
+    /// <summary>What gives the experience factor now, for the kill message: the best community event's title, or the objective's.</summary>
+    private string ExperienceSource()
+    {
+        var best = Live.Active(LiveWorld.Now).OrderByDescending(e => e.Experience).FirstOrDefault();
+        var (factor, objective) = ObjectiveExperience();
+        return objective is not null && factor > (best?.Experience ?? 1) ? objective : best?.Title ?? objective ?? "";
+    }
     private int CommunityLoot() => Live.Active(LiveWorld.Now).Select(e => e.Loot).DefaultIfEmpty(1).Max();
 
     /// <summary>The experience a kill gives: the creature's, by the balancing and any community event on now.</summary>
@@ -123,6 +140,7 @@ internal sealed partial class GameServer
     {
         if (elapsed < _nextLiveCheck || _world is null || Live.Updates.Count == 0) return;
         _nextLiveCheck = elapsed + 5;
+        RenewObjectives();
         var now = LiveWorld.Now;
         if (LiveWorld.Today != _liveDay)
         {
@@ -171,6 +189,8 @@ internal sealed partial class GameServer
             client.Send(Script2002.Chat($"Kingsland update {update.Number}: {update.Title}. Type @update to see what is new.", 8));
         foreach (var e in Live.Active(LiveWorld.Now))
             client.Send(Script2002.Chat($"On now: {e.Title} ({Bonuses(e)}) until {e.Ends.ToString("ddd d MMM HH:mm", CultureInfo.InvariantCulture)}.", 8));
+        foreach (var plan in ArrivedObjectives().Where(o => Objectives.Of(o.Title).CompletedAt is null))
+            client.Send(Script2002.Chat($"World objective: {plan.Title}, {Objectives.Of(plan.Title).Count} of {plan.Goal} {WorldEventsContent.Plural(plan.Kind)} defeated. Type @objectives.", 8));
     }
 
     private bool HandleLiveCommand(Connection client, string text)

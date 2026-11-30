@@ -384,6 +384,31 @@ internal static class CombatScenario
                 .Any(m => uint.Parse(m.Groups[1].Value) != Critical(c.Damage));
             Check(!wrong, $"every hit of the creature fought does its profile damage ({c.Damage}, or {Critical(c.Damage)} when critical)");
 
+            // 0.4.52: the character's basic attacks are stories naming its race's own auto-attack for the weapon (a Human's bow:
+            // Hum_Mi_AutoAttackMissile1-5, 0xC7-0xCB; melee: Hum_Me_AutoAttack1-5, 0x7A-0x7E), carrying its hooks with the roll's
+            // result: for the bow the arrow created and fired at the creature, then the damage hook. The number still comes from the
+            // creature's own story (above), so the hooks carry no health.
+            var mine = Wire.SkillStories(log, playerId).Where(s => s.Skill is >= 0xC7 and <= 0xCB or >= 0x7A and <= 0x7E).ToList();
+            var missedMine = chats.Count(t => t.StartsWith("Your attack misses "));
+            Check(mine.Count > 0 && mine.All(s => s.WellFormed && s.Target == c.Iid && s.Hooks.Count > 0 && s.Hooks.All(h => h.Health is null) &&
+                                                  s.Hooks[^1].Type == 1 && s.Hooks[^1].Target == c.Iid),
+                $"each basic attack is a story naming the race's auto-attack for the weapon, ending in a damage hook on the creature " +
+                $"({mine.Count} stories: {string.Join(", ", mine.Take(6).Select(s => $"0x{s.Skill:X}:{string.Join("", s.Hooks.Select(h => h.Type))}"))})");
+            Check(mine.Count(s => s.Hooks[^1].Result is 0x40000008 or 0x40000009) == swings.Count && mine.Count(s => s.Hooks[^1].Result == 0x40000007) == missedMine,
+                $"its stories say hit or critical for each hit the chat reports and miss for each miss ({swings.Count} hit, {missedMine} missed)");
+            Check(mine.Where(s => s.Skill is >= 0xC7 and <= 0xCB).All(s => s.Hooks.Select(h => h.Type).SequenceEqual([2u, 3u, 1u])),
+                "a bow's attack creates its arrow and fires it at the creature before the damage hook");
+            // The creature's blows are told with their results too (the generic melee auto-attack, 0x6): a story with no motion of
+            // its own, sent with the swing, so the game draws the character's flinch, or its evade when the blow misses.
+            if (!Regex.IsMatch(foe, "Sorcerer|Shaman|Warlock|Mystic|Druid"))
+            {
+                var blows = Wire.SkillStories(log, c.Iid, hooksOnly: true).ToList();
+                var missedMe = own.Count(t => t.EndsWith(" misses you."));
+                Check(blows.Count == attacks && blows.All(b => b.WellFormed && b.Skill == 6 && b.Hooks.Count == 1 && b.Hooks[0].Type == 1 && b.Hooks[0].Target == playerId) &&
+                      blows.Count(b => b.Hooks[0].Result == 0x40000007) == missedMe,
+                    $"each of the creature's blows is told with its result, a miss as a miss ({blows.Count} for {attacks} blow(s), {missedMe} missed)");
+            }
+
             Check(kill is not null && uint.Parse(kill.Groups["xp"].Value) == c.Xp, $"the kill message reports {c.Xp} experience");
 
             var xp = Wire.ExperienceValues(log).Where(v => v.Key == 0x12C).Select(v => v.Value).DefaultIfEmpty(0UL).Last();

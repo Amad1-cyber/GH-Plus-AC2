@@ -21,7 +21,7 @@ internal static class CloudWorld
     public const int GamePort = 9000;
     public const int SyncSeconds = 30;
     private static string SeedFolder => Environment.GetEnvironmentVariable("SEED_DIR") is { Length: > 0 } s ? s : "/seed";
-    public static readonly string[] Kept = ["characters.json", "accounts.json", "bans.json"];
+    public static readonly string[] Kept = ["characters.json", "accounts.json", "bans.json", "world-objectives.json"];
     private static int BridgePort => int.TryParse(Environment.GetEnvironmentVariable("PORT"), out var p) && p is > 0 and < 65536 ? p : 8080;
 
     public static int Run(string dats, string data, string name, bool verbose)

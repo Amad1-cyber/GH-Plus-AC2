@@ -108,8 +108,8 @@ internal sealed class Connection
     public char EquipStyle { get; set; } = 'E';
     public bool Attacking { get; set; }
     public float NextAttack { get; set; }
-    /// <summary>Which of the species' three magic auto-attacks the next basic attack in magic mode is (0-2, in turn).</summary>
-    public int MagicTurn { get; set; }
+    /// <summary>Which of the species' auto-attacks the next basic attack is (in turn: three for magic, five for melee and missiles).</summary>
+    public int AutoTurn { get; set; }
     public float NextPotionUse { get; set; }
     /// <summary>When each kind of Kingsland consumable (health, vigor, kit, meal) may be used again.</summary>
     public Dictionary<string, float> ConsumableReadyAt { get; } = new();

@@ -41,7 +41,7 @@ return args[0] switch
     "effects" when dataPath is not null && args.Length > 4 => EffectsScenario.Run(port, worldPath, dataPath, args[4]),
     "society" when dataPath is not null => SocietyScenario.Run(port, dataPath),
     "kin-loot" => KinLootScenario.Run(port),
-    "live" => LiveWorldScenario.Run(port),
+    "live" => LiveWorldScenario.Run(port, dataPath),
     "quests" => QuestsScenario.Run(port),
     "pvp" => PvpScenario.Run(port),
     "admin" when dataPath is not null => AdminScenario.Run(port, dataPath),

@@ -23,19 +23,38 @@ internal sealed partial class GameServer
     /// <summary>Test hook (development aid): forces every eligible defence to succeed (true), fail (false) or roll (null).</summary>
     private bool? _forcedDefence;
 
+    /// <summary>How a defender meets a creature's landed melee blow (<see cref="RollDefence"/>).</summary>
+    private enum Defence { None, Block, Parry, Counter }
+
+    /// <summary>
+    /// Whether the defender turns aside a creature's landed melee blow, decided before the blow is shown (0.4.52: the blow's story
+    /// tells the game the result, so a turned blow plays the defender's evade instead of a flinch).
+    /// </summary>
+    private Defence RollDefence(SavedCharacter character)
+    {
+        bool Rolls(double chance) => _forcedDefence ?? Random.Shared.NextDouble() < chance;
+        var shield = character.Items.FirstOrDefault(i => i.Equipped == 0x80 && Armour.ShieldOf(i.Name) is not null);
+        if (shield is not null && Rolls(DefenceRules.BlockChance(Armour.ShieldOf(shield.Name)!.Value + shield.Bonus))) return Defence.Block;
+        var weapon = character.Items.FirstOrDefault(i => i.Equipped == 0x40);
+        if (weapon is null || !DefenceRules.IsMelee(WeaponMode(character)) || !Rolls(DefenceRules.ParryChance)) return Defence.None;
+        return Rolls(DefenceRules.CounterChance) ? Defence.Counter : Defence.Parry;
+    }
+
     /// <summary>
     /// The defender turns aside a creature's landed melee blow: the line to tell, or null when the blow lands. A counter
     /// strikes the creature back at once (and may defeat it).
     /// </summary>
-    private string? DefendAgainst(Connection client, SavedCharacter character, WorldActor actor)
+    private string? DefendAgainst(Connection client, SavedCharacter character, WorldActor actor) =>
+        Defended(client, character, actor, RollDefence(character));
+
+    /// <summary>What a rolled defence does and the line that tells it (null for none).</summary>
+    private string? Defended(Connection client, SavedCharacter character, WorldActor actor, Defence defence)
     {
-        bool Rolls(double chance) => _forcedDefence ?? Random.Shared.NextDouble() < chance;
-        var shield = character.Items.FirstOrDefault(i => i.Equipped == 0x80 && Armour.ShieldOf(i.Name) is not null);
-        if (shield is not null && Rolls(DefenceRules.BlockChance(Armour.ShieldOf(shield.Name)!.Value + shield.Bonus)))
-            return $"You block {actor.Name}'s blow with your {shield.Name}.";
-        var weapon = character.Items.FirstOrDefault(i => i.Equipped == 0x40);
-        if (weapon is null || !DefenceRules.IsMelee(WeaponMode(character)) || !Rolls(DefenceRules.ParryChance)) return null;
-        if (!Rolls(DefenceRules.CounterChance)) return $"You parry {actor.Name}'s blow with your {weapon.Name}.";
+        if (defence == Defence.None) return null;
+        if (defence == Defence.Block)
+            return $"You block {actor.Name}'s blow with your {character.Items.First(i => i.Equipped == 0x80 && Armour.ShieldOf(i.Name) is not null).Name}.";
+        var weapon = character.Items.First(i => i.Equipped == 0x40);
+        if (defence == Defence.Parry) return $"You parry {actor.Name}'s blow with your {weapon.Name}.";
         var counter = Math.Min(actor.Health, Math.Max(1, EffectDamage(character.Effects, BalancedPlayerDamage((uint)(8 + character.Level * 2) + CraftWeaponBonus(character))) / 2));
         actor.Health -= counter; RecordDamage(actor, character, counter);
         ShowCreatureDamage(actor, character.Id, -(int)counter);

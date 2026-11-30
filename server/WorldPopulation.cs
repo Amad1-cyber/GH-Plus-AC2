@@ -798,9 +798,17 @@ internal sealed record HuntQuest(uint Id, uint Npc, string Title, string Text, u
     uint Prerequisite, uint LimitSeconds, uint RepeatSeconds, uint XpBasisPoints, uint XpCap, uint[] Targets,
     QuestGoal Kind = QuestGoal.Kill, string Item = "", double Chance = 1, string Dungeon = "", uint RewardItem = 0,
     int Chapter = 0, string Kingdom = "", string RewardName = "", string RewardText = "", int RewardArmour = -1, int RewardXpBonus = 0, bool Once = false,
-    uint Receiver = 0, string ReceiverName = "", bool RequireCompleted = false);
+    uint Receiver = 0, string ReceiverName = "", bool RequireCompleted = false)
+{
+    /// <summary>An escort's destination (0.4.52, <see cref="QuestGoal.Escort"/>): the giver walks with the player to it.</summary>
+    public Placement? Destination { get; init; }
+    public string DestinationName { get; init; } = "";
+    /// <summary>How near the destination the giver must come for the escort to be done.</summary>
+    public float Radius { get; init; } = 8;
+}
 
-internal enum QuestGoal { Kill, Collect, Warden, Vault, Delivery }
+/// <summary>Escort (0.4.52): the giver walks with the player to a place (EscortGameplay.cs).</summary>
+internal enum QuestGoal { Kill, Collect, Warden, Vault, Delivery, Escort }
 
 internal sealed record ObservedLootBundle(uint Weight, SavedItem[] Items);
 internal sealed record StoreOffer(uint Definition, double Price, string Name, uint Remaining = uint.MaxValue);

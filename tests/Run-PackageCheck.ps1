@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory)][string]$DistDir,      # a built dist folder (the test copies it and adds personal files to the copy)
     [Parameter(Mandatory)][string]$WorkDir,      # scratch folder
     [string]$GameDirectory = "C:\Program Files (x86)\Microsoft Games\Asheron's Call 2",
@@ -30,6 +30,8 @@ Set-Content (Join-Path $fake 'MOD-AC2S.exe.old') 'set aside'
 Set-Content (Join-Path $fake 'server\accounts.json') '{"privateaccount":{"Salt":"c2FsdA=="}}'
 Set-Content (Join-Path $fake 'server\admins.json') '["PrivateAdmin"]'
 Set-Content (Join-Path $fake 'server\bans.json') '{"privatepest":{"Reason":"spam"}}'
+# The world's shared objectives (0.4.52): this world's own progress, not the program.
+Set-Content (Join-Path $fake 'server\world-objectives.json') '{"The Beetle Tide":{"Count":7,"LastBlow":"PrivateHunter"}}'
 New-Item -ItemType Directory -Force -Path (Join-Path $fake 'server\editor-runtime'), (Join-Path $fake 'server\content\craft-backups') | Out-Null
 Set-Content (Join-Path $fake 'server\editor-runtime\players.json') '[{"Name":"PrivateEditorPlayer"}]'
 Set-Content (Join-Path $fake 'server\content\craft-backups\world-craft-private.json') '{"Private":"old authored world"}'
@@ -47,10 +49,10 @@ Check ($files -contains 'MOD-AC2S.exe' -and $files -contains 'server\MODAC2.Serv
        $files -contains 'server\content\world.json' -and $files -contains 'server\content\events.json') 'it holds the launcher, the server, the world content and the events/storyline file'
 Check ($files -contains 'PLAYER-GUIDE.md' -and $files -contains 'README.md') 'it holds the player guide and the README'
 Check ($files -contains 'server\AC2RE-LICENSE.txt' -and $files -contains 'server\PYREALIUM-LICENSE.txt') 'it holds the third-party licences'
-$leaks = $files | Where-Object { $_ -match 'settings\.json$|characters|server\.log|host\.log|backups|editor-runtime|\.old$|\.pdb$|accounts\.json|admins\.json|bans\.json' }
+$leaks = $files | Where-Object { $_ -match 'settings\.json$|characters|server\.log|host\.log|backups|editor-runtime|\.old$|\.pdb$|accounts\.json|admins\.json|bans\.json|world-objectives' }
 Check (@($leaks).Count -eq 0) "it holds none of this PC's files: settings, saved characters, backups, logs, set-aside copies, symbols, passwords, admins, bans ($(@($leaks) -join ', '))"
 $text = Get-ChildItem $unpacked -Recurse -File -Include *.json, *.md, *.txt | ForEach-Object { Get-Content $_.FullName -Raw }
-Check (-not ($text -match '10\.0\.0\.99|"Private"|privateaccount|PrivateAdmin|privatepest')) "no personal value appears in any packaged text file"
+Check (-not ($text -match '10\.0\.0\.99|"Private"|privateaccount|PrivateAdmin|privatepest|PrivateHunter')) "no personal value appears in any packaged text file"
 # The compiler writes each program's symbol-file path into it; a folder under C:\Users\ would name the builder's Windows user.
 $named = @(Get-ChildItem $unpacked -Recurse -File -Include *.dll, *.exe | Where-Object { [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($_.FullName)) -match '(?i)[A-Z]:\\Users\\(?!Public\\)' } | ForEach-Object { $_.Name })
 Check ($named.Count -eq 0) "no program in it names a folder of the PC it was built on ($($named -join ', '))"

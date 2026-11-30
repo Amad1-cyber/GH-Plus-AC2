@@ -142,8 +142,12 @@ internal sealed partial class GameServer
     private static ulong MainWeaponId(SavedCharacter c) =>
         (c.Items.FirstOrDefault(i => i.Equipped == 0x40) ?? c.Items.FirstOrDefault(i => i.Equipped == 0x80))?.Id ?? 0;
 
-    /// <summary>The combat results a story names (AC2RE CombatResultType; the 2002 game compares the same numbers).</summary>
-    internal const uint MissResult = 0x40000007, HitResult = 0x40000008, CriticalResult = 0x40000009;
+    /// <summary>The combat results a story names (AC2RE CombatResultType; the 2002 game compares the same numbers). Evade is a
+    /// blow turned aside by a block or a parry.</summary>
+    internal const uint MissResult = 0x40000007, HitResult = 0x40000008, CriticalResult = 0x40000009, EvadeResult = 0x4000000B;
+
+    /// <summary>The 2002 data's generic melee auto-attack (Com_Me_AutoAttack): every creature's blow is told as it (0.4.52).</summary>
+    private const uint CreatureMeleeSkill = 0x6;
 
     /// <summary>
     /// A spell's story (0.4.51, your "magic does not show its FX"): the caster's motion toward the target and the spell's skill, as
@@ -164,23 +168,44 @@ internal sealed partial class GameServer
             w.Write(0x16u); w.Write(attacker);
             w.Write(0x2601u); w.Write(behavior); w.Write(target); w.Write(1u); w.Write(0u);
             w.Write(skill.Id);
-            var hooks = new List<(uint Type, bool Target, bool Weapon, bool Result, uint Number)>();
-            for (var i = 0; i < skill.AttackHooks.Count; i++)
-            {
-                var hook = skill.AttackHooks[i];
-                if (hook.Projectile) { hooks.Add((2, false, false, false, 0)); hooks.Add((3, true, weapon != 0, false, (uint)i)); }
-                hooks.Add((hook.Damaging ? 1u : 0u, true, hook.Damaging && weapon != 0, true, (uint)i));
-            }
-            w.Write((uint)hooks.Count);
-            foreach (var (type, hasTarget, hasWeapon, hasResult, number) in hooks)
-            {
-                w.Write(type | (hasTarget ? 0x100u : 0) | (hasWeapon ? 0x20u : 0) | (hasResult ? 0x80u : 0) | (number != 0 ? 0x400u : 0));
-                if (hasTarget) w.Write(target);
-                if (hasWeapon) w.Write(weapon);
-                if (hasResult) w.Write(result);
-                if (number != 0) w.Write(number);
-            }
+            WriteHooks(w, skill, target, result, weapon);
         }));
+
+    /// <summary>
+    /// A blow's result with no motion of its own (0.4.52): a story from the attacker (flags 0x12: the attacker and the skill, no
+    /// behaviour) carrying the skill's hooks, sent with a creature's swing, whose motion keeps its own behaviour message as before.
+    /// The game plays the effects the hooks name for the result on the one struck: the hit sparks and flinch, the critical flinch,
+    /// or the evade of a blow that missed or was blocked or parried.
+    /// </summary>
+    internal static RawMessage HookStory(ulong attacker, ushort instance, ushort stamp, ulong target, SkillDefinition skill, uint result) =>
+        new(0x100A8, OrderingType.VISUAL_ORDERED, Script2002.Build(w =>
+        {
+            w.Write(attacker); w.Write(instance); w.Write(stamp);
+            w.Write(0x12u); w.Write(attacker);
+            w.Write(skill.Id);
+            WriteHooks(w, skill, target, result, 0);
+        }));
+
+    /// <summary>The hooks of a skill's story, one for each of its attack hooks, in the retail server's order (see <see cref="SpellStory"/>).</summary>
+    private static void WriteHooks(AC2Writer w, SkillDefinition skill, ulong target, uint result, ulong weapon)
+    {
+        var hooks = new List<(uint Type, bool Target, bool Weapon, bool Result, uint Number)>();
+        for (var i = 0; i < skill.AttackHooks.Count; i++)
+        {
+            var hook = skill.AttackHooks[i];
+            if (hook.Projectile) { hooks.Add((2, false, false, false, 0)); hooks.Add((3, true, weapon != 0, false, (uint)i)); }
+            hooks.Add((hook.Damaging ? 1u : 0u, true, hook.Damaging && weapon != 0, true, (uint)i));
+        }
+        w.Write((uint)hooks.Count);
+        foreach (var (type, hasTarget, hasWeapon, hasResult, number) in hooks)
+        {
+            w.Write(type | (hasTarget ? 0x100u : 0) | (hasWeapon ? 0x20u : 0) | (hasResult ? 0x80u : 0) | (number != 0 ? 0x400u : 0));
+            if (hasTarget) w.Write(target);
+            if (hasWeapon) w.Write(weapon);
+            if (hasResult) w.Write(result);
+            if (number != 0) w.Write(number);
+        }
+    }
 
     /// <summary>
     /// The skill a basic attack in magic mode is (0.4.51): the species' own magic auto-attack of the installed data, the three in
@@ -193,6 +218,7 @@ internal sealed partial class GameServer
         uint missile = character.Species switch { SpeciesType.Human => 0x41, SpeciesType.Lugian => 0xFD, _ => 0x26B };
         uint plain = character.Species switch { SpeciesType.Human => 0x3E, SpeciesType.Lugian => 0xFA, _ => 0x268 };
         var visual = Appearance.Find(character.Species, character.Sex)?.Visual ?? 0;
+        turn %= 3;
         foreach (var id in new[] { missile + (uint)turn, plain + (uint)turn, missile, plain })
             if (_world!.Population.Skills.TryGetValue(id, out var skill) && skill.AttackHooks.Count > 0 && skill.IsSpell &&
                 _world.Population.Animations.Supports(visual, 0x41000011, skill.Behavior))
@@ -201,20 +227,47 @@ internal sealed partial class GameServer
     }
 
     /// <summary>
-    /// The spell a player's attack is, if any (<see cref="SpellStory"/>): a magic skill with attack hooks, or a basic attack in magic
-    /// mode, which is the species' own magic auto-attack (<see cref="MagicAutoAttack"/>; it also names the motion, and the next
-    /// basic attack takes the next of the three).
+    /// The skill any other basic attack is (0.4.52): the species' own melee or missile auto-attack of the installed data, the five
+    /// in turn (Hum/Lug/Tum_Me_AutoAttack1-5 0x7A, 0x134, 0x2B0 and on: hit sparks, flinch, critical flinch and evade on the one
+    /// struck; Hum/Lug/Tum_Mi_AutoAttackMissile1-5 0xC7, 0x18F, 0x2ED and on: the arrow, the boulder or the Tumerok's missile,
+    /// flown to the target). A motion the body cannot play in this mode is passed over.
     /// </summary>
-    private SkillDefinition? SpellFor(Connection client, SavedCharacter character, uint skill, uint mode, ref uint behavior)
+    private SkillDefinition? WeaponAutoAttack(SavedCharacter character, uint mode, int turn)
+    {
+        var missile = mode is 0x41000010 or 0x41000015;
+        uint first = character.Species switch
+        {
+            SpeciesType.Human => missile ? 0xC7u : 0x7Au,
+            SpeciesType.Lugian => missile ? 0x18Fu : 0x134u,
+            _ => missile ? 0x2EDu : 0x2B0u
+        };
+        var visual = Appearance.Find(character.Species, character.Sex)?.Visual ?? 0;
+        for (var i = 0; i < 5; i++)
+        {
+            var id = first + (uint)((turn + i) % 5);
+            if (_world!.Population.Skills.TryGetValue(id, out var skill) && skill.AttackHooks.Count > 0 && skill.Behavior != 0 &&
+                _world.Population.Animations.Supports(visual, mode, skill.Behavior))
+                return skill;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// The skill whose hooks a player's attack story carries, if any (<see cref="SpellStory"/>): any skill with attack hooks (a
+    /// spell, a weapon special, a bow skill), or, for a basic attack, the species' own auto-attack for the weapon's mode (magic:
+    /// <see cref="MagicAutoAttack"/>; melee and missile since 0.4.52: <see cref="WeaponAutoAttack"/>). A basic attack's auto-attack
+    /// also names the motion, and the next basic attack takes the next one.
+    /// </summary>
+    private SkillDefinition? StoryFor(Connection client, SavedCharacter character, uint skill, uint mode, ref uint behavior)
     {
         if (skill == 0)
         {
-            if (mode != 0x41000011 || MagicAutoAttack(character, client.MagicTurn) is not { } auto) return null;
-            behavior = auto.Behavior; client.MagicTurn = (client.MagicTurn + 1) % 3;
+            var auto = mode == 0x41000011 ? MagicAutoAttack(character, client.AutoTurn) : WeaponAutoAttack(character, mode, client.AutoTurn);
+            if (auto is null) return null;
+            behavior = auto.Behavior; client.AutoTurn = (client.AutoTurn + 1) % 60;
             return auto;
         }
-        return _world?.Population.Skills.TryGetValue(skill, out var definition) == true && definition.IsSpell && definition.AttackHooks.Count > 0
-            ? definition : null;
+        return _world?.Population.Skills.TryGetValue(skill, out var definition) == true && definition.AttackHooks.Count > 0 ? definition : null;
     }
 
     /// <summary>The result a spell's story names for a roll.</summary>
@@ -253,7 +306,12 @@ internal sealed partial class GameServer
         })));
     }
 
-    private void CreatureSwing(WorldActor actor, ulong target)
+    /// <summary>
+    /// A creature's melee blow: its swing (its own behaviour message, as the real game has shown since 0.4.27), then since 0.4.52
+    /// the blow's result as a story of the generic melee auto-attack (<see cref="HookStory"/>), so the game draws on the one struck
+    /// the 2002 data's own hit sparks and flinch, the critical flinch, or the evade of a blow that missed or was blocked or parried.
+    /// </summary>
+    private void CreatureSwing(WorldActor actor, ulong target, uint result = HitResult)
     {
         var animation = _world!.Population.Animations;
         var behavior = animation.Supports(actor.Visual, MonsterMode, 0x41000077) ? 0x41000077u : 0x41000089u;
@@ -265,6 +323,8 @@ internal sealed partial class GameServer
             { w.Write(actor.Id); w.Write(actor.Instance); w.Write(++actor.VisualStamp); w.Write(actor.Mode); })));
         }
         Broadcast(actor, Behavior(actor.Id, actor.Instance, ++actor.VisualStamp, behavior, target: target));
+        if (_world.Population.Skills.TryGetValue(CreatureMeleeSkill, out var melee) && melee.AttackHooks.Count > 0)
+            Broadcast(actor, HookStory(actor.Id, actor.Instance, ++actor.VisualStamp, target, melee, result));
     }
     private void PlayerDied(Connection client)
     {

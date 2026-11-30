@@ -538,14 +538,26 @@ internal static partial class Wire
     /// </summary>
     public readonly record struct SkillStory(ulong Attacker, uint Behavior, ulong Target, uint Skill, List<StoryHook> Hooks, bool WellFormed);
 
-    public static IEnumerable<SkillStory> SkillStories(IEnumerable<byte[]> messages, ulong sender)
+    /// <param name="hooksOnly">The stories with no motion of their own (flags 0x12: the attacker and the skill, then the hooks),
+    /// sent with a creature's swing since 0.4.52; Behavior and Target are then 0.</param>
+    public static IEnumerable<SkillStory> SkillStories(IEnumerable<byte[]> messages, ulong sender, bool hooksOnly = false)
     {
         foreach (var p in messages)
         {
-            if (p.Length < 60 || U32(p, 0) != AttackAnimation || U64(p, 4) != sender || U32(p, 16) != 0x16 || U32(p, 28) != 0x2601) continue;
-            var at = 32;
-            var behavior = U32(p, at); var target = U64(p, at + 4); at += 12 + 8;
-            var skill = U32(p, at); at += 4;
+            if (p.Length < 36 || U32(p, 0) != AttackAnimation || U64(p, 4) != sender) continue;
+            int at; uint behavior = 0, skill; ulong target = 0;
+            if (hooksOnly)
+            {
+                if (U32(p, 16) != 0x12) continue;
+                at = 28; skill = U32(p, at); at += 4;
+            }
+            else
+            {
+                if (p.Length < 60 || U32(p, 16) != 0x16 || U32(p, 28) != 0x2601) continue;
+                at = 32;
+                behavior = U32(p, at); target = U64(p, at + 4); at += 12 + 8;
+                skill = U32(p, at); at += 4;
+            }
             var count = U32(p, at); at += 4;
             var hooks = new List<StoryHook>();
             var good = count <= 32;

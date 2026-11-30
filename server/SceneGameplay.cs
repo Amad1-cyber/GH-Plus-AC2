@@ -227,10 +227,11 @@ internal sealed partial class GameServer
         var known = _world.Population.Skills.TryGetValue(skill == 0 ? basic : skill, out var definition);
         var behavior = skill != 0 && _world.Population.Skills.TryGetValue(skill, out var active) && active.Behavior != 0
             ? active.Behavior : BasicBehavior(mode);
-        // A spell (a magic skill, or a basic attack in magic mode, which is the species' own magic auto-attack) gets its story
-        // after the roll, with its attack hooks and the result, so the game draws its effects (SpellStory, 0.4.51).
-        var spell = SpellFor(client, character, skill, mode, ref behavior);
-        // A basic attack with a staff reaches as far as the auto-attack's bolt (20 m in the 2002 data), not Mind Lash's 1 m.
+        // A skill with attack hooks, or a basic attack (the species' own auto-attack for the weapon), gets its story after the roll,
+        // with its hooks and the result, so the game draws its effects: a spell's glow and bolt since 0.4.51, a blow's sparks and
+        // flinch, an arrow's flight since 0.4.52 (SpellStory).
+        var spell = StoryFor(client, character, skill, mode, ref behavior);
+        // A basic attack reaches as far as the auto-attack does in the 2002 data (a staff's bolt 20 m, not Mind Lash's 1 m).
         var range = skill == 0 && spell is not null ? Math.Max(3f, spell.Range) : known ? Math.Max(3f, definition!.Range) : 3f;
         if (WorldPopulation.Distance(Position(character), actor.At) > range)
         {
@@ -306,7 +307,7 @@ internal sealed partial class GameServer
         if (DropQuestItem(client, character, actor)) lootCount++; // a collect quest's item, for whoever is on it (QuestGameplay.cs)
         killer.Attacking = false;
         var earned = KillExperience(actor);
-        var boosted = CommunityExperience() > 1 ? $" ({CommunityExperience():0.##}x: {Live.Active(LiveWorld.Now).OrderByDescending(e => e.Experience).First().Title})" : "";
+        var boosted = CommunityExperience() > 1 ? $" ({CommunityExperience():0.##}x: {ExperienceSource()})" : "";
         client.Send(Script2002.Chat(lootCount > 0
             ? $"You defeated {actor.Name}, earned {earned} experience{boosted}, and found loot on its corpse."
             : $"You defeated {actor.Name} and earned {earned} experience{boosted}.", 8));
@@ -315,6 +316,8 @@ internal sealed partial class GameServer
             killer.Send(Script2002.Chat($"{character.Name} did the most damage to {actor.Name} and takes the kill and its loot.", 8));
         EventCreatureDefeated(character, actor);
         AnnounceWardenDefeat(character, actor);
+        // Last, so a kill that meets a world objective is not itself paid at the reward it starts (WorldObjectives.cs).
+        RecordObjectiveKill(character, actor);
         _characters.Save();
     }
 
@@ -540,17 +543,21 @@ internal sealed partial class GameServer
             { actor.NextAttack = elapsed + 1; continue; }
             actor.NextAttack = elapsed + 2;
             var lands = CombatRules.CreatureHits(actor, character);
-            var critical = lands && RollCritical(false);
-            // A melee creature swings; a caster casts, its spell's effects drawn for the result (CreatureCast, SpellStory).
-            if (role is null) CreatureSwing(actor, character.Id);
-            else CreatureCast(actor, character.Id, role.SkillId, !lands ? MissResult : critical ? CriticalResult : HitResult);
+            // A melee blow that would land can be blocked with a shield or parried (and countered) with a melee weapon
+            // (CombatDefence.cs); spells cannot. Decided before the blow is shown, so the game is told how it ended.
+            var defence = lands && role is null ? RollDefence(character) : Defence.None;
+            var critical = lands && defence == Defence.None && RollCritical(false);
+            var result = !lands ? MissResult : defence != Defence.None ? EvadeResult : critical ? CriticalResult : HitResult;
+            // A melee creature swings, a caster casts: with the result, the game draws the flinch, the evade of a missed, blocked or
+            // parried blow, or the spell's effects (CreatureSwing, CreatureCast).
+            if (role is null) CreatureSwing(actor, character.Id, result);
+            else CreatureCast(actor, character.Id, role.SkillId, result);
             if (!lands)
             {
                 target.Send(Script2002.Chat(role is null ? $"{actor.Name} misses you." : $"{actor.Name}{role.Miss}.", 2));
                 continue;
             }
-            // A melee blow can be blocked with a shield or parried (and countered) with a melee weapon (CombatDefence.cs).
-            if (role is null && DefendAgainst(target, character, actor) is { } defended)
+            if (Defended(target, character, actor, defence) is { } defended)
             {
                 target.Send(Script2002.Chat(defended, 2));
                 if (actor.Health == 0) actor.Attacker = 0;
@@ -579,6 +586,7 @@ internal sealed partial class GameServer
         TickEffects(elapsed);
         RefreshFellowships(elapsed);
         TickDuels();
+        TickEscorts(elapsed);
         TickTerritories(elapsed);
         TickWorldEvents(elapsed);
         TickLiveWorld(elapsed);

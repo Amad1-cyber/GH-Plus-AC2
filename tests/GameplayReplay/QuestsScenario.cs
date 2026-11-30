@@ -240,6 +240,49 @@ internal static class QuestsScenario
             Check(counted, "a Sandy Armoredillo defeated counts for it (1/10)" + (counted ? "" : $" (last: {refusal})"));
         }
 
+        // ---- an escort (0.4.52) ---------------------------------------------------------------------------------------------
+        // Wenna Thistlebrook, at the edge of Arwic, asks to be walked to the slope beside the Arwic Explorer (update 1). She follows
+        // a few paces behind, is done when she stands within 8 m of the place, is handed in there, and then goes home.
+        var wenna = GoTo("Wenna Thistlebrook");
+        Check(wenna != 0, "@goto finds Wenna Thistlebrook at the edge of Arwic");
+        if (wenna != 0)
+        {
+            var start = Wire.PositionsOf(c.Transcript, id.id).LastOrDefault();
+            Use(wenna);
+            Check(c.WaitFor(() => Told("Quest accepted: The Pilgrim's Road."), 3) && c.WaitFor(() => Told("Wenna Thistlebrook falls in beside you"), 2),
+                $"double-clicked, she gives her escort and falls in beside the character ({First("Pilgrim")})");
+            const float goalX = 93.98f, goalY = 115.45f, goalZ = 123.04f;
+            var trail = new List<(float X, float Y)>();
+            void Gather() { foreach (var p in Wire.PositionsOf(c.Drain(), wenna)) trail.Add((p.X, p.Y)); }
+            float x = start.X, y = start.Y, z = start.Z;
+            for (var steps = 0; steps < 60; steps++)
+            {
+                var dx = goalX - x; var dy = goalY - y; var left = MathF.Sqrt(dx * dx + dy * dy);
+                if (left < 1) break;
+                var stride = MathF.Min(3f, left);
+                x += dx / left * stride; y += dy / left * stride; z += (goalZ - z) * stride / MathF.Max(left, 1);
+                c.SendPosition(MODAC2.Server.OutdoorGrid.CellAt(0x75B9, x, y), x, y, z);
+                c.Collect(0.5); Gather();
+            }
+            var arrived = false; var arrival = "(nothing)";
+            for (var wait = 0; wait < 80 && !arrived; wait++)
+            {
+                c.SendPosition(MODAC2.Server.OutdoorGrid.CellAt(0x75B9, goalX, goalY), goalX, goalY, goalZ); // the real client keeps reporting
+                c.Collect(0.5);
+                arrived = Told("Wenna Thistlebrook has arrived safely at the Arwic Explorer's slope.");
+                if (arrived) arrival = First("arrived safely");
+                Gather();
+            }
+            var near = trail.Count > 0 ? MathF.Sqrt((trail[^1].X - goalX) * (trail[^1].X - goalX) + (trail[^1].Y - goalY) * (trail[^1].Y - goalY)) : float.MaxValue;
+            Check(trail.Count >= 10, $"she walks with the character: {trail.Count} steps seen");
+            Check(arrived && near <= 8.5f, $"she arrives within 8 m of the slope and says so ({near:0.0} m; {arrival})");
+            Use(wenna);
+            Check(c.WaitFor(() => Told("Quest complete: The Pilgrim's Road."), 3), $"spoken to there, the escort is handed in ({First("Pilgrim's Road")})");
+            c.Drain(); c.Collect(6.5);
+            var back = Wire.PositionsOf(c.Inbox, wenna).LastOrDefault();
+            Check(back.Cell != 0 && MathF.Abs(back.X - goalX) + MathF.Abs(back.Y - goalY) > 20, $"then she goes home to Arwic ({back.X:0.0}, {back.Y:0.0})");
+        }
+
         c.Drain();
         c.LeaveWorld();
         Check(c.WaitFor(() => c.Has(0x10027), 3), "leaving the world is confirmed");

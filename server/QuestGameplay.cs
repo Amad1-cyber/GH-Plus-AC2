@@ -36,6 +36,7 @@ internal sealed partial class GameServer
         foreach (var finished in mine.Where(quest => Progress(character, quest, character.ActiveHunts[quest.Id]) >= quest.Goal))
         {
             if (!HandIn(client, character, finished, now)) return true; // no room for its reward: said so
+            if (finished.Kind == QuestGoal.Escort) FinishEscort(npc); // the giver goes home (EscortGameplay.cs)
             handedIn = true;
         }
         if (handedIn) return true;
@@ -59,6 +60,9 @@ internal sealed partial class GameServer
                 client.Send(Script2002.Chat($"You are on {MaxActiveQuests} quests already: finish one, or give one up with @quests abandon NAME."));
                 return true;
             }
+            // One escort at a time per giver (EscortGameplay.cs).
+            if (next.Kind == QuestGoal.Escort && _escorts.TryGetValue(npc.Id, out var busy) && busy.CharacterId != character.Id)
+            { client.Send(Script2002.Chat($"{npc.Name} is already on the road with someone. Come back later.")); return true; }
             SavedItem? parcel = null;
             if (next.Kind == QuestGoal.Delivery)
             {
@@ -71,6 +75,7 @@ internal sealed partial class GameServer
             _characters.Save();
             if (parcel is not null) { client.Send(Script2002.Item(character, parcel)); client.Send(Script2002.Initialize(character)); }
             client.Send(Script2002.Chat($"{(next.Kind == QuestGoal.Kill ? "Hunt" : "Quest")} accepted: {next.Title}. {next.Text}", 8));
+            if (next.Kind == QuestGoal.Escort) StartEscort(client, character, next, npc);
             // (Counted again: a chain's next quest has just opened.)
             var more = offered.Count(Open);
             if (more > 0 && character.ActiveHunts.Count < MaxActiveQuests)
@@ -84,6 +89,9 @@ internal sealed partial class GameServer
         {
             foreach (var active in mine)
                 client.Send(Script2002.Chat($"{active.Title}: {Objective(active, Progress(character, active, character.ActiveHunts[active.Id]))}.", 8));
+            // An escort taken but not walking (the giver was lost, or the player left the world): speaking to the giver sets out again.
+            foreach (var walk in mine.Where(q => q.Kind == QuestGoal.Escort && Progress(character, q, character.ActiveHunts[q.Id]) < q.Goal && !Escorting(character, npc)))
+                StartEscort(client, character, walk, npc);
             if (later is not null) client.Send(Script2002.Chat($"More work later: {later}", 8));
             return true;
         }
@@ -174,6 +182,7 @@ internal sealed partial class GameServer
         QuestGoal.Warden => done >= quest.Goal ? $"the warden of {quest.Dungeon} is defeated" : $"the warden of {quest.Dungeon} still stands",
         QuestGoal.Vault => done >= quest.Goal ? "the vault is open" : $"open the vault's portal with {VaultGlyphs.WithArticle(quest.Dungeon)}",
         QuestGoal.Delivery => done >= quest.Goal ? $"delivered to {quest.ReceiverName}" : $"deliver {quest.Item} to {quest.ReceiverName}",
+        QuestGoal.Escort => done >= quest.Goal ? $"safely at {quest.DestinationName}" : $"walk to {quest.DestinationName}, with your companion close behind",
         _ => $"{done}/{quest.Goal} creatures defeated"
     };
 

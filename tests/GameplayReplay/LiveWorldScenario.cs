@@ -9,7 +9,7 @@ namespace GameplayReplay;
 /// </summary>
 internal static class LiveWorldScenario
 {
-    public static int Run(int port)
+    public static int Run(int port, string? dataPath = null)
     {
         var failures = 0;
         void Check(bool ok, string what) { Console.WriteLine($"{(ok ? "PASS" : "FAIL")}  {what}"); if (!ok) failures++; }
@@ -76,6 +76,36 @@ internal static class LiveWorldScenario
             Check(defeated, $"the character defeats it ({said})");
             Check(said.Contains("experience (2x: Double Experience Weekend)", StringComparison.Ordinal), "and the kill is worth twice the experience, which the message says");
             c.Script(Wire.LeaveCombatRequest, []); c.Collect(1.2);
+        }
+
+        // World objectives (0.4.52): update 1's Beetle Tide, sixty Cutter Beetles defeated by anyone across Kingsland, told at each
+        // quarter and when met, kept beside the saved characters. @objective add N (a development aid) stands in for the kills.
+        c.Drain(); Say("@objectives");
+        Check(c.WaitFor(() => Told("The Beetle Tide:"), 3), $"@objectives lists update 1's world objective ({First("The Beetle Tide")})");
+        var progress = System.Text.RegularExpressions.Regex.Match(First("The Beetle Tide:"), @"The Beetle Tide: (\d+) of 60 Cutter Beetles defeated");
+        Check(progress.Success, "with its count of sixty");
+        var counted = progress.Success ? int.Parse(progress.Groups[1].Value) : 0;
+        if (progress.Success && counted < 15)
+        {
+            c.Drain(); Say($"@objective add {15 - counted}");
+            Check(c.WaitFor(() => Told("World objective, The Beetle Tide: 15 of 60 Cutter Beetles defeated across Kingsland."), 3),
+                "a quarter of the way, everyone is told");
+            c.Drain(); Say("@objective add 45");
+            Check(c.WaitFor(() => Told("World objective complete: The Beetle Tide! Livewatcher struck down the last Cutter Beetle."), 3),
+                $"when it is met, everyone is told who struck the last blow ({First("World objective complete")})");
+            Check(Mentions("Every kill earns 1.25x experience until"), "and that every kill now earns a quarter more experience");
+            c.Drain(); Say("@objectives");
+            Check(c.WaitFor(() => Told("The Beetle Tide: complete (round 1; the last blow by Livewatcher)."), 3) && Mentions("It begins again on"),
+                $"@objectives then says it is met, by whom, and when it begins again ({First("The Beetle Tide")})");
+            c.Drain(); Say("@objective add 1");
+            Check(c.WaitFor(() => Told("No world objective is open."), 3), "a met objective counts no more");
+            if (dataPath is not null)
+            {
+                var saved = Path.Combine(Path.GetDirectoryName(dataPath)!, "world-objectives.json");
+                var text = File.Exists(saved) ? File.ReadAllText(saved) : "";
+                Check(text.Contains("\"The Beetle Tide\"") && text.Contains("\"Count\": 60") && text.Contains("\"LastBlow\": \"Livewatcher\""),
+                    "the count and the last blow are kept in world-objectives.json beside the saved characters");
+            }
         }
 
         c.Drain();

@@ -148,7 +148,7 @@ internal sealed partial class GameServer
                 if (data.BaseStream.Position != data.BaseStream.Length) throw new InvalidDataException("Trailing chat data.");
                 if (HandleIncursionCommand(client, text) || HandleMusicCommand(client, text) || HandleEmoteCommand(client, text) || HandleEffectsCommand(client, text) || HandleChatCommand(client, text) || HandleConversationCommand(client, text) || HandleFellowshipCommand(client, text) ||
                     HandlePvpCommand(client, text) || HandleSocietyCommand(client, text) || HandleTrainerCommand(client, text) || HandleDuelCommand(client, text) ||
-                    HandleGlyphCommand(client, text) || HandleLiveCommand(client, text) || HandleAdminCommand(client, text) || HandleQuestCommand(client, text) || HandleCraftCommand(client, text) ||
+                    HandleGlyphCommand(client, text) || HandleLiveCommand(client, text) || HandleObjectiveCommand(client, text) || HandleAdminCommand(client, text) || HandleQuestCommand(client, text) || HandleCraftCommand(client, text) ||
                     HandlePlayerCommand(client, text) || HandleNpcCommand(client, text) || HandleDungeonCommand(client, text) || HandleFriendsCommand(client, text) ||
                     HandleDevCommand(client, text) || HandleShopCommand(client, text)) break;
                 // Say uses the scene's 180 m radius; tells remain available across the world.

@@ -151,13 +151,14 @@ internal sealed partial class GameServer
                                             "@kingdom, @pledge, @renounce, @k MESSAGE, @trainable [WORD], @duel [NAME], " +
                                             "@glyphs [NAME] (vault glyphs: what you carry, which vault each opens, who drops them), " +
                                             "@update (what Kingsland's latest content update brought), @events (community events on now and coming), " +
+                                            "@objectives (the goals all Kingsland works on together), " +
                                             "@quests (the quests you are on and how far along), @quests abandon NAME, @quests retail [WORD] " +
                                             "(the game's own quests and who gives them), @couriers (the delivery route), @effects, @emotes, @emote NAME, @music 1-10, @music stop, " +
                                             "@crafting, @recipes WORD, @recipe ID, @craft ID; @materials, @material NAME COUNT (at a vendor), " +
                                             "@pvp (where players may fight each other), @territories (which kingdom holds what), " +
                                             "@movecheck (your speed; moves faster than anyone can run are put back), @help. " +
                                             "Admin accounts: @host COMMAND (the host's commands; @host lists them). " +
-                                            "With --dev: @hunt, @start, @xp N, @gold N, @hurt N, @calm, @item ID, @goto NAME, @raid [N], @boss, @event end, " +
+                                            "With --dev: @hunt, @start, @xp N, @gold N, @hurt N, @calm, @item ID, @goto NAME, @raid [N], @boss, @event end, @objective add N, " +
                                             "@glyph NAME, @glyphs always.", 8));
                 return true;
             case "@movecheck":

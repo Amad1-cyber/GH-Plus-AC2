@@ -79,6 +79,16 @@ Each kind has its own wait before the next, and nothing is used up when it would
   side and keeps to the side it chose while it is still blocked. With no way round it takes the straight step. Indoors the
   step is straight: the server knows the rooms but not their walls.
 
+## Escorts and world objectives (0.4.52)
+
+- **Escorts** (`server/EscortGameplay.cs`). The giver follows 3 m behind the player at a walk (2 m every half second), round
+  obstacles as creatures go. Within the quest's radius of its place (8 m for The Pilgrim's Road) the escort is done; the giver
+  waits there for 60 seconds to be spoken to, then goes home. More than 60 m apart for 30 seconds, the player dead or out of
+  the world: the giver goes home, and the quest can be set out on again. One escort per giver at a time.
+- **World objectives** (`server/WorldObjectives.cs`). A kill of the objective's kind by anyone counts. Everyone is told at a
+  quarter, a half and three quarters, and when it is met. Its reward (more experience for every kill, for some hours) is
+  not added to an event's: the best of the two counts. After its repeat days it begins again from nothing.
+
 ## Magic (0.4.51)
 
 - **A basic attack with a staff** is the race's own magic auto-attack from the installed data (Human, Lugian and Tumerok

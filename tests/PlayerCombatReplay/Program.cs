@@ -162,14 +162,28 @@ try
         Say(client, "@defence always"); client.WaitFor(() => Said(client, "Blocks, parries and counters: always"), 3);
         client.Drain(); client.Script(Wire.EnterCombatRequest, Wire.Identity(brute.Id));
         Check(client.WaitFor(() => Said(client, $"You block {brute.Name}'s blow with your Kite Shield"), 12), $"a carried Kite Shield blocks {brute.Name}'s blow");
+        // 0.4.52: each blow is told to the game with its result (the generic melee auto-attack 0x6, one damage hook on the
+        // character), a blocked or parried one as evaded, so the game draws the character's evade instead of a flinch.
+        bool Evaded() => Wire.SkillStories(client.Inbox, brute.Id, hooksOnly: true)
+            .Any(s => s.WellFormed && s.Skill == 6 && s.Hooks.Count == 1 && s.Hooks[0].Target == guard.Id && s.Hooks[0].Result == 0x4000000B);
+        Check(Evaded(), "the blocked blow is told to the game as evaded (0x4000000B)");
         client.Drain(); client.Script(Wire.UseRequest, Wire.UseObject(kite.Id, guard.Id));
         client.WaitFor(() => Said(client, "Unequipped"), 3);
         client.Drain(); client.Script(Wire.EnterCombatRequest, Wire.Identity(brute.Id));
         Check(client.WaitFor(() => Said(client, $"You parry {brute.Name}'s blow") && Said(client, "and counter"), 10),
             "without the shield, the sword parries the blow and counters");
+        Check(Evaded(), "the parried blow is told to the game as evaded too");
         Say(client, "@defence never"); client.WaitFor(() => Said(client, "Blocks, parries and counters: never"), 3);
         client.Drain();
         Check(client.WaitFor(() => Wire.Chats(client.Inbox).Any(t => t.Contains("hits you") || t.Contains("misses you")), 10), "with no defence the blows land again");
+        // (A passer-by may land the next blow rather than the brute: every creature's blow at the guard counts.)
+        var strikers = client.Inbox.Where(p => p.Length >= 20 && BitConverter.ToUInt32(p, 0) == 0x100A8 && BitConverter.ToUInt32(p, 16) == 0x12)
+            .Select(p => BitConverter.ToUInt64(p, 4)).Distinct().ToList();
+        var told = strikers.SelectMany(s => Wire.SkillStories(client.Inbox, s, hooksOnly: true)).Where(s => s.Hooks.Count > 0 && s.Hooks[0].Target == guard.Id).ToList();
+        var landedLines = Wire.Chats(client.Inbox).Where(t => t.Contains("hits you") || t.Contains("misses you")).ToList();
+        Check(told.Count > 0 && told.All(s => s.Hooks.Count == 1 && s.Hooks[0].Result is 0x40000007 or 0x40000008 or 0x40000009),
+            $"and are told as hits or misses, none evaded ({string.Join(", ", told.Select(s => $"0x{s.Hooks.FirstOrDefault().Result:X}"))}; " +
+            $"lines: {string.Join(" | ", landedLines.Take(3))}; stories in view: {client.Inbox.Count(p => p.Length >= 20 && BitConverter.ToUInt32(p, 0) == 0x100A8 && BitConverter.ToUInt32(p, 16) == 0x12)})");
         Exit(client);
     }
     Stop();
