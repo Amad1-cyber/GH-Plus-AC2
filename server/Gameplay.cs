@@ -150,7 +150,7 @@ internal sealed partial class GameServer
                     HandlePvpCommand(client, text) || HandleSocietyCommand(client, text) || HandleTrainerCommand(client, text) || HandleDuelCommand(client, text) ||
                     HandleGlyphCommand(client, text) || HandleLiveCommand(client, text) || HandleObjectiveCommand(client, text) || HandleAdminCommand(client, text) || HandleQuestCommand(client, text) || HandleCraftCommand(client, text) ||
                     HandlePlayerCommand(client, text) || HandleNpcCommand(client, text) || HandleDungeonCommand(client, text) || HandleFriendsCommand(client, text) ||
-                    HandleDevCommand(client, text) || HandleShopCommand(client, text)) break;
+                    HandleTeleportCommand(client, text) || HandleDevCommand(client, text) || HandleShopCommand(client, text)) break;
                 // Say uses the scene's 180 m radius; tells remain available across the world.
                 foreach (var other in _clients.Values.Where(c => c.Playing is { } listener &&
                              (c == client || c.SceneReady && WorldPopulation.SightDistance(Position(character), Position(listener)) <= 180)))

@@ -76,6 +76,12 @@ internal static class CreatureScenario
             Check(reports.Count >= 2 && FromMe(reports[0]) < start - 0.5f &&
                   reports.Zip(reports.Skip(1)).All(p => FromMe(p.Second) < FromMe(p.First)),
                 "each report brings it closer to its attacker: " + string.Join(" > ", reports.Select(r => FromMe(r).ToString("0.0") + " m")));
+            // The game applies a position only when its stamp is newer than the last one it has: each report takes the next stamp
+            // (until 0.4.54 a creature's was always 0, so the game showed creatures standing still while they chased).
+            var stamps = Wire.PositionStampsOf(c.Transcript, k.Iid).ToList();
+            Check(stamps.Count >= 2 && stamps.All(s => s.Length == 56) && stamps.Zip(stamps.Skip(1)).All(p => p.Second.Stamp == (ushort)(p.First.Stamp + 1)) && stamps[0].Stamp >= 1,
+                "each of its position reports carries the next position stamp, so the game moves it: " +
+                string.Join(", ", stamps.Take(8).Select(s => s.Stamp)) + $" ({stamps.FirstOrDefault().Length} bytes)");
             if (Wire.Chats(c.Inbox).Any(t => t.Contains(" hits you for "))) Note("the creature landed a blow before the character moved away");
 
             c.Script(Wire.LeaveCombatRequest, []);

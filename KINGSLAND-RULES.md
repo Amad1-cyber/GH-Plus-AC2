@@ -83,6 +83,9 @@ Each kind has its own wait before the next, and nothing is used up when it would
   When the flight ends, an attacker within 20 m has kept after it: it turns at bay and fights to the death. From one who let
   it go it retreats home, wounded; it recovers only after 30 seconds left alone, and found again it fights to the death.
 - **Out of reach:** a player's auto-attack waits for a target that has gone out of reach and strikes again once it is back.
+- **Reach** (0.4.54): every player attack reaches at least 4.5 m, a creature's melee reach (4 m) and a little for the lag of
+  position reports; longer when the data says so (a staff's bolt 20 m, a Human's arrow 80 m). The weapon's own skill on the
+  attack button is the weapon's basic attack.
 - **No fight starts and no blow lands** while a player is arriving: the scene is being drawn, then for 10 seconds after.
 - **Reach and sight:** a creature reaches only a player outdoors when it is outdoors, or in its own room or a room it sees.
   Outdoors, a wall, building or rock between them blocks noticing and blows.

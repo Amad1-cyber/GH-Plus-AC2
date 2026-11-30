@@ -214,6 +214,19 @@ The tests check the acknowledgement against a model of these client lists and ag
 is confirmed on 0.4.17 (Hero collected Initiate Moccasins at 03:46:08). Take-all and transmute retain reference layouts pending real 2002 captures; they do not prove that
 the native buttons work.
 
+## Other objects' positions need newer stamps (0.4.54)
+
+- A position update for another object (0x10086: sender, time, cell, x/y/z, heading and motion word, flags, then the position,
+  forced-position and teleport stamps, padded to 56 bytes) is applied only when its position stamp is newer than the last one
+  the game has for that object (AC2RE's server: `posStamp = ++physics.timestamps[POSITION]` on every broadcast). The server
+  sent every creature and NPC move with stamp 0 (and 8 extra bytes) from 0.4.14 to 0.4.53, so the game never moved them: seen
+  in the real game on build 80, where weapons in the hand worked but creatures did not visibly approach or chase.
+- Running motion: AC2RE's server walks creatures with `MoveTo` (0x10083, MovementParameters: flags MOVE/AWAY/OBJECT, desired
+  velocity, distances, target), which lets the game play the run itself. Its 2002 layout is not checked yet, so 0.4.54 sends
+  positions only (creatures glide).
+- The 2002 game's map is not in its script library (no map package; `RadarControl` 0xA9 is the radar) and no request from a map
+  click has ever reached the server.
+
 ## The loot window, empty lists and the 0x3F72D/0x3F74B crashes (0.4.53)
 
 - `WM_Inventory` 0x5D → `CPlayer` fn 0x8C → `CInventorySystem` fn 0xF (0x9AB4000F, 243 words at 0x564430; `tools/ScriptProbe`).

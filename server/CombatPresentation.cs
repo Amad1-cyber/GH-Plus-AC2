@@ -49,6 +49,8 @@ internal sealed class AnimationCatalog
 internal sealed partial class GameServer
 {
     private const uint PeaceMode = 0x40000001, MonsterMode = 0x41000012, DeadMode = 0x41000005, DeathBehavior = 0x4100001F;
+    /// <summary>The least reach of a player's attack: a creature's melee reach and half a metre for the lag of position reports.</summary>
+    internal const float PlayerReach = CreatureRoles.MeleeReach + 0.5f;
     private static uint WeaponMode(SavedCharacter c)
     {
         var weapon = c.Items.FirstOrDefault(i => i.Equipped == 0x40);

@@ -44,6 +44,7 @@ internal static class KinLootScenario
         c.Collect(10.5); // the arrival protection ends; then the creature can be fought
         c.Drain(); Say("@hunt kin");
         Check(c.WaitFor(() => Chats().Any(t => t.StartsWith("Hunting grounds:")), 4), "@hunt kin finds an easy creature of a kind with no loot table of its own");
+        var moved = System.Diagnostics.Stopwatch.StartNew(); // world objects can be used 5 s after a server-made move
         // The creature it stands next to: the nearest one the server has shown.
         var at = Wire.PositionsOf(c.Inbox, id.id).LastOrDefault();
         c.Collect(1.5);
@@ -67,6 +68,7 @@ internal static class KinLootScenario
             Check(said.Contains("found loot on its corpse"), "and finds loot on its corpse, from its kin's table");
             c.Script(Wire.LeaveCombatRequest, []); c.Collect(1.2);
             c.ApproachLastReport(target); // where it fell (it may have fled first)
+            if (moved.Elapsed.TotalSeconds < 5.3) c.Collect(5.3 - moved.Elapsed.TotalSeconds); // a quick kill: past @hunt's 5 s
             c.Drain();
             c.Script(Wire.UseRequest, Wire.UseObject(target, id.id));
             var opened = c.WaitFor(() => Wire.Calls(c.Inbox).Any(x => x.Function == Wire.OpenedLootCall), 4);

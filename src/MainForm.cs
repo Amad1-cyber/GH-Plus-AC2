@@ -316,15 +316,25 @@ internal sealed class MainForm : Form
         AddRow(world, "Copy folder", new Label { Text = WorldCopy.DefaultDirectory, AutoSize = true }, installWorld);
         AddNote(world, _worldStatus);
 
+#if OPEN_EDITION
         var network = AddGroup(_settingsPanel, "Local area network");
+#else
+        // Kingsland is public, never a LAN server (0.4.54): only the game port is set here.
+        var network = AddGroup(_settingsPanel, $"Network (Kingsland is public at {TunnelLink.SiteHost})");
+#endif
         var rescan = new GoldButton("Rescan");
         rescan.Click += (_, _) => RefreshAdapters();
+#if OPEN_EDITION
         AddRow(network, "LAN address", _adapter, rescan);
         var allow = new GoldButton("Allow in firewall");
         var remove = new GoldButton("Remove rule");
         allow.Click += async (_, _) => await ChangeFirewallAsync(add: true);
         remove.Click += async (_, _) => await ChangeFirewallAsync(add: false);
         AddRow(network, "Game port (UDP)", _port, allow, remove);
+#else
+        // No LAN address and no firewall opening: the server listens on this PC alone and the world is reached at the website.
+        AddRow(network, "Game port (UDP, this PC)", _port);
+#endif
 
         var server = AddGroup(_settingsPanel, "Server");
         var browseServer = new GoldButton("Browse...");
@@ -375,6 +385,7 @@ internal sealed class MainForm : Form
             SendHostCommand();
         };
 
+#if OPEN_EDITION
         var client = AddGroup(_settingsPanel, "Play (this PC or any PC on the LAN)");
         AddRow(client, "Server address", _host);
         AddRow(client, "Account name", _account);
@@ -383,6 +394,14 @@ internal sealed class MainForm : Form
         launch.Click += (_, _) => LaunchGame();
         copy.Click += (_, _) => CopyCommand();
         AddRow(client, "Extra options", _clientArgs, launch, copy);
+#else
+        // Kingsland is public (0.4.54): the game always joins through the website, so there is no direct LAN launch here.
+        var client = AddGroup(_settingsPanel, $"Play (through {TunnelLink.SiteHost})");
+        AddRow(client, "Account name", _account);
+        var launch = new GoldButton("Play");
+        launch.Click += async (_, _) => await PlayNowAsync();
+        AddRow(client, "Extra options", _clientArgs, launch);
+#endif
         var launcher = AddGroup(_settingsPanel, "Launcher");
         AddRow(launcher, "Quick access", new Label { Text = "Start the server and game from your desktop.", AutoSize = true }, _makeShortcut);
         AddAutoRow(root, _settingsHost);
@@ -686,12 +705,14 @@ internal sealed class MainForm : Form
             {
 #if OPEN_EDITION
                 SetServerStatus(prefix + $"UDP {port} is open on {listeners[0]} only, so other PCs cannot reach it.", Palette.Ember);
-#else
-                // Kingsland listens on this PC alone by design (0.4.41): players come in through www.mod-ac2.net.
-                SetServerStatus(prefix + $"UDP {port} is open on this PC; players join through {TunnelLink.SiteHost}" +
-                    (HostingOnline ? " (online now)." : " once it is online."), Palette.Gold);
-#endif
                 SetChip(_chipServer, "Server running (this PC only)", Palette.Gold);
+#else
+                // Kingsland is public, never a LAN server (0.4.41, 0.4.54): it listens on this PC alone and everyone, the host too,
+                // joins through www.mod-ac2.net.
+                SetServerStatus(prefix + $"Kingsland is public: everyone joins through {TunnelLink.SiteHost}" +
+                    (HostingOnline ? " (online now)." : " (going online...)."), Palette.Gold);
+                SetChip(_chipServer, HostingOnline ? $"Public at {TunnelLink.SiteHost}" : "Server running, going public...", Palette.Gold);
+#endif
             }
         }
 
@@ -706,8 +727,13 @@ internal sealed class MainForm : Form
         _stop.Enabled = running && !_busy;
         _stop.Visible = running;
         _openOnline.Enabled = !_busy && !HostingOnline;
+#if OPEN_EDITION
         _closeOnline.Enabled = HostingOnline;
         _closeOnline.Visible = HostingOnline;
+#else
+        // Kingsland is always public (0.4.54): no "stop sharing", only Stop.
+        _closeOnline.Enabled = _closeOnline.Visible = false;
+#endif
         _copyLink.Enabled = _linkOut.Text.Length > 0;
         _joinOnline.Enabled = !_busy && !_onlineGuest.IsConnected;
         _leaveOnline.Enabled = _onlineGuest.IsConnected;
@@ -813,7 +839,9 @@ internal sealed class MainForm : Form
     {
 #if !OPEN_EDITION
         SaveSettings();
-        _hosting = await BackgroundHost.EnsureAsync(false, text => Post(() => Log(text)), CancellationToken.None);
+        // Always public (0.4.54, your "force the game server to be public, not LAN, for play tests and live gaming"): Play and Start
+        // both open Kingsland at www.mod-ac2.net, also on a host that was running without it.
+        _hosting = await BackgroundHost.EnsureAsync(true, text => Post(() => Log(text)), CancellationToken.None);
         RefreshServerStatus();
         return _hosting.Running;
 #else
@@ -1275,6 +1303,10 @@ internal sealed class MainForm : Form
 
     private void CloseOnline()
     {
+#if !OPEN_EDITION
+        // Kingsland is always public (0.4.54): there is no "local only". Stop ends the world itself.
+        Log($"Kingsland stays public at {TunnelLink.SiteHost} while it runs. Use Stop to stop the world.", LogKind.Dim);
+#else
         if (_hosting is not null)
         {
             _ = BackgroundHost.RequestAsync("offline");
@@ -1287,6 +1319,7 @@ internal sealed class MainForm : Form
         _linkOut.Clear();
         SetOnlineStatus("Not online.", Palette.SilverDim);
         UpdateButtons();
+#endif
     }
 
     private void CopyLink()

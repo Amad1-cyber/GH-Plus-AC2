@@ -106,6 +106,12 @@ internal static class BackgroundHost
         private long _sequence;
         private Process? _server;
         private volatile bool _wantOnline = online;
+        /// <summary>
+        /// A host started online (every real one) stays public at www.mod-ac2.net until it is stopped: it refuses "offline"
+        /// (0.4.54, your "force the game server to be public, not LAN"). Only a host started with --host-local (the tests') can be
+        /// switched either way.
+        /// </summary>
+        private readonly bool _alwaysPublic = online;
         private volatile HostingStatus _status = new(Environment.ProcessId, 0, false, false, "Starting Kingsland...",
             AppInfo.VersionNumber, AppInfo.BuildNumber, []);
         private string LogPath => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(settingsPath))!, "host.log");
@@ -256,7 +262,7 @@ internal static class BackgroundHost
                     var command = await reader.ReadLineAsync(timeout.Token);
                     if (command is null || command.Length > 2048) continue;
                     if (command == "online") _wantOnline = true;
-                    else if (command == "offline") _wantOnline = false;
+                    else if (command == "offline" && !_alwaysPublic) _wantOnline = false;
                     else if (command.StartsWith("command ", StringComparison.Ordinal) &&
                         !command.Any(char.IsControl) && _server is { HasExited: false })
                     {

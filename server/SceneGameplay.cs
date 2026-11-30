@@ -224,6 +224,12 @@ internal sealed partial class GameServer
             SpeciesType.Lugian => mode == 0x41000011 ? 0x111u : mode == 0x41000015 ? 0x1A0u : 0x166u,
             _ => mode == 0x41000011 ? 0x2A0u : mode == 0x41000010 ? 0x316u : 0x2CCu
         };
+        // The game's attack button for the weapon's own skill (a sword's 0xB0, a staff's Mind Lash 0x60, a bow's 0xCF) is the
+        // weapon's basic attack, as auto-attack is: the race's auto-attack story and reach. Before 0.4.53 it was taken as the skill
+        // itself, so a staff reached only Mind Lash's 3 m (your "the attacks on sword and staff" do not work, "the bow does").
+        // The button keeps its skill's own damage bonus (asked).
+        var asked = skill;
+        if (skill == basic) skill = 0;
         var known = _world.Population.Skills.TryGetValue(skill == 0 ? basic : skill, out var definition);
         var behavior = skill != 0 && _world.Population.Skills.TryGetValue(skill, out var active) && active.Behavior != 0
             ? active.Behavior : BasicBehavior(mode);
@@ -231,8 +237,10 @@ internal sealed partial class GameServer
         // with its hooks and the result, so the game draws its effects: a spell's glow and bolt since 0.4.51, a blow's sparks and
         // flinch, an arrow's flight since 0.4.52 (SpellStory).
         var spell = StoryFor(client, character, skill, mode, ref behavior);
-        // A basic attack reaches as far as the auto-attack does in the 2002 data (a staff's bolt 20 m, not Mind Lash's 1 m).
-        var range = skill == 0 && spell is not null ? Math.Max(3f, spell.Range) : known ? Math.Max(3f, definition!.Range) : 3f;
+        // A basic attack reaches as far as the auto-attack does in the 2002 data (a staff's bolt 20 m, not Mind Lash's 1 m). Every
+        // attack reaches at least PlayerReach: creatures strike from up to 4 m (CreatureRoles.MeleeReach), and a sword that reached
+        // only 3 m could not answer them (0.4.53, your "the sword is very hard to attack").
+        var range = skill == 0 && spell is not null ? Math.Max(PlayerReach, spell.Range) : known ? Math.Max(PlayerReach, definition!.Range) : PlayerReach;
         if (WorldPopulation.Distance(Position(character), actor.At) > range)
         {
             // Out of reach in a fight: the auto-attack waits and strikes again once the target is back in reach (a creature that fled
@@ -270,7 +278,7 @@ internal sealed partial class GameServer
             if (skill == 0) StrikeOffhand(client, character, actor);
             return true;
         }
-        var normal = EffectDamage(character.Effects, BalancedPlayerDamage((uint)(8 + character.Level * 2 + (skill == 0 ? 0 : character.Skills.GetValueOrDefault(skill) * 3)) + CraftWeaponBonus(character)));
+        var normal = EffectDamage(character.Effects, BalancedPlayerDamage((uint)(8 + character.Level * 2 + (asked == 0 ? 0 : character.Skills.GetValueOrDefault(asked) * 3)) + CraftWeaponBonus(character)));
         var critical = RollCritical(skill != 0 && definition?.Id == skill && definition.CriticalStrikes);
         if (spell is not null)
             BroadcastPlayer(client, SpellStory(character.Id, character.Instance, ++client.BehaviorStamp, behavior, actor.Id, spell,
@@ -348,15 +356,25 @@ internal sealed partial class GameServer
         foreach (var observer in _clients.Values.Where(c => c.Playing is not null && c.Visible.Contains(actor.Id))) observer.Send(message);
     }
 
+    /// <summary>
+    /// A creature's (or an NPC's) move, to everyone who sees it. Each move takes the object's next position stamp: the game applies
+    /// a position only when its stamp is newer than the last one it has (the position pack's stamps: position, forced position,
+    /// teleport; AC2RE's server takes ++timestamps[POSITION] for every move, as the players' own moves here always did). Until
+    /// 0.4.53 a creature's stamp was always 0, so the game showed creatures standing where they appeared while the server walked
+    /// them about, and their blows came from where the game did not show them (your "enemies don't seem to run and stalk").
+    /// The pack also had 8 bytes too many after its three stamps.
+    /// </summary>
     private void BroadcastCreaturePosition(WorldActor actor, byte heading)
     {
+        if (++actor.PositionStamp == 0) actor.PositionStamp = 1;
+        var stamp = actor.PositionStamp;
         var message = new RawMessage(0x10086, OrderingType.UNORDERED, Script2002.Build(data =>
         {
             data.Write(actor.Id); data.Write(actor.Instance); data.Write((ushort)0);
             data.Write(WireTime); data.Write(actor.At.Cell);
             data.Write(actor.At.X); data.Write(actor.At.Y); data.Write(actor.At.Z);
             data.Write(((uint)heading << 24) | 0x007F7F7Fu); data.Write(4u);
-            data.Write(0u); data.Write(0u); data.Write(0u); data.Write((ushort)0);
+            data.Write(stamp); data.Write((ushort)0); data.Write((ushort)0); data.Write((ushort)0);
         }));
         Broadcast(actor, message);
     }
@@ -482,7 +500,7 @@ internal sealed partial class GameServer
                         observer.Send(DestroyObject(actor.Id));
                     actor.Health = actor.Maximum; actor.Attacker = 0; actor.At = actor.SpawnAt; actor.DamageBy.Clear();
                     actor.Fled = false; actor.FleeUntil = 0; actor.LostSince = 0; actor.LastSeenAt = null; actor.RecoverAt = 0;
-                    actor.Mode = PeaceMode; actor.VisualStamp = 0;
+                    actor.Mode = PeaceMode; actor.VisualStamp = 0; actor.PositionStamp = 0;
                     actor.Effects.Clear(); actor.StunnedUntil = 0;
                     actor.Instance++;
                     if (actor.Instance == 0) actor.Instance = 1;

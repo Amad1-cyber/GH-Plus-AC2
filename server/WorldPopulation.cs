@@ -53,6 +53,8 @@ internal sealed class WorldActor
     public Dictionary<ulong, uint> DamageBy = new();
     public ushort Instance = 1;
     public ushort VisualStamp;
+    /// <summary>The stamp of the object's last position sent (BroadcastCreaturePosition); a new instance starts again from 0.</summary>
+    public ushort PositionStamp;
     public uint Mode = 0x40000001;
     public Placement? Destination;
     /// <summary>A dungeon's exit portal: one place per portal hall; the traveller goes to the hall nearest their own town.</summary>

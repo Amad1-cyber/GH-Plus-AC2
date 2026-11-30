@@ -282,6 +282,16 @@ internal static class CombatScenario
         }
         else Note("regeneration not checked: the character took no damage");
 
+        // Your 0.4.53 report: "the attacks on sword and staff [do nothing], the bow does attack, and the sword is very hard to
+        // attack". The game's attack button sends the weapon's own skill (a staff's Mind Lash 0x60, a sword's 0xB0): since 0.4.54 it
+        // is the weapon's basic attack (a staff's 20 m bolt), and every attack reaches the 4 m creatures strike from, and more.
+        if (dataPath is not null)
+        {
+            Check(WeaponReaches("Apprentice Staff", 0x60, 15f), "the staff's own attack button reaches a creature 15 m away (its 20 m magic bolt)");
+            Check(WeaponReaches("Rusty Sword", 0xB0, 4.2f), "the sword's own attack button reaches a creature 4.2 m away (creatures strike from 4 m)");
+            client.Script(Wire.SayRequest, Wire.Text("@calm")); client.WaitFor(() => Wire.Chats(client.Inbox).Any(t => t.StartsWith("Calm:")), 2);
+        }
+
         client.Drain();
         client.LeaveWorld();
         Check(client.WaitFor(() => client.Has(0x10027), 3), "leaving the world is confirmed");
@@ -316,6 +326,37 @@ internal static class CombatScenario
         return failures;
 
         // ---- scenario pieces -----------------------------------------------------------------------------
+
+        /// <summary>Equips a starting weapon, stands <paramref name="metres"/> from a living creature and uses the weapon's own skill on it.</summary>
+        bool WeaponReaches(string weapon, uint skillId, float metres)
+        {
+            ulong itemId;
+            using (var doc = JsonDocument.Parse(File.ReadAllText(dataPath!)))
+                itemId = doc.RootElement.EnumerateArray().Single(ch => ch.GetProperty("Id").GetUInt64() == playerId).GetProperty("Items")
+                    .EnumerateArray().Where(i => i.GetProperty("Name").GetString() == weapon).Select(i => i.GetProperty("Id").GetUInt64()).FirstOrDefault();
+            if (itemId == 0) { Note($"no {weapon} in the pack"); return false; }
+            client.Drain(); client.Script(Wire.UseRequest, Wire.UseObject(itemId, playerId));
+            client.WaitFor(() => Wire.Chats(client.Inbox).Any(t => t.StartsWith("Equipped") || t.Contains(" is already ")), 3);
+            foreach (var c in candidates.Where(c => !killedEntities.Contains(c.Entity)).Take(12))
+            {
+                client.Drain();
+                client.SendPosition(c.Cell, c.X - metres, c.Y, c.Z);
+                client.Collect(1.0);
+                client.Script(Wire.SelectRequest, Wire.Identity(c.Iid));
+                if (!client.WaitFor(() => Wire.Selections(client.Inbox).Any(s => s.Id == c.Iid && s.Health > 0), 1)) continue;
+                client.Collect(2.2); // past the previous attack's wait
+                client.Drain();
+                client.Script(Wire.UseSkillRequest, Wire.UseSkill(1, skillId, c.Iid));
+                client.WaitFor(() => Wire.Chats(client.Inbox).Any(t => t.StartsWith("You hit") || t.StartsWith("Critical hit") ||
+                    t.StartsWith("Your attack misses") || t.Contains("out of range") || t.StartsWith("Equip a weapon") || t.StartsWith("Select")), 3);
+                var said = Wire.Chats(client.Inbox).ToList();
+                Note($"{weapon} at {metres} m: {string.Join(" | ", said.Take(3))}");
+                return said.Any(t => t.StartsWith("You hit") || t.StartsWith("Critical hit") || t.StartsWith("Your attack misses")) &&
+                       !said.Any(t => t.Contains("out of range"));
+            }
+            Note($"no living creature could be selected for the {weapon}");
+            return false;
+        }
 
         (bool Defeated, bool Died, List<byte[]> Log) Fight(Candidate c)
         {

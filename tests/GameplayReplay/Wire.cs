@@ -232,6 +232,13 @@ internal static partial class Wire
         messages.Where(p => p.Length >= 56 && U32(p, 0) == PositionReport && U64(p, 4) == id)
             .Select(p => (U32(p, 24), BitConverter.ToSingle(p, 28), BitConverter.ToSingle(p, 32), BitConverter.ToSingle(p, 36)));
 
+    /// <summary>
+    /// The position stamps of an object's position reports (0x10086: the position pack's first stamp, at byte 48 of a 56-byte
+    /// message), with each message's length. The game applies a position only when its stamp is newer than the last.
+    /// </summary>
+    public static IEnumerable<(int Length, ushort Stamp)> PositionStampsOf(IEnumerable<byte[]> messages, ulong id) =>
+        messages.Where(p => p.Length >= 56 && U32(p, 0) == PositionReport && U64(p, 4) == id).Select(p => (p.Length, BitConverter.ToUInt16(p, 48)));
+
     /// <summary>The modes an object was put in (0x10082: id, instance, stamp, mode), e.g. a creature's fighting stance 0x41000012.</summary>
     public static IEnumerable<uint> ModesOf(IEnumerable<byte[]> messages, ulong id) =>
         messages.Where(p => p.Length >= 20 && U32(p, 0) == CombatMode && U64(p, 4) == id).Select(p => U32(p, 16));
