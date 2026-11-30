@@ -223,6 +223,13 @@ internal sealed class SavedItem
     public ushort Instance { get; set; }
 
     public ushort InstanceFor(SavedCharacter owner) => Instance != 0 ? Instance : owner.Instance;
+
+    /// <summary>
+    /// The item object's position stamp: every parent change (<see cref="Script2002.Parent"/>, <see cref="Script2002.DeParent"/>)
+    /// carries the next one, newer than any the game holds, since a CreateObject starts the object's stamps at 0. Not saved.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ushort PositionStamp { get; set; }
 }
 
 /// <summary>Characters kept in one JSON file.</summary>

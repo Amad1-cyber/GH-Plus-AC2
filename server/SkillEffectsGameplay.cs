@@ -51,7 +51,11 @@ internal sealed partial class GameServer
             { client.Send(Script2002.Chat($"Select a living enemy for {skill.Name}.")); return false; }
             if (WorldPopulation.Distance(Position(character), actor.At) > Math.Max(3f, skill.Range))
             { client.Send(Script2002.Chat("Your target is out of range.")); return false; }
-            BroadcastPlayer(client, AttackStory(character, ++client.BehaviorStamp, skill.Behavior != 0 ? skill.Behavior : BasicBehavior(WeaponMode(character)), actor.Id, skill.Id));
+            var cast = skill.Behavior != 0 ? skill.Behavior : BasicBehavior(WeaponMode(character));
+            // A spell's story names its attack hooks, so the game draws its effects on the caster and the creature (0.4.51).
+            BroadcastPlayer(client, skill.AttackHooks.Count > 0
+                ? SpellStory(character.Id, character.Instance, ++client.BehaviorStamp, cast, actor.Id, skill, HitResult, MainWeaponId(character))
+                : AttackStory(character, ++client.BehaviorStamp, cast, actor.Id, skill.Id));
             var harmed = ApplyToCreature(client, character, skill, actor);
             if (skill.AreaRadius > 0)
                 foreach (var nearby in AreaCreatures(client, actor, skill.AreaRadius)) harmed += ApplyToCreature(client, character, skill, nearby);
@@ -76,7 +80,12 @@ internal sealed partial class GameServer
         var applied = recipients.Sum(recipient => ApplyToPlayer(client, character, skill, effects, recipient)) +
             ApplyToPlayer(client, character, skill, EffectsOf(skill.UserEffects), client, userEffects: true);
         if (applied == 0) { client.Send(Script2002.Chat($"{skill.Name} has no effect this server can apply yet.")); return false; }
-        BroadcastPlayer(client, Behavior(character.Id, character.Instance, ++client.BehaviorStamp, skill.Behavior != 0 ? skill.Behavior : 0x41000022));
+        // A heal or a blessing with attack hooks is a story aimed at the one it helps, so its glow shows on them (0.4.51); a skill
+        // without any keeps its motion alone.
+        var motion = skill.Behavior != 0 ? skill.Behavior : 0x41000022;
+        BroadcastPlayer(client, skill.AttackHooks.Count > 0
+            ? SpellStory(character.Id, character.Instance, ++client.BehaviorStamp, motion, who.Playing!.Id, skill, HitResult, MainWeaponId(character))
+            : Behavior(character.Id, character.Instance, ++client.BehaviorStamp, motion));
         return true;
     }
 

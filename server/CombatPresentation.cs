@@ -138,12 +138,95 @@ internal sealed partial class GameServer
             if (skill != 0) w.Write(skill);
             w.Write(0u);
         }));
+    /// <summary>The weapon a story names for a player's attack: the main hand's, else the off hand's; 0 for none.</summary>
+    private static ulong MainWeaponId(SavedCharacter c) =>
+        (c.Items.FirstOrDefault(i => i.Equipped == 0x40) ?? c.Items.FirstOrDefault(i => i.Equipped == 0x80))?.Id ?? 0;
+
+    /// <summary>The combat results a story names (AC2RE CombatResultType; the 2002 game compares the same numbers).</summary>
+    internal const uint MissResult = 0x40000007, HitResult = 0x40000008, CriticalResult = 0x40000009;
+
+    /// <summary>
+    /// A spell's story (0.4.51, your "magic does not show its FX"): the caster's motion toward the target and the spell's skill, as
+    /// <see cref="AttackStory"/> sends them, followed by one hook for each of the skill's attack hooks the way the retail server
+    /// builds them (AC2RE WorldObject.doAttack): a projectile hook first creates its missile (hook type 2) and fires it at the
+    /// target (type 3, naming the attack hook), a damaging one is a damage hook (type 1) and any other a plain one (type 0), each
+    /// with the target and the result. The 2002 game reads the same hook layout (StoryHookData 0x619B00: the type in the low four
+    /// bits, then the target 0x100, the weapon 0x20, the result 0x80, the attack hook number 0x400) and plays the effects the skill's
+    /// own attack hooks name for that result: the casting glow on the caster, the bolt, the hit, critical or miss effect on the
+    /// target. Before 0.4.51 the stories had no hooks, so a spell showed its casting motion and nothing else. The damage hook carries
+    /// no health change: the number still comes from the target's own story (<see cref="DamageStory"/>), so it is never drawn twice.
+    /// </summary>
+    internal static RawMessage SpellStory(ulong attacker, ushort instance, ushort stamp, uint behavior, ulong target, SkillDefinition skill,
+        uint result, ulong weapon = 0) =>
+        new(0x100A8, OrderingType.VISUAL_ORDERED, Script2002.Build(w =>
+        {
+            w.Write(attacker); w.Write(instance); w.Write(stamp);
+            w.Write(0x16u); w.Write(attacker);
+            w.Write(0x2601u); w.Write(behavior); w.Write(target); w.Write(1u); w.Write(0u);
+            w.Write(skill.Id);
+            var hooks = new List<(uint Type, bool Target, bool Weapon, bool Result, uint Number)>();
+            for (var i = 0; i < skill.AttackHooks.Count; i++)
+            {
+                var hook = skill.AttackHooks[i];
+                if (hook.Projectile) { hooks.Add((2, false, false, false, 0)); hooks.Add((3, true, weapon != 0, false, (uint)i)); }
+                hooks.Add((hook.Damaging ? 1u : 0u, true, hook.Damaging && weapon != 0, true, (uint)i));
+            }
+            w.Write((uint)hooks.Count);
+            foreach (var (type, hasTarget, hasWeapon, hasResult, number) in hooks)
+            {
+                w.Write(type | (hasTarget ? 0x100u : 0) | (hasWeapon ? 0x20u : 0) | (hasResult ? 0x80u : 0) | (number != 0 ? 0x400u : 0));
+                if (hasTarget) w.Write(target);
+                if (hasWeapon) w.Write(weapon);
+                if (hasResult) w.Write(result);
+                if (number != 0) w.Write(number);
+            }
+        }));
+
+    /// <summary>
+    /// The skill a basic attack in magic mode is (0.4.51): the species' own magic auto-attack of the installed data, the three in
+    /// turn (Hum_Ma_AutoAttackMissile1-3 0x41-0x43, Lug_Ma_AutoAttackMissile1-3 0xFD-0xFF, Tum_Ma_AutoAttackMissile1-3
+    /// 0x26B-0x26D: Magic_Auto1-3, a casting glow, a bolt that flies to the target and its hit effect), else the plain
+    /// auto-attacks (0x3E, 0xFA, 0x268 and on).
+    /// </summary>
+    private SkillDefinition? MagicAutoAttack(SavedCharacter character, int turn)
+    {
+        uint missile = character.Species switch { SpeciesType.Human => 0x41, SpeciesType.Lugian => 0xFD, _ => 0x26B };
+        uint plain = character.Species switch { SpeciesType.Human => 0x3E, SpeciesType.Lugian => 0xFA, _ => 0x268 };
+        var visual = Appearance.Find(character.Species, character.Sex)?.Visual ?? 0;
+        foreach (var id in new[] { missile + (uint)turn, plain + (uint)turn, missile, plain })
+            if (_world!.Population.Skills.TryGetValue(id, out var skill) && skill.AttackHooks.Count > 0 && skill.IsSpell &&
+                _world.Population.Animations.Supports(visual, 0x41000011, skill.Behavior))
+                return skill;
+        return null;
+    }
+
+    /// <summary>
+    /// The spell a player's attack is, if any (<see cref="SpellStory"/>): a magic skill with attack hooks, or a basic attack in magic
+    /// mode, which is the species' own magic auto-attack (<see cref="MagicAutoAttack"/>; it also names the motion, and the next
+    /// basic attack takes the next of the three).
+    /// </summary>
+    private SkillDefinition? SpellFor(Connection client, SavedCharacter character, uint skill, uint mode, ref uint behavior)
+    {
+        if (skill == 0)
+        {
+            if (mode != 0x41000011 || MagicAutoAttack(character, client.MagicTurn) is not { } auto) return null;
+            behavior = auto.Behavior; client.MagicTurn = (client.MagicTurn + 1) % 3;
+            return auto;
+        }
+        return _world?.Population.Skills.TryGetValue(skill, out var definition) == true && definition.IsSpell && definition.AttackHooks.Count > 0
+            ? definition : null;
+    }
+
+    /// <summary>The result a spell's story names for a roll.</summary>
+    private static uint SpellResult(bool hits, bool critical) => !hits ? MissResult : critical ? CriticalResult : HitResult;
+
     /// <summary>
     /// A caster's spell (0.4.48, your "fix spells to show an effect of 3d animation"): its casting motion where its model
-    /// has one, and a story from it to its target naming the spell's skill, from which the game draws the skill's own visual
-    /// effects (as it does for a player's active skill). The same story layout as <see cref="AttackStory"/>.
+    /// has one, and a story from it to its target naming the spell's skill. Since 0.4.51 the story carries the skill's attack
+    /// hooks with the cast's result (<see cref="SpellStory"/>), so the game draws the spell's own effects on the creature and
+    /// on the player it hits.
     /// </summary>
-    private void CreatureCast(WorldActor actor, ulong target, uint skill)
+    private void CreatureCast(WorldActor actor, ulong target, uint skill, uint result = HitResult)
     {
         var animation = _world!.Population.Animations;
         uint[] motions = [0x410000B0, 0x41000077, 0x41000089];
@@ -154,6 +237,11 @@ internal sealed partial class GameServer
             actor.Mode = MonsterMode;
             Broadcast(actor, new RawMessage(0x10082, OrderingType.VISUAL_ORDERED, Script2002.Build(w =>
             { w.Write(actor.Id); w.Write(actor.Instance); w.Write(++actor.VisualStamp); w.Write(actor.Mode); })));
+        }
+        if (skill != 0 && _world.Population.Skills.TryGetValue(skill, out var spell) && spell.AttackHooks.Count > 0)
+        {
+            Broadcast(actor, SpellStory(actor.Id, actor.Instance, ++actor.VisualStamp, behavior, target, spell, result));
+            return;
         }
         Broadcast(actor, new RawMessage(0x100A8, OrderingType.VISUAL_ORDERED, Script2002.Build(w =>
         {

@@ -99,6 +99,14 @@ internal static class EquipmentScenario
         }
 
         List<Saved> Bag() => ReadItems(dataPath, "Equipa").Where(i => i.Equipped == 0).ToList();
+        // The holding location the server saved for an item (its definition's main one: 1 the right hand, 2 the left).
+        uint HandOf(ulong id)
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(dataPath));
+            var c = doc.RootElement.EnumerateArray().First(x => x.GetProperty("Name").GetString() == "Equipa");
+            var item = c.GetProperty("Items").EnumerateArray().First(i => i.GetProperty("Id").GetUInt64() == id);
+            return item.TryGetProperty("Hand", out var hand) ? hand.GetUInt32() : 1;
+        }
         Saved Item(ulong id) => ReadItems(dataPath, "Equipa").Single(i => i.Id == id);
         string Describe(IEnumerable<Saved> list) => string.Join(", ", list.Select(i => $"{i.Name}:{(i.Equipped == 0 ? "bag" : "0x" + i.Equipped.ToString("X"))}"));
 
@@ -149,6 +157,20 @@ internal static class EquipmentScenario
         Check(!Wire.DestroyedIds(a.Inbox).Any() && !ItemsOf(a.Inbox, idA).Any(),
             "nothing is destroyed or created again for A: the game moves the items itself, so its pack shows the change at once");
         Check(!Wire.ItemUses(a.Inbox).Any(), "a dragged equip gets no usage reply (a double-click is a use, and gets one)");
+        // The weapons' models (0.4.51, style E): the 2002 game's scripts move the items between its lists but not the 3D model,
+        // so the one leaving the hand is taken out of it and the one entering is put into it, each before its acknowledgement,
+        // as the retail server does it (your "the weapons are not showing").
+        var swapOrder = Wire.ItemEvents(a.Inbox, 0x8180).Select(e => (e.Kind, e.Id)).ToList();
+        Check(swapOrder.SequenceEqual([("deparent", bow.Id), ("ack", bow.Id), ("parent", sword.Id), ("ack", sword.Id)]),
+            "the default style takes the old weapon's model out of the hand and puts the new one in, each just before its acknowledgement (" +
+            string.Join(", ", swapOrder.Select(e => $"{e.Kind} {e.Id & 0xFF:X}")) + ")");
+        var swapParents = Wire.Parentings(a.Inbox).ToList();
+        Check(swapParents.Count == 2 && swapParents.All(x => x.WellFormed && x.Holder == idA.id && x.ItemStamp == stampsBefore.GetValueOrDefault(x.Item) &&
+                                                             x.PositionStamp > 0),
+            "both are the retail layout, name A as the holder and the lifetime stamps A's game knows, with a position stamp newer than the object's first (0)");
+        Check(swapParents.Count == 2 && swapParents[1].Location == HandOf(sword.Id) && swapParents[1].Orientation == 0,
+            $"the new weapon hangs at its own holding location ({HandOf(sword.Id)}), default orientation");
+        Check(!Wire.Parentings(b.Inbox).Any(), "B is not sent parent changes: it is shown the weapon created again in the hand");
         Check(Wire.DestroyedIds(b.Inbox).ToHashSet().SetEquals([bow.Id]) && ItemsOf(b.Inbox, idA).ToHashSet().SetEquals([sword.Id]),
             "B sees the old weapon removed and the new one shown");
         Check(Wire.ItemEvents(b.Inbox, 0x8180).Where(e => e.Kind == "destroy").All(e => e.Id != bow.Id || e.Detail == stampsBefore[bow.Id]) &&
@@ -243,6 +265,11 @@ internal static class EquipmentScenario
         Check(Wire.EquipAcks(a.Inbox).FirstOrDefault().PackSlot == put, $"naming the pack position the game is to put the weapon at ({put})");
         GameKeepsUp(packBefore, "the unequip");
         Check(!Wire.DestroyedIds(a.Inbox).Any() && !ItemsOf(a.Inbox, idA).Any(), "A has nothing removed or sent again");
+        var unequipParents = Wire.Parentings(a.Inbox).ToList();
+        Check(unequipParents.Count == 1 && !unequipParents[0].Attach && unequipParents[0].WellFormed && unequipParents[0].Item == sword.Id &&
+              unequipParents[0].Holder == idA.id && unequipParents[0].PositionStamp > swapParents.LastOrDefault().PositionStamp &&
+              Wire.ItemEvents(a.Inbox, 0x8180).Select(e => e.Kind).SequenceEqual(["deparent", "ack"]),
+            "the unequip takes the sword's model out of the hand before its acknowledgement, with a newer position stamp");
         Check(Wire.DestroyedIds(b.Inbox).ToHashSet().SetEquals([sword.Id]) && !ItemsOf(b.Inbox, idA).Any(),
             "B sees the weapon removed and nothing shown in its place");
         Check(Item(sword.Id).Equipped == 0 && Bag().FindIndex(i => i.Id == sword.Id) == (int)put,
@@ -257,6 +284,9 @@ internal static class EquipmentScenario
         Check(Wire.EquipAcks(a.Inbox).Select(x => (x.Function, x.PackSlot)).SequenceEqual([(Wire.EquipReply, (uint)bowIndex)]),
             $"one equip acknowledgement, naming the bow's pack position ({bowIndex})");
         GameKeepsUp(packBefore, "equipping into an empty hand");
+        Check(Wire.ItemEvents(a.Inbox, 0x8180).Select(e => (e.Kind, e.Id)).SequenceEqual([("parent", bow.Id), ("ack", bow.Id)]) &&
+              Wire.Parentings(a.Inbox).All(x => x.WellFormed && x.Location == HandOf(bow.Id) && x.PositionStamp > 1),
+            $"equipping into an empty hand puts the bow's model there first (holding location {HandOf(bow.Id)}), nothing taken out");
         Check(Wire.DestroyedIds(b.Inbox).Count() == 0 && ItemsOf(b.Inbox, idA).ToHashSet().SetEquals([bow.Id]),
             "B is shown the weapon and sees nothing removed (the hand was empty)");
         Check(Item(bow.Id).Equipped == Main, "saved: the bow is worn again");
@@ -268,6 +298,10 @@ internal static class EquipmentScenario
         Check(WaitBoth(() => Wire.Chats(a.Inbox).Contains($"Equipped {sword.Name}."), 3), $"equipping {sword.Name} in the off hand is confirmed");
         Settle(0.4);
         GameKeepsUp(packBefore, "equipping the off hand");
+        var offParent = Wire.Parentings(a.Inbox).ToList();
+        Check(offParent.Count == 1 && offParent[0].Attach && offParent[0].Item == sword.Id && offParent[0].WellFormed &&
+              offParent[0].Location != 0 && offParent[0].Location != swapParents.LastOrDefault().Location,
+            $"the off-hand sword's model goes to the off hand's holding location, not the main hand's (location {offParent.FirstOrDefault().Location})");
         Check(Item(sword.Id).Equipped == Off && Item(bow.Id).Equipped == Main, $"saved: both hands are filled ({Describe(ReadItems(dataPath, "Equipa"))})");
         Check(ItemsOf(b.Inbox, idA).ToHashSet().SetEquals([sword.Id]), "B is shown the off-hand item as well");
 
@@ -289,6 +323,9 @@ internal static class EquipmentScenario
               useAcks[1].OtherHands == Off && useAcks[0].Function == Wire.UnequipReply && useAcks[0].Item == bow.Id,
             "a use is acknowledged exactly as an equip request is, naming the off hand that stays occupied");
         GameKeepsUp(packBefore, "the double-click swap");
+        Check(Wire.ItemEvents(a.Inbox, 0x8180).Where(e => e.Kind is "parent" or "deparent").Select(e => (e.Kind, e.Id))
+                  .SequenceEqual([("deparent", bow.Id), ("parent", staff.Id)]),
+            "the double-click swap moves the models too: the bow out of the hand, the staff into it");
         // The game puts an hourglass over an item it sends a use request for, and only the usage reply takes it off.
         var uses = Wire.ItemUses(a.Inbox).ToList();
         Check(uses.Count == 1 && uses[0].WellFormed && uses[0].Item == staff.Id && uses[0].User == idA.id && uses[0].Target == 0 &&
@@ -395,10 +432,28 @@ internal static class EquipmentScenario
         a.Drain(); b.Drain();
         a.Script(Wire.SayRequest, Wire.Text("@equipstyle"));
         Check(WaitBoth(() => Wire.Chats(a.Inbox).Any(t => t.StartsWith("Equip style A.")), 3), "@equipstyle alone says which style is in use");
+        Check(!Wire.Parentings(a.Inbox).Any(), "style A sends no parent changes: its CreateObject puts the model in the hand");
         a.Drain(); b.Drain();
         a.Script(Wire.SayRequest, Wire.Text("@equipstyle D"));
-        Check(WaitBoth(() => Wire.Chats(a.Inbox).Any(t => t.StartsWith("Equip style D:") && t.Contains("(the default)")), 3),
-            "@equipstyle D goes back to the default");
+        Check(WaitBoth(() => Wire.Chats(a.Inbox).Any(t => t.StartsWith("Equip style D:") && t.Contains("before 0.4.51")), 3),
+            "@equipstyle D is the style before 0.4.51 (the model is not moved), kept for comparison");
+        a.Drain(); b.Drain();
+        var bowAtD = Bag().FindIndex(i => i.Id == bow.Id);
+        a.Script(Wire.EquipRequest, Wire.EquipmentRequest(true, idA.id, bow.Id, Main, (uint)bowAtD));
+        Check(WaitBoth(() => Wire.Chats(a.Inbox).Contains($"Equipped {bow.Name}."), 3), $"style D: equipping {bow.Name} over the staff is confirmed");
+        Settle(0.4);
+        Check(!Wire.Parentings(a.Inbox).Any() && Wire.EquipAcks(a.Inbox).Count() == 2, "style D answers with the two acknowledgements and no parent changes");
+        a.Drain(); b.Drain();
+        a.Script(Wire.SayRequest, Wire.Text("@equipstyle E"));
+        Check(WaitBoth(() => Wire.Chats(a.Inbox).Any(t => t.StartsWith("Equip style E:") && t.Contains("(the default)")), 3),
+            "@equipstyle E goes back to the default");
+        a.Drain(); b.Drain();
+        var staffAtE = Bag().FindIndex(i => i.Id == staff.Id);
+        a.Script(Wire.EquipRequest, Wire.EquipmentRequest(true, idA.id, staff.Id, Main, (uint)staffAtE));
+        Check(WaitBoth(() => Wire.Chats(a.Inbox).Contains($"Equipped {staff.Name}."), 3), $"back in style E, equipping {staff.Name} over the bow is confirmed");
+        Settle(0.4);
+        Check(Wire.ItemEvents(a.Inbox, 0x8180).Select(e => (e.Kind, e.Id)).SequenceEqual([("deparent", bow.Id), ("ack", bow.Id), ("parent", staff.Id), ("ack", staff.Id)]),
+            "and the models move again");
 
         // ---- clothing and armour -------------------------------------------------------------------------
         // An item's worn table (its weenie state) names the bodies it fits; worn, its record for this body shows on the body

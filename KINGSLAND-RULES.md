@@ -74,6 +74,18 @@ Each kind has its own wait before the next, and nothing is used up when it would
 - **No fight starts and no blow lands** while a player is arriving: the scene is being drawn, then for 10 seconds after.
 - **Reach and sight:** a creature reaches only a player outdoors when it is outdoors, or in its own room or a room it sees.
   Outdoors, a wall, building or rock between them blocks noticing and blows.
+- **Going round** (`server/CreaturePath.cs`, 0.4.51). Outdoors a creature's step may not pass through a wall, building,
+  rock or tree (judged at eye height, as sight is). A blocked creature tries steps turned 35, 70 and 105 degrees to either
+  side and keeps to the side it chose while it is still blocked. With no way round it takes the straight step. Indoors the
+  step is straight: the server knows the rooms but not their walls.
+
+## Magic (0.4.51)
+
+- **A basic attack with a staff** is the race's own magic auto-attack from the installed data (Human, Lugian and Tumerok
+  AutoAttackMissile 1 to 3, in turn). Its reach is the data's: 20 m. The damage is a player blow's (above).
+- **What the game is told:** each spell's story carries the spell's own attack hooks with the roll's result, so the game
+  draws the effects the data names for a hit, a critical or a miss. That is the data's, not Kingsland's; only the hit roll is
+  Kingsland's (above).
 
 ## Progression and rewards
 

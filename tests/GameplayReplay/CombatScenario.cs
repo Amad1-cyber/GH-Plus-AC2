@@ -229,7 +229,12 @@ internal static class CombatScenario
             var after = PlayerProgression.ForExperience(totalXp);
             CheckKill(c, fight.Log, before, after);
 
-            lastHealth = Wire.VitalValues(fight.Log).Where(v => v.Key == 0x102).Select(v => v.Value).DefaultIfEmpty(lastHealth).Last();
+            // A creature that wandered in may still be fighting the character (since 0.4.51 creatures go round what stands in their
+            // way, so a passer-by reaches it more often): the development aid @calm lets the character go, so the loot and the
+            // regeneration below are seen out of combat. The health to regenerate from is the latest, after any such blow.
+            client.Script(Wire.SayRequest, Wire.Text("@calm"));
+            client.WaitFor(() => Wire.Chats(client.Inbox).Any(t => t.StartsWith("Calm:")), 2);
+            lastHealth = Wire.VitalValues(fight.Log.Concat(client.Inbox)).Where(v => v.Key == 0x102).Select(v => v.Value).DefaultIfEmpty(lastHealth).Last();
             lastMax = after.Health;
             regenFrom = client.Transcript.Count;
 

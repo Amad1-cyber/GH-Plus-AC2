@@ -224,14 +224,18 @@ internal sealed partial class GameServer
             SpeciesType.Lugian => mode == 0x41000011 ? 0x111u : mode == 0x41000015 ? 0x1A0u : 0x166u,
             _ => mode == 0x41000011 ? 0x2A0u : mode == 0x41000010 ? 0x316u : 0x2CCu
         };
-        var range = _world.Population.Skills.TryGetValue(skill == 0 ? basic : skill, out var definition)
-            ? Math.Max(3f, definition.Range) : 3f;
+        var known = _world.Population.Skills.TryGetValue(skill == 0 ? basic : skill, out var definition);
+        var behavior = skill != 0 && _world.Population.Skills.TryGetValue(skill, out var active) && active.Behavior != 0
+            ? active.Behavior : BasicBehavior(mode);
+        // A spell (a magic skill, or a basic attack in magic mode, which is the species' own magic auto-attack) gets its story
+        // after the roll, with its attack hooks and the result, so the game draws its effects (SpellStory, 0.4.51).
+        var spell = SpellFor(client, character, skill, mode, ref behavior);
+        // A basic attack with a staff reaches as far as the auto-attack's bolt (20 m in the 2002 data), not Mind Lash's 1 m.
+        var range = skill == 0 && spell is not null ? Math.Max(3f, spell.Range) : known ? Math.Max(3f, definition!.Range) : 3f;
         if (WorldPopulation.Distance(Position(character), actor.At) > range)
         {
             client.Send(Script2002.Chat("Your target is out of range.")); client.Attacking = false; return false;
         }
-        var behavior = skill != 0 && _world.Population.Skills.TryGetValue(skill, out var active) && active.Behavior != 0
-            ? active.Behavior : BasicBehavior(mode);
         var visual = Appearance.Find(character.Species, character.Sex)!.Visual;
         if (!_world.Population.Animations.Supports(visual, mode, behavior))
         {
@@ -246,16 +250,20 @@ internal sealed partial class GameServer
         // A basic attack in magic mode names its basic spell (the species' basic magic skill), so the game draws the spell's
         // own visual effect, not the casting motion alone (0.4.48, your "fix spells to show an effect of 3d animation").
         var story = skill == 0 && mode == 0x41000011 && definition is not null ? basic : skill;
-        BroadcastPlayer(client, AttackStory(character, ++client.BehaviorStamp, behavior, actor.Id, story));
+        if (spell is null) BroadcastPlayer(client, AttackStory(character, ++client.BehaviorStamp, behavior, actor.Id, story));
         var ratings = CombatRatings(mode);
         if (!CombatRules.PlayerHits(character, actor, ratings.Attack, ratings.Defense))
         {
+            if (spell is not null) BroadcastPlayer(client, SpellStory(character.Id, character.Instance, ++client.BehaviorStamp, behavior, actor.Id, spell, MissResult, MainWeaponId(character)));
             client.Send(Script2002.Chat($"Your attack misses {actor.Name}.", 2));
             if (skill == 0) StrikeOffhand(client, character, actor);
             return true;
         }
         var normal = EffectDamage(character.Effects, BalancedPlayerDamage((uint)(8 + character.Level * 2 + (skill == 0 ? 0 : character.Skills.GetValueOrDefault(skill) * 3)) + CraftWeaponBonus(character)));
         var critical = RollCritical(skill != 0 && definition?.Id == skill && definition.CriticalStrikes);
+        if (spell is not null)
+            BroadcastPlayer(client, SpellStory(character.Id, character.Instance, ++client.BehaviorStamp, behavior, actor.Id, spell,
+                critical ? CriticalResult : HitResult, MainWeaponId(character)));
         var damage = Math.Min(actor.Health, critical ? CriticalHits.Damage(normal) : normal);
         actor.Health -= damage; RecordDamage(actor, character, damage);
         ShowCreatureDamage(actor, character.Id, -(int)damage);
@@ -350,13 +358,11 @@ internal sealed partial class GameServer
     {
         if (chasing && actor.At.Cell != target.Cell && DungeonCells.SameDungeon(actor.At.Cell, target.Cell) &&
             !_world!.Population.Dungeons.Sees(actor.At.Cell, target.Cell)) return false;
-        if (OutdoorGrid.Step(actor.At.Cell, actor.At.X, actor.At.Y, actor.At.Z, target.Cell, target.X, target.Y, target.Z, maximumStep) is not { } next)
+        // Round walls, buildings, rocks and trees outdoors (CreaturePath, 0.4.51).
+        if (CreaturePath.Step(_world!.Population.Surfaces, actor.At, target, maximumStep, ref actor.DetourSide) is not { } step)
             return false;
-        var headingValue = (int)MathF.Round(MathF.Atan2(next.DX, next.DY) * 255 / (2 * MathF.PI));
-        var heading = (byte)((headingValue % 256 + 256) % 256);
-        var nextAt = actor.At with { Cell = next.Cell, X = next.X, Y = next.Y, Z = next.Z, Heading = heading };
-        if (_world!.Population.Surfaces.Ground(nextAt) is not { } onSurface) return false;
-        actor.At = onSurface;
+        var heading = step.Heading;
+        actor.At = step.At;
         var half = heading * MathF.PI / 255;
         actor.Orientation = [MathF.Cos(half), 0, 0, -MathF.Sin(half)];
         BroadcastCreaturePosition(actor, heading);
@@ -533,9 +539,12 @@ internal sealed partial class GameServer
             if (!_world.Population.Surfaces.OutdoorSight(actor.At, Position(character)))
             { actor.NextAttack = elapsed + 1; continue; }
             actor.NextAttack = elapsed + 2;
-            // A melee creature swings; a caster casts, with its spell's visual effect (CreatureCast).
-            if (role is null) CreatureSwing(actor, character.Id); else CreatureCast(actor, character.Id, role.SkillId);
-            if (!CombatRules.CreatureHits(actor, character))
+            var lands = CombatRules.CreatureHits(actor, character);
+            var critical = lands && RollCritical(false);
+            // A melee creature swings; a caster casts, its spell's effects drawn for the result (CreatureCast, SpellStory).
+            if (role is null) CreatureSwing(actor, character.Id);
+            else CreatureCast(actor, character.Id, role.SkillId, !lands ? MissResult : critical ? CriticalResult : HitResult);
+            if (!lands)
             {
                 target.Send(Script2002.Chat(role is null ? $"{actor.Name} misses you." : $"{actor.Name}{role.Miss}.", 2));
                 continue;
@@ -547,7 +556,6 @@ internal sealed partial class GameServer
                 if (actor.Health == 0) actor.Attacker = 0;
                 continue;
             }
-            var critical = RollCritical(false);
             var balanced = EffectDamage(actor.Effects, BalancedCreatureDamage(actor.Damage));
             var full = critical ? CriticalHits.Damage(balanced) : balanced;
             // Kingsland's armour rule: what the character wears on the body takes part of the blow (a role's share of it).

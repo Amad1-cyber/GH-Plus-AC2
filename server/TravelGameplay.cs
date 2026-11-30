@@ -196,7 +196,7 @@ internal sealed partial class GameServer
             UseInventoryItem(client, item, target);
             // Whatever the use did, the game keeps an hourglass over the item until it is told the use is over. Styles A and
             // B re-create the item instead, and C is kept as it was, for comparison.
-            if (client.EquipStyle == 'D') client.Send(Script2002.ItemUsed(character.Id, item, target));
+            if (client.EquipStyle is 'D' or 'E') client.Send(Script2002.ItemUsed(character.Id, item, target));
         }
         else if (!UseCorpseItem(client, item, target))
         {

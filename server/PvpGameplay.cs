@@ -28,19 +28,25 @@ internal sealed partial class GameServer
         var a = Position(character); var d = Position(foe);
         if (Pvp.WhyNot((character.Name, character.Kingdom, a.Cell, a.X, a.Y), (foe.Name, foe.Kingdom, d.Cell, d.X, d.Y)) is { } why)
         { client.Attacking = false; client.Send(Script2002.Chat(why)); return true; }
-        var range = _world?.Population.Skills.TryGetValue(skill, out var definition) == true ? Math.Max(3f, definition.Range) : 3f;
-        if (WorldPopulation.Distance(a, d) > range)
-        { client.Send(Script2002.Chat($"{foe.Name} is out of range.")); client.Attacking = false; return true; }
         var mode = WeaponMode(character);
         var behavior = skill != 0 && _world?.Population.Skills.TryGetValue(skill, out var active) == true && active.Behavior != 0 ? active.Behavior : BasicBehavior(mode);
+        var spell = SpellFor(client, character, skill, mode, ref behavior);
+        var range = skill == 0 && spell is not null ? Math.Max(3f, spell.Range)
+            : _world?.Population.Skills.TryGetValue(skill, out var definition) == true ? Math.Max(3f, definition.Range) : 3f;
+        if (WorldPopulation.Distance(a, d) > range)
+        { client.Send(Script2002.Chat($"{foe.Name} is out of range.")); client.Attacking = false; return true; }
         if (_world?.Population.Animations.Supports(Appearance.Find(character.Species, character.Sex)!.Visual, mode, behavior) != true)
         { client.Attacking = false; client.Send(Script2002.Chat("Equip a weapon that supports this attack before using it.")); return true; }
         client.NextAttack = Elapsed + AttackInterval(character);
         if (client.CombatMode != mode) SetPlayerMode(client, mode);
-        BroadcastPlayer(client, AttackStory(character, ++client.BehaviorStamp, behavior, foe.Id, skill));
+        if (spell is null) BroadcastPlayer(client, AttackStory(character, ++client.BehaviorStamp, behavior, foe.Id, skill));
         attacked = true;
         var ratings = CombatRatings(mode);
-        if (!CombatRules.PlayerHitsPlayer(character, foe, ratings.Attack, ratings.Defense))
+        var hits = CombatRules.PlayerHitsPlayer(character, foe, ratings.Attack, ratings.Defense);
+        var critical = hits && RollCritical(false);
+        if (spell is not null)
+            BroadcastPlayer(client, SpellStory(character.Id, character.Instance, ++client.BehaviorStamp, behavior, foe.Id, spell, SpellResult(hits, critical), MainWeaponId(character)));
+        if (!hits)
         {
             client.Send(Script2002.Chat($"Your attack misses {foe.Name}.", 2));
             foeClient.Send(Script2002.Chat($"{character.Name} misses you.", 2));
@@ -48,7 +54,6 @@ internal sealed partial class GameServer
         else
         {
             var normal = EffectDamage(character.Effects, BalancedPlayerDamage((uint)(8 + character.Level * 2 + (skill == 0 ? 0 : character.Skills.GetValueOrDefault(skill) * 3)) + CraftWeaponBonus(character)));
-            var critical = RollCritical(false);
             var full = critical ? CriticalHits.Damage(normal) : normal;
             var blow = Math.Min(foe.Health, ArmourRule.Reduce(full, ArmourOf(foe)));
             foe.Health -= blow;

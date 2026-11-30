@@ -525,9 +525,76 @@ internal static partial class Wire
         }
     }
 
+    public const uint ParentEvent = 0x10087, DeParentEvent = 0x100C3;
+
+    /// <summary>One hook of a story: its type (0 plain, 1 damage, 2 create missiles, 3 fire missile), target, result, attack hook number.</summary>
+    public readonly record struct StoryHook(uint Type, ulong Target, ulong Weapon, uint Result, uint Number, int? Health);
+
     /// <summary>
-    /// What an item's CreateObject, DestroyObject and equip acknowledgement messages say, in the order they arrived:
-    /// ("create", id, lifetime stamp), ("destroy", id, lifetime stamp) and ("ack", id, function).
+    /// A story whose sender is <paramref name="sender"/> with flags 0x16 (attacker, behaviour, skill), read in the 2002 PhysicsStory
+    /// layout: the attacker, the BehaviorParams the server sends (0x2601: behaviour, target, two flags), the skill, then the hooks in
+    /// the StoryHookData layout (the type in the low four bits; 0x100 target, 0x20 weapon, 0x80 result, 0x200 animation hook,
+    /// 0x400 attack hook, 0x800 target health, 0x1000 attacker health). WellFormed: every byte accounted for.
+    /// </summary>
+    public readonly record struct SkillStory(ulong Attacker, uint Behavior, ulong Target, uint Skill, List<StoryHook> Hooks, bool WellFormed);
+
+    public static IEnumerable<SkillStory> SkillStories(IEnumerable<byte[]> messages, ulong sender)
+    {
+        foreach (var p in messages)
+        {
+            if (p.Length < 60 || U32(p, 0) != AttackAnimation || U64(p, 4) != sender || U32(p, 16) != 0x16 || U32(p, 28) != 0x2601) continue;
+            var at = 32;
+            var behavior = U32(p, at); var target = U64(p, at + 4); at += 12 + 8;
+            var skill = U32(p, at); at += 4;
+            var count = U32(p, at); at += 4;
+            var hooks = new List<StoryHook>();
+            var good = count <= 32;
+            for (var i = 0; good && i < count; i++)
+            {
+                if (at + 4 > p.Length) { good = false; break; }
+                var flags = U32(p, at); at += 4;
+                ulong hookTarget = 0, weapon = 0; uint result = 0, number = 0; int? health = null;
+                int Need(int bytes) { if (at + bytes > p.Length) good = false; return good ? at : 0; }
+                if ((flags & 0x100) != 0) { Need(8); if (good) hookTarget = U64(p, at); at += 8; }
+                if ((flags & 0x20) != 0) { Need(8); if (good) weapon = U64(p, at); at += 8; }
+                if ((flags & 0x80) != 0) { Need(4); if (good) result = U32(p, at); at += 4; }
+                if ((flags & 0x200) != 0) { Need(4); at += 4; }
+                if ((flags & 0x400) != 0) { Need(4); if (good) number = U32(p, at); at += 4; }
+                if ((flags & 0x800) != 0) { Need(4); if (good) health = BitConverter.ToInt32(p, at); at += 4; }
+                if ((flags & 0x1000) != 0) { Need(4); at += 4; }
+                if ((flags & ~0x1FAFu) != 0) good = false;
+                hooks.Add(new StoryHook(flags & 0xF, hookTarget, weapon, result, number, health));
+            }
+            yield return new SkillStory(U64(p, 20), behavior, target, skill, hooks, good && at == p.Length);
+        }
+    }
+
+    /// <summary>
+    /// A held item's model put into a hand (<c>Physics__Parent</c> 0x10087: the item and its lifetime stamp, the holder and
+    /// its lifetime stamp, the item's position stamp, the holding location, the orientation) or taken out of it
+    /// (<c>Physics__DeParent</c> 0x100C3: the holder and its stamp, then the item, its lifetime stamp and position stamp), read
+    /// in AC2RE's ParentMsg and DeParentMsg layouts. WellFormed: exactly that many bytes.
+    /// </summary>
+    public readonly record struct Parenting(bool Attach, ulong Item, ushort ItemStamp, ulong Holder, ushort HolderStamp,
+        ushort PositionStamp, uint Location, uint Orientation, bool WellFormed);
+
+    public static IEnumerable<Parenting> Parentings(IEnumerable<byte[]> messages)
+    {
+        foreach (var p in messages)
+        {
+            if (p.Length >= 36 && U32(p, 0) == ParentEvent)
+                yield return new(true, U64(p, 4), BitConverter.ToUInt16(p, 12), U64(p, 16), BitConverter.ToUInt16(p, 24),
+                    BitConverter.ToUInt16(p, 26), U32(p, 28), U32(p, 32), p.Length == 36 && BitConverter.ToUInt16(p, 14) == 0);
+            else if (p.Length >= 28 && U32(p, 0) == DeParentEvent)
+                yield return new(false, U64(p, 16), BitConverter.ToUInt16(p, 24), U64(p, 4), BitConverter.ToUInt16(p, 12),
+                    BitConverter.ToUInt16(p, 26), 0, 0, p.Length == 28 && BitConverter.ToUInt16(p, 14) == 0);
+        }
+    }
+
+    /// <summary>
+    /// What an item's CreateObject, DestroyObject, parent changes and equip acknowledgement messages say, in the order they
+    /// arrived: ("create", id, lifetime stamp), ("destroy", id, lifetime stamp), ("parent", id, holding location),
+    /// ("deparent", id, position stamp) and ("ack", id, function).
     /// </summary>
     public static IEnumerable<(string Kind, ulong Id, uint Detail)> ItemEvents(IEnumerable<byte[]> messages, uint idSpace)
     {
@@ -535,6 +602,8 @@ internal static partial class Wire
         {
             if (p.Length >= 28 && U32(p, 0) == CreateObject && U64(p, 4) >> 48 == idSpace) yield return ("create", U64(p, 4), BitConverter.ToUInt16(p, 24));
             else if (p.Length >= 14 && U32(p, 0) == DestroyObject && U64(p, 4) >> 48 == idSpace) yield return ("destroy", U64(p, 4), BitConverter.ToUInt16(p, 12));
+            else if (p.Length >= 36 && U32(p, 0) == ParentEvent && U64(p, 4) >> 48 == idSpace) yield return ("parent", U64(p, 4), U32(p, 28));
+            else if (p.Length >= 28 && U32(p, 0) == DeParentEvent && U64(p, 16) >> 48 == idSpace) yield return ("deparent", U64(p, 16), BitConverter.ToUInt16(p, 26));
             else if (p.Length >= 12 && U32(p, 0) == PrivateCall)
             {
                 var ack = EquipAcks([p]).FirstOrDefault();

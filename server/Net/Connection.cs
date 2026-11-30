@@ -101,11 +101,15 @@ internal sealed class Connection
     /// How an equip is answered (<c>@equipstyle</c>), while the way the 2002 game wants it is being found out:
     /// 'A' destroy and re-create each changed item with a new lifetime stamp, the weapon leaving the hand first;
     /// 'B' the same with the weapon entering the hand first (the reference server's order);
-    /// 'C' no destroy or re-create: the game's own request is answered as it was sent, plus an unequip answer for a replaced weapon.
+    /// 'C' no destroy or re-create: the game's own request is answered as it was sent, plus an unequip answer for a replaced weapon;
+    /// 'D' the game's own scripts move the items, answered in their order; 'E' (the default since 0.4.51) 'D' with the weapon's
+    /// model put into the hand and taken out of it (<c>Physics__Parent</c>/<c>DeParent</c>).
     /// </summary>
-    public char EquipStyle { get; set; } = 'D';
+    public char EquipStyle { get; set; } = 'E';
     public bool Attacking { get; set; }
     public float NextAttack { get; set; }
+    /// <summary>Which of the species' three magic auto-attacks the next basic attack in magic mode is (0-2, in turn).</summary>
+    public int MagicTurn { get; set; }
     public float NextPotionUse { get; set; }
     /// <summary>When each kind of Kingsland consumable (health, vigor, kit, meal) may be used again.</summary>
     public Dictionary<string, float> ConsumableReadyAt { get; } = new();

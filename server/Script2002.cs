@@ -219,7 +219,7 @@ internal static class Script2002
         data.Write(held ? 0xA2u : 0u); data.Write(item.InstanceFor(owner)); data.Write((ushort)0);
         if (held) {
             data.Write(0x40000001u); data.Write(1u); data.Write(0x4000000Au); data.Write(1f); data.Write(0f);
-            data.Write(owner.Id); data.Write(item.Equipped == 0x80 ? (item.Secondary != 0 ? item.Secondary : 2u) : item.Hand);
+            data.Write(owner.Id); data.Write(HoldingLocation(item));
             data.Write(owner.Instance); data.Write((ushort)0);
         }
         data.Write(0UL);
@@ -229,6 +229,38 @@ internal static class Script2002
         data.Write(item.Entity); (item.NativeName ?? new StringInfo(item.Name)).write(data);
         if (item.Icon != 0) data.Write(item.Icon);
         data.Write(owner.Id); data.Write(item.Quantity);
+    }));
+
+    /// <summary>
+    /// Where on the body a held item's model hangs (AC2RE HoldingLocation; the 2002 enum 0x2300005E: RHand 1, LHand 2, LHand2
+    /// 0x11, RHand2 0x12): the off hand's own location for a shield or an off-hand weapon, else the item's main location (a
+    /// bow's is the left hand).
+    /// </summary>
+    internal static uint HoldingLocation(SavedItem item) =>
+        item.Equipped == 0x80 ? (item.Secondary != 0 ? item.Secondary : 2u) : item.Hand;
+
+    /// <summary>
+    /// Puts an item's model in its holder's hand (<c>Physics__Parent</c> 0x10087, AC2RE ParentMsg: the item with its lifetime
+    /// stamp, the holder with its lifetime stamp and the item's next position stamp, the holding location, the orientation
+    /// 0 Default). The retail server sends it with every equip (AC2RE WorldObject.setParent); only a world entry's
+    /// CreateObject carries the parent otherwise, so a weapon equipped during a session stayed invisible (0.4.51).
+    /// </summary>
+    internal static RawMessage Parent(SavedCharacter owner, SavedItem item) => new(0x10087, OrderingType.UNORDERED, Build(data =>
+    {
+        data.Write(item.Id); data.Write(item.InstanceFor(owner)); data.Write((ushort)0);
+        data.Write(owner.Id); data.Write(owner.Instance); data.Write(++item.PositionStamp);
+        data.Write(HoldingLocation(item)); data.Write(0u);
+    }));
+
+    /// <summary>
+    /// Takes an item's model out of its holder's hand (<c>Physics__DeParent</c> 0x100C3, AC2RE DeParentMsg: the holder with
+    /// its lifetime stamp, then the item with its lifetime stamp and its next position stamp), as the retail server does with
+    /// every unequip.
+    /// </summary>
+    internal static RawMessage DeParent(SavedCharacter owner, SavedItem item) => new(0x100C3, OrderingType.UNORDERED, Build(data =>
+    {
+        data.Write(owner.Id); data.Write(owner.Instance); data.Write((ushort)0);
+        data.Write(item.Id); data.Write(item.InstanceFor(owner)); data.Write(++item.PositionStamp);
     }));
 
     internal static RawMessage CorpseItem(WorldActor corpse, SavedItem item) => new(Op.CreateObject, OrderingType.UNORDERED, Build(data =>
@@ -366,6 +398,14 @@ internal static class Script2002
 
     /// <summary>The death flag (<c>WM_Death</c> 0x33): locks the player's interface while dead, which is also what offers Resurrect, and unlocks it again.</summary>
     internal static RawMessage LockPlayer(bool dead) => Call(0x82070033, Build(data => Integer(data, dead ? 1u : 0u)));
+
+    /// <summary>
+    /// Freezes or frees the player's own movement (<c>WM_Player</c> 0x21, AC2RE SetMovementFrozenCEvt: one flag). The 2002 game has
+    /// it (WM_Player fn 0x21 calls CPlayer fn 0x81, which sets gmEntity fn 0x78) and nothing in its own scripts calls it, so only the
+    /// server freezes or frees. The retail server frees the player at the end of every resurrection; 0.4.51 does the same, so a
+    /// resurrected player can always move again (your "let the player move after resurrection").
+    /// </summary>
+    internal static RawMessage MovementFrozen(bool frozen) => Call(0x82120021, Build(data => Integer(data, frozen ? 1u : 0u)));
 
     /// <summary>
     /// One of the loot window's id lists: a one-object graph of the native id list 0x3B, the same list Initialize sends

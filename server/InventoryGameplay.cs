@@ -214,7 +214,9 @@ internal sealed partial class GameServer
     /// <summary>
     /// Tells the game about each changed item, the way the owner's <see cref="Connection.EquipStyle"/> chooses:
     /// <list type="bullet">
-    /// <item>'D' (the default since 0.4.16): the way the 2002 game's own scripts handle the acknowledgements. Its
+    /// <item>'E' (the default since 0.4.51): 'D', and the weapon's model put into the hand (<c>Physics__Parent</c>) or taken
+    /// out of it (<c>Physics__DeParent</c>) before each acknowledgement, as the retail server does it.</item>
+    /// <item>'D' (the default from 0.4.16 to 0.4.50): the way the 2002 game's own scripts handle the acknowledgements. Its
     /// EquipItem_Done and UnEquipItem_Done (CInventorySystem fn 0xC and 0x14) move the item between the pack list and the
     /// worn list themselves, so nothing is destroyed or re-created. The weapon leaving the hand is acknowledged first: the
     /// worn list is keyed by hand, and an item put into a hand that is still held is not recorded ("item already in by-loc
@@ -240,8 +242,9 @@ internal sealed partial class GameServer
         byte[]? sent = null, uint? leftPackAt = null)
     {
         var style = owner.EquipStyle;
-        var order = style is 'A' or 'D' ? Enumerable.Reverse(changed).ToList() : changed;
-        // Style 'D': where the weapon that left the hand was put in the game's pack list, once it has been told.
+        var scripted = style is 'D' or 'E';
+        var order = style is 'A' or 'D' or 'E' ? Enumerable.Reverse(changed).ToList() : changed;
+        // Styles 'D' and 'E': where the weapon that left the hand was put in the game's pack list, once it has been told.
         uint? insertedAt = null;
         foreach (var item in order)
         {
@@ -255,7 +258,12 @@ internal sealed partial class GameServer
                 owner.Send(DestroyObject(item.Id, old));
                 owner.Send(Script2002.Item(character, item));
             }
-            if (style == 'D')
+            // Style 'E' (the default since 0.4.51): the model goes into the hand, or out of it, before the game's scripts are told,
+            // as the retail server does it (AC2RE WorldObject.setParent ahead of EquipItem_Done). Without it a weapon equipped
+            // during a session never showed in the hand, since nothing re-creates the object (your "the weapons are not showing").
+            if (style == 'E' && Apparel.IsHand(slot))
+                owner.Send(worn ? Script2002.Parent(character, item) : Script2002.DeParent(character, item));
+            if (scripted)
             {
                 // The weapon leaving the hand is told first, while the incoming item is still in the game's pack list: past
                 // that item, its position is one further on than where it ends up.

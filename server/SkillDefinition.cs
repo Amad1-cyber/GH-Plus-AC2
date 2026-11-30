@@ -34,6 +34,17 @@ internal sealed record SkillDefinition(uint Id, uint Curve, uint Species, uint L
     public uint ValidTargets { get; init; }
     public float AreaRadius { get; init; }
 
+    /// <summary>
+    /// The skill's attack hooks in their order (root word 48's list): what its use shows and does at each step. The game draws a
+    /// spell's visual effects (its casting glow, its bolt, the hit, crit or miss effect on the target) from these when the story of
+    /// the attack names them (<see cref="GameServer.SpellStory"/>, 0.4.51).
+    /// </summary>
+    public IReadOnlyList<AttackHookInfo> AttackHooks { get; init; } = [];
+
+    /// <summary>Whether the skill's motion is a spell's (the 2002 behaviours Magic_Weak1..Magic_Strong1, Magic_Auto1..Magic_Summon3, Magic_Res1).</summary>
+    public bool IsSpell => IsSpellBehavior(Behavior);
+    public static bool IsSpellBehavior(uint behavior) => behavior is >= 0x41000071 and <= 0x41000073 or >= 0x410000B0 and <= 0x410000E1 or 0x410000FE;
+
     // The skill's own flags (AC2RE's Skill.Flag).
     public bool Untrainable => (Flags & 1) != 0;
     public bool Hidden => (Flags & 2) != 0;
@@ -67,8 +78,27 @@ internal sealed record SkillDefinition(uint Id, uint Curve, uint Species, uint L
             ValidTargets = root.Length == 52 ? root[38] : 0,
             AreaRadius = root.Length == 52 ? AreaOf(members, root[48]) : 0,
             TargetEffects = root.Length == 52 ? SkillEffect.ListRecords(members, root[45]) : [],
-            UserEffects = root.Length == 52 ? SkillEffect.ListRecords(members, root[31]) : []
+            UserEffects = root.Length == 52 ? SkillEffect.ListRecords(members, root[31]) : [],
+            AttackHooks = root.Length == 52 ? HooksOf(members, root[48]) : []
         };
+    }
+
+    /// <summary>
+    /// The attack hooks of a list, in order (a hook that cannot be read keeps its place as a non-damaging one, so the numbers
+    /// the story uses still name the right hooks). The 2002 AttackHook is 25 words, its StaticAttackHook 27 and its
+    /// LinearAttackHook 33 (their damage words follow); read against AC2RE's AttackHook and the installed spells: word 4 the
+    /// missile entity (0x47000306 Fireball's ball, 0x470000BE an arrow), word 11 the target's hit effect (Ease Suffering's is
+    /// 0x41000033, AC2RE's Generic_Healing_hit), word 14 the attacker's (Hum_Ma_AutoAttack1's cast is 0x41000023,
+    /// Hmn_aa_Cast), word 15 the flags (1 area, 4 projectile, 0x40 non-damaging), word 22 the attacker's miss effect
+    /// (0x4100000B, Cast_Fizzle), word 24 the target's critical one.
+    /// </summary>
+    private static AttackHookInfo[] HooksOf(IReadOnlyList<WStateMember> members, uint listId)
+    {
+        var list = members.FirstOrDefault(m => m.Id == listId)?.Native;
+        if (list is null || list.Length < 1 || list[0] > 32 || list.Length != list[0] + 1) return [];
+        return list.Skip(1).Select(id => members.FirstOrDefault(m => m.Id == id)?.Fields is { Length: 25 or 27 or 33 } w
+            ? new AttackHookInfo(w[15], w[4], w[11], w[14], w.Length != 25 && (w[15] & 0x40) == 0)
+            : new AttackHookInfo(0x40, 0, 0, 0, false)).ToArray();
     }
 
     private static float AreaOf(IReadOnlyList<WStateMember> members, uint listId)
@@ -81,6 +111,13 @@ internal sealed record SkillDefinition(uint Id, uint Curve, uint Species, uint L
             .Select(w => BitConverter.UInt32BitsToSingle(w![0]))
             .Where(r => float.IsFinite(r) && r is > 0 and <= 50).DefaultIfEmpty(0).Max();
     }
+}
+
+/// <summary>One attack hook of a skill (<see cref="SkillDefinition.AttackHooks"/>).</summary>
+internal readonly record struct AttackHookInfo(uint Flags, uint Missile, uint TargetEffect, uint AttackerEffect, bool Damaging)
+{
+    /// <summary>A hook that throws a missile (a bolt, an arrow) the game creates and flies to the target itself.</summary>
+    public bool Projectile => (Flags & 4) != 0 && Missile != 0;
 }
 
 /// <summary>

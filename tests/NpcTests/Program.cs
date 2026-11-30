@@ -188,6 +188,39 @@ else
     Check(!world.Surfaces.OutdoorSight(Side(-1), Side(1)) && world.Surfaces.OutdoorSight(Side(-1, 400), Side(1, 400)),
         "a real wall in Arwic blocks sight between its two sides; far above it, the line is open");
 }
+// 0.4.51: creatures go round what stands in their way (CreaturePath). A real wall of Arwic's models with standing ground on both
+// sides, about level, whose straight line between them (at eye height) it blocks.
+var walls = world.Surfaces.LandTriangles(0x75B9).Select(t => (t, n: System.Numerics.Vector3.Cross(t.B - t.A, t.C - t.A)))
+    .Where(x => x.n.Length() > 0.1f && MathF.Abs(x.n.Z) / x.n.Length() < 0.1f)
+    .Select(x => (x.t, c: (x.t.A + x.t.B + x.t.C) / 3, n: System.Numerics.Vector3.Normalize(x.n with { Z = 0 }), area: x.n.Length() / 2))
+    .Where(x => x.c.X is > 6 and < 154 && x.c.Y is > 6 and < 154).OrderByDescending(x => x.area).Take(400);
+(Placement From, Placement To)? crossing = null;
+foreach (var w in walls)
+{
+    var low = MathF.Min(w.t.A.Z, MathF.Min(w.t.B.Z, w.t.C.Z));
+    Placement? Grounded(float sign)
+    {
+        var p = w.c + w.n * 1.2f * sign;
+        return world.Surfaces.Ground(new Placement(OutdoorGrid.CellAt(0x75B9, p.X, p.Y), p.X, p.Y, low, 0));
+    }
+    if (Grounded(-1) is not { } a || Grounded(1) is not { } b || MathF.Abs(a.Z - b.Z) > 0.6f || MathF.Abs(a.Z - low) > 1.5f) continue;
+    if (world.Surfaces.OutdoorSight(a, b)) continue;
+    crossing = (a, b); break;
+}
+if (crossing is not { } path)
+    Check(false, "Arwic's models have a wall with standing ground on both sides to walk round");
+else
+{
+    var side = 0;
+    var first = CreaturePath.Step(world.Surfaces, path.From, path.To, 1.25f, ref side);
+    var straight = CreaturePath.HeadingOf(path.To.X - path.From.X, path.To.Y - path.From.Y);
+    Check(first is { } s && world.Surfaces.OutdoorSight(path.From, s.At) && s.Heading != straight && side != 0,
+        $"a creature walking into a real Arwic wall turns aside (side {side}) instead of stepping through it");
+    // It keeps to the side it chose while still blocked, so it follows the wall instead of swinging back and forth.
+    var chosen = side;
+    var second = first is { } begun ? CreaturePath.Step(world.Surfaces, begun.At, path.To, 1.25f, ref side) : null;
+    Check(second is null || side == chosen || side == 0, $"the next step keeps to the same side ({chosen} then {side})");
+}
 if (Environment.GetEnvironmentVariable("MODAC2_DIAG_ITEMS") == "1")
     foreach (var t in world.ItemTemplates.Values.Where(t => System.Text.RegularExpressions.Regex.IsMatch(t.Name,
                  "(?i)potion|elixir|draught|tonic|kit|bandage|food|bread|apple|meat|fish|stew|pie|cheese|ration|drink|ale|wine|mead|herb|salve|scroll|gem|cake|berry|fruit|egg|jerky|honey"))

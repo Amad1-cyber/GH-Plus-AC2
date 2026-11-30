@@ -35,6 +35,8 @@ internal sealed class WorldActor
     public bool IsPortal => Type == 0x70081;
     public bool IsLifestone => Type == 0x50081;
     public float RespawnAt, NextAttack;
+    /// <summary>The side a creature turned to round an obstacle (1 left, -1 right, 0 none), kept while it is still blocked.</summary>
+    public int DetourSide;
     /// <summary>Effects of players' skills at work on the creature (damage over time), and until when it is stunned.</summary>
     public List<ActiveEffect> Effects = new();
     public float StunnedUntil;

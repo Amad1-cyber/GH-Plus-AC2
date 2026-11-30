@@ -36,6 +36,7 @@ internal sealed partial class GameServer
         var destination = character.Binding ?? Appearance.Find(character.Species, character.Sex)!.Start;
         Relocate(client, destination);
         client.Send(Script2002.LockPlayer(false));
+        client.Send(Script2002.MovementFrozen(false));
         // Only now, alive and free to move, does the game hear of the death's inventory changes (DeathDropsGameplay).
         FlushDeathChanges(client, character);
         Log.Info($"{character.Name} was resurrected at cell 0x{destination.Cell:X8} ({(character.Binding is null ? "starting place" : "bound lifestone")}).");
@@ -143,7 +144,7 @@ internal sealed partial class GameServer
                                             "@npcs [name] (find nearby NPCs or search by name), " +
                                             "@dungeons [name] (dungeons for your level and where their portals are), " +
                                             "@shop and @buy N (after double-clicking a vendor), " +
-                                            "@equipstyle D, A, B or C (how the server answers an equip), " +
+                                            "@equipstyle E, D, A, B or C (how the server answers an equip), " +
                                             "@chat (world chat channels), @talk [NAME], @topics, @ask SUBJECT (NPC information), " +
                                             "@invite NAME, @accept, @decline, @f [MESSAGE], @lead NAME, @dismiss NAME (fellowships), " +
                                             "@items, @give NAME N, @take, @pay NAME N (trading), @swear NAME, @patron NAME, @break, @allegiance, @a MESSAGE, " +
@@ -156,7 +157,7 @@ internal sealed partial class GameServer
                                             "@pvp (where players may fight each other), @territories (which kingdom holds what), " +
                                             "@movecheck (your speed; moves faster than anyone can run are put back), @help. " +
                                             "Admin accounts: @host COMMAND (the host's commands; @host lists them). " +
-                                            "With --dev: @hunt, @start, @xp N, @gold N, @hurt N, @item ID, @goto NAME, @raid [N], @boss, @event end, " +
+                                            "With --dev: @hunt, @start, @xp N, @gold N, @hurt N, @calm, @item ID, @goto NAME, @raid [N], @boss, @event end, " +
                                             "@glyph NAME, @glyphs always.", 8));
                 return true;
             case "@movecheck":
@@ -167,16 +168,17 @@ internal sealed partial class GameServer
                                             (RefuseFastMoves ? "Such moves are refused: you are put back." : "This server only logs such moves."), 8));
                 return true;
             case "@equipstyle":
-                client.Send(Script2002.Chat($"Equip style {client.EquipStyle}. Type @equipstyle D (the default), A, B or C to change it.", 8));
+                client.Send(Script2002.Chat($"Equip style {client.EquipStyle}. Type @equipstyle E (the default), D, A, B or C to change it.", 8));
                 return true;
-            case "@equipstyle a" or "@equipstyle b" or "@equipstyle c" or "@equipstyle d":
+            case "@equipstyle a" or "@equipstyle b" or "@equipstyle c" or "@equipstyle d" or "@equipstyle e":
                 client.EquipStyle = char.ToUpperInvariant(command[^1]);
                 client.Send(Script2002.Chat($"Equip style {client.EquipStyle}: " + client.EquipStyle switch
                 {
                     'A' => "re-create the items, the weapon leaving the hand first.",
                     'B' => "re-create the items, the weapon entering the hand first.",
                     'C' => "answer only, nothing re-created, the weapon entering the hand first.",
-                    _ => "the game moves the items itself, nothing re-created, the weapon leaving the hand first (the default)."
+                    'D' => "the game moves the items itself, nothing re-created, the weapon leaving the hand first, its model not moved (before 0.4.51).",
+                    _ => "the game moves the items itself, nothing re-created, the weapon leaving the hand first, its model put in the hand (the default)."
                 } + " Before trying another style, go back to the character list and enter again, so the pack starts clean " +
                     "(the style stays until you quit the game).", 8));
                 Log.Info($"{character.Name} chose equip style {client.EquipStyle}.");

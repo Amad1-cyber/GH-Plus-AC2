@@ -196,13 +196,14 @@ try
             dealt = (uint)Wire.Chats(a.Inbox).Select(t => Regex.Match(t, @"^(?:Critical hit! )?You hit .+ for (\d+) damage\.$")).Where(m => m.Success).Sum(m => long.Parse(m.Groups[1].Value));
         }
         Check(dealt + 40 >= prey.Maximum, $"the veteran wears {prey.Name} down ({dealt} of {prey.Maximum})");
-        // The veteran steps back out of reach (still nearby); the latecomer lands the last blows.
-        a.SendPosition(near.Cell, near.X - 15 < 0 ? near.X + 15 : near.X - 15, near.Y, prey.At.Z);
+        // The veteran stops attacking (still beside it); the latecomer lands the last blows. (Until 0.4.51 the veteran stepped 15 m
+        // back; since creatures go round obstacles, the creature now follows its attacker there, as it should.)
+        a.Script(Wire.LeaveCombatRequest, []);
         Pump(a, b, 1.5); a.Drain(); b.Drain();
         b.Script(Wire.EnterCombatRequest, Wire.Identity(prey.Id));
         Check(Until(a, b, () => Said(b, "Veteran did the most damage") || Said(b, "You defeated"), 40) && Said(b, $"Veteran did the most damage to {prey.Name} and takes the kill"),
             "the latecomer's last blow does not take the kill: the most damage does");
-        Check(Said(a, $"You defeated {prey.Name}"), "the veteran is told of the kill and its experience");
+        Check(a.WaitFor(() => Said(a, $"You defeated {prey.Name}"), 3), "the veteran is told of the kill and its experience");
         Exit(a); Exit(b);
     }
     Stop();

@@ -37,6 +37,17 @@ internal sealed partial class GameServer
             return true;
         }
         // @hurt N: lose N health (not below 1), to try a heal.
+        // @calm: every creature fighting the character lets it go, and none starts a fight with it for 30 seconds (for tests that
+        // need the character out of combat: since 0.4.51 creatures go round what stands in their way, so a passer-by joins more often).
+        if (command.Equals("@calm", StringComparison.OrdinalIgnoreCase))
+        {
+            client.ProtectedUntil = Math.Max(client.ProtectedUntil, Elapsed + 30);
+            var released = 0;
+            foreach (var pursuer in _world!.Population.Actors.Values.Where(a => a.IsCreature && a.Attacker == character.Id))
+            { pursuer.Attacker = 0; pursuer.NextAggroCheck = client.ProtectedUntil; released++; }
+            client.Send(Script2002.Chat($"Calm: {released} creature(s) let you go, and none starts a fight with you for 30 seconds (development aid).", 8));
+            return true;
+        }
         if (words.Length == 2 && words[0].Equals("@hurt", StringComparison.OrdinalIgnoreCase))
         {
             if (!uint.TryParse(words[1], out var amount) || amount == 0 || character.Health == 0)
