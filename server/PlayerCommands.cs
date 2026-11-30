@@ -158,7 +158,7 @@ internal sealed partial class GameServer
                                             "@pvp (where players may fight each other), @territories (which kingdom holds what), " +
                                             "@movecheck (your speed; moves faster than anyone can run are put back), @help. " +
                                             "Admin accounts: @host COMMAND (the host's commands; @host lists them). " +
-                                            "With --dev: @hunt, @start, @xp N, @gold N, @hurt N, @calm, @item ID, @goto NAME, @raid [N], @boss, @event end, @objective add N, " +
+                                            "With --dev: @hunt, @start, @xp N, @gold N, @hurt N, @calm, @weaken PERCENT, @item ID, @goto NAME, @raid [N], @boss, @event end, @objective add N, " +
                                             "@glyph NAME, @glyphs always.", 8));
                 return true;
             case "@movecheck":

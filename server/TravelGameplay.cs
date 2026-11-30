@@ -108,9 +108,12 @@ internal sealed partial class GameServer
         {
             // The game sends one use per double-click; a second one on the corpse whose window was just sent gets that
             // window again (the corpse's items are already in the game's view), not a refusal.
-            if (client.LastWorldUse == id && actor.IsCreature && actor.Health == 0 &&
-                _corpseLoot.TryGetValue(id, out var open) && open.Owner == character.Id)
-            { client.Send(Script2002.OpenedLoot(id, open.Items.Select(item => item.Id))); return; }
+            if (client.LastWorldUse == id && actor.IsCreature && actor.Health == 0)
+            {
+                client.Send(Script2002.OpenedLoot(id, _corpseLoot.TryGetValue(id, out var open) && open.Owner == character.Id
+                    ? open.Items.Select(item => item.Id) : []));
+                return;
+            }
             client.Send(Script2002.Chat("Wait a moment before using another world object.")); return;
         }
         client.LastWorldUse = id;

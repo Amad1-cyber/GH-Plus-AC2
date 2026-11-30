@@ -322,6 +322,20 @@ internal sealed class ReplayClient : IDisposable
         SendMessage(m.ToArray(), NetQueue.EVENT);
     }
 
+    /// <summary>
+    /// Walks up to where an object was last reported, <paramref name="metres"/> from it, as a player walks to a corpse: since
+    /// 0.4.53 a creature low on health flees, so it often dies away from where the fight began. False when it was never
+    /// reported moving (it lies where it was placed).
+    /// </summary>
+    public bool ApproachLastReport(ulong id, float metres = 1f)
+    {
+        var last = Wire.PositionsOf(Transcript, id).LastOrDefault();
+        if (last.Cell == 0) return false;
+        SendPosition(last.Cell, last.X + metres, last.Y, last.Z);
+        Collect(0.4);
+        return true;
+    }
+
     public void SceneRenderingComplete() => SendMessage(Words(0x100D1), NetQueue.EVENT);
 
     /// <summary>A scripted client request: opcode, function, argument length, arguments.</summary>

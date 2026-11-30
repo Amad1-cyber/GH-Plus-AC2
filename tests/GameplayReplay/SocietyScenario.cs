@@ -12,7 +12,7 @@ namespace GameplayReplay;
 /// </summary>
 internal static class SocietyScenario
 {
-    private static (int Pack, uint Gold, string Kingdom, ulong Patron, List<uint> Entities) Saved(string dataPath, string name)
+    private static (int Pack, uint Gold, string Kingdom, ulong Patron, List<uint> Entities, List<bool> Attuned) Saved(string dataPath, string name)
     {
         for (var attempt = 0; ; attempt++)
         {
@@ -22,7 +22,8 @@ internal static class SocietyScenario
                 var c = doc.RootElement.EnumerateArray().First(x => x.GetProperty("Name").GetString() == name);
                 var items = c.GetProperty("Items").EnumerateArray().Where(i => i.GetProperty("Equipped").GetUInt32() == 0).ToList();
                 return (items.Count, c.GetProperty("Gold").GetUInt32(), c.TryGetProperty("Kingdom", out var k) ? k.GetString() ?? "" : "",
-                    c.TryGetProperty("Patron", out var p) ? p.GetUInt64() : 0, items.Select(i => i.GetProperty("Entity").GetUInt32()).ToList());
+                    c.TryGetProperty("Patron", out var p) ? p.GetUInt64() : 0, items.Select(i => i.GetProperty("Entity").GetUInt32()).ToList(),
+                    items.Select(i => i.TryGetProperty("Bonded", out var b) && b.GetBoolean()).ToList());
             }
             catch (IOException) when (attempt < 10) { Thread.Sleep(100); }
         }
@@ -48,18 +49,34 @@ internal static class SocietyScenario
         Settle(1.5); a.Drain(); b.Drain();
 
         // ---- trading ------------------------------------------------------------------------------------------------
+        // A new character's pack holds only its spare starting weapons, which are attuned since 0.4.53: something to trade first
+        // (a pair of boots, made as loot is, with the development aid @item).
+        Say(a, "@item 47000FDC");
+        Check(Wait(() => Heard(a, "is put in your backpack")), "the giver is given something it may trade (@item)");
+        Settle(0.3); a.Drain();
         var before = (A: Saved(dataPath, "Tradea"), B: Saved(dataPath, "Tradeb"));
         Say(a, "@items");
         Check(Wait(() => Heard(a, "Your pack: 1 ")), "@items lists the pack with numbers");
         a.Drain();
-        Say(a, "@give Tradeb 1");
+        // The starting weapons are attuned (0.4.53): they cannot be given away. The first pack item that is not attuned is offered.
+        var attuned = before.A.Attuned.IndexOf(true); var given = before.A.Attuned.IndexOf(false);
+        Check(attuned >= 0 && given >= 0, $"the pack holds attuned starting weapons ({before.A.Attuned.Count(x => x)}) and other items ({before.A.Attuned.Count(x => !x)})");
+        if (attuned >= 0)
+        {
+            Say(a, $"@give Tradeb {attuned + 1}");
+            Check(Wait(() => Heard(a, "is attuned to you and cannot be given away")) && !Heard(b, "Tradea offers you"), "an attuned starting weapon cannot be given away");
+            a.Drain(); b.Drain();
+        }
+        if (given < 0) given = 0;
+        Say(a, $"@give Tradeb {given + 1}");
         Check(Wait(() => Heard(b, "Tradea offers you") && Heard(b, "@take")), "@give offers an item to a player nearby, who is asked to @take it");
         b.Drain(); a.Drain();
         Say(b, "@take");
         Check(Wait(() => Heard(b, "You take ") && Heard(a, "Tradeb takes your ")), "@take accepts it; both are told");
         Settle(0.5);
         var after = (A: Saved(dataPath, "Tradea"), B: Saved(dataPath, "Tradeb"));
-        Check(after.A.Pack == before.A.Pack - 1 && after.B.Pack == before.B.Pack + 1 && after.B.Entities.Count(e => e == before.A.Entities[0]) == before.B.Entities.Count(e => e == before.A.Entities[0]) + 1,
+        var entity = before.A.Entities[given];
+        Check(after.A.Pack == before.A.Pack - 1 && after.B.Pack == before.B.Pack + 1 && after.B.Entities.Count(e => e == entity) == before.B.Entities.Count(e => e == entity) + 1,
             "the item left the giver's saved pack and is in the taker's");
         Check(Wire.DestroyedIds(a.Inbox).Any() && b.Inbox.Any(m => m.Length > 8 && BitConverter.ToUInt32(m, 0) == Wire.CreateObject),
             "the giver's game loses the item and the taker's game is given it");

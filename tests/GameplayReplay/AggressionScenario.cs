@@ -4,15 +4,18 @@ using System.Text.Json;
 namespace GameplayReplay;
 
 /// <summary>
-/// Creatures that start a fight by themselves. The distances come from each creature's recovered profile: it notices a player
-/// within its perception (never more than 24 m) and gives up the chase once it is further from its spawn point than its homesick
-/// distance. Two rules are the server's own: it only starts a fight with a player at most two levels below it, and it only looks
-/// for a fight while it is at home, so one that just gave up does not turn round at once. The character is level 1 and never
-/// attacks anything here.
+/// Creatures that start a fight by themselves, and how they hunt (Kingsland's rules since 0.4.53, CreatureAggression). A
+/// creature notices a player within its recovered perception, whatever their levels, and turns on them in its fighting stance;
+/// it stalks them past its native leash while it can see them, and gives up about 10 s after it has lost sight of them; it only
+/// looks for a fight while it is at home, so one that just gave up does not turn round at once; and at 15% of its health it
+/// flees for 6 s, then fights on against a player who kept after it and retreats home from one who did not. The character is
+/// level 1 and never attacks anything here (@weaken, a development aid, brings a creature low).
 /// </summary>
 internal static class AggressionScenario
 {
     private sealed record Kind(ulong Iid, uint Cell, float X, float Y, float Z, uint Level, float Perception, float Homesick);
+    /// <summary>A creature's fighting stance, and the 2002 data's taunt (Melee_Taunt1).</summary>
+    private const uint MonsterMode = 0x41000012, TauntBehavior = 0x41000102;
 
     private static string? S(JsonElement row, string key) => row.TryGetProperty(key, out var v) && v.ValueKind != JsonValueKind.Null ? v.ToString() : null;
     private static uint Hex(string? v) => Convert.ToUInt32((v ?? "0").Replace("0x", ""), 16);
@@ -93,11 +96,19 @@ internal static class AggressionScenario
             return null;
         }
         List<(uint Cell, float X, float Y, float Z)> Reports(Kind k) => Wire.PositionsOf(c.Inbox, k.Iid).ToList();
-        float FromHome(Kind k, (uint Cell, float X, float Y, float Z) r) => MathF.Sqrt((r.X - k.X) * (r.X - k.X) + (r.Y - k.Y) * (r.Y - k.Y));
+        // Positions across landblocks: x and y in the frame of the creature's own landblock (a flight or a chase may cross an edge).
+        (float X, float Y) Frame(Kind k, (uint Cell, float X, float Y, float Z) r) =>
+            (r.X + ((int)(r.Cell >> 24) - (int)(k.Cell >> 24)) * 160f, r.Y + ((int)((r.Cell >> 16) & 255) - (int)((k.Cell >> 16) & 255)) * 160f);
+        float FromHome(Kind k, (uint Cell, float X, float Y, float Z) r) =>
+            Frame(k, r) is var (x, y) ? MathF.Sqrt((x - k.X) * (x - k.X) + (y - k.Y) * (y - k.Y)) : 0;
         void Revive()
         {
             if (!Wire.Chats(c.Inbox).Any(t => t.StartsWith("You have died"))) return;
-            c.Drain(); c.Script(Wire.ResurrectRequest, []); c.Collect(1.0); c.Drain();
+            // Since 0.4.53 creatures of any level attack the level 1 character, so it dies more often here: wait for the
+            // resurrection's move to the starting place before going on.
+            c.Drain(); c.Script(Wire.ResurrectRequest, []);
+            c.WaitFor(() => Wire.PositionsOf(c.Inbox, id.id).Any(), 8);
+            c.Collect(0.5); c.Drain();
         }
 
         // ---- protection on arrival --------------------------------------------------------------------------------
@@ -128,13 +139,16 @@ internal static class AggressionScenario
         var first = Reports(leash);
         Check(first.Count >= 2 && first.All(r => r.Cell == leash.Cell) && first.Zip(first.Skip(1)).All(p => Math.Abs(p.Second.X - leash.X - dir0 * 10f) <= Math.Abs(p.First.X - leash.X - dir0 * 10f) + 0.01f),
             "each report brings it closer to the character: " + string.Join(" > ", first.Select(r => Math.Abs(r.X - leash.X - dir0 * 10f).ToString("0.0") + " m")));
+        // Hostile, it is angry: its fighting stance at once (and the 2002 taunt where its model has one), before any blow.
+        Check(Wire.ModesOf(c.Inbox, leash.Iid).Contains(MonsterMode), "noticing the character, it takes its fighting stance (mode 0x41000012)");
+        Note(Wire.BehaviorsOf(c.Inbox, leash.Iid).Contains(TauntBehavior) ? "it taunts the character (Melee_Taunt1)" : "its model has no taunt");
 
-        // ---- the leash ---------------------------------------------------------------------------------------------
-        // The character keeps 8 m ahead of the creature, so it never gets within reach and is never more than 25 m from it:
-        // only the leash can end the chase.
+        // ---- stalking ---------------------------------------------------------------------------------------------------
+        // The character keeps 8 m ahead of the creature, so it never gets within reach: the creature follows it past its native
+        // 25 m leash (0.4.52 gave up there), out to 40 m.
         float farthest = 0; var turned = false; var stop = DateTime.UtcNow.AddSeconds(60);
         (uint Cell, float X, float Y, float Z) last = first.Count > 0 ? first[^1] : (leash.Cell, leash.X, leash.Y, leash.Z);
-        while (DateTime.UtcNow < stop && !turned && farthest <= 32f)
+        while (DateTime.UtcNow < stop && !turned && farthest <= 40f)
         {
             c.Collect(0.4);
             var r = Reports(leash);
@@ -148,8 +162,25 @@ internal static class AggressionScenario
         var cellsCrossed = Reports(leash).Select(r => r.Cell).Distinct().ToList();
         Check(cellsCrossed.Count > 1, "the chase crossed a 20 m cell line, as chases in the real game do (cells " +
             string.Join(", ", cellsCrossed.Select(c => $"0x{c:X8}")) + ")");
-        Check(farthest >= 20f && farthest <= 27f, $"it follows the character out to about its 25 m leash and no further ({farthest:0.0} m)");
-        Check(turned, "then it gives up the chase and turns back");
+        Check(!turned && farthest > 32f, $"it stalks the character past its native 25 m leash ({farthest:0.0} m from home, still coming)");
+
+        // ---- losing its prey ----------------------------------------------------------------------------------------------
+        // The character goes out of its sight, 60 m on the far side of its spawn point (more than 80 m from it). It goes where it
+        // last saw the character, gives up about 10 s after losing it, and turns back.
+        var lostAt = DateTime.UtcNow;
+        c.SendPosition(leash.Cell, leash.X - dir0 * 60f, leash.Y, leash.Z);
+        stop = DateTime.UtcNow.AddSeconds(25);
+        while (DateTime.UtcNow < stop && !turned)
+        {
+            c.Collect(0.4);
+            var r = Reports(leash);
+            if (r.Count > 0) last = r[^1];
+            var d = FromHome(leash, last);
+            farthest = Math.Max(farthest, d);
+            if (d < farthest - 3f) turned = true;
+        }
+        var gaveUp = (DateTime.UtcNow - lostAt).TotalSeconds;
+        Check(turned && gaveUp is >= 9 and <= 20, $"out of its sight, it gives up the hunt after about 10 s and turns back ({gaveUp:0.0} s)");
 
         // ---- it only looks for a fight at home ------------------------------------------------------------------------
         // The character now stands 6 m from it, well inside its 15 m perception. It must keep walking home all the same.
@@ -167,7 +198,19 @@ internal static class AggressionScenario
             "with the character 6 m away it still walks straight back to its spawn point: " + string.Join(" > ", walk.Select(d => d.ToString("0"))));
         Revive();
 
-        // ---- the level rule --------------------------------------------------------------------------------------------
+        // ---- flight -----------------------------------------------------------------------------------------------------
+        // Brought to 10% of its health (@weaken) while it comes at the character, the creature turns and flees. The character
+        // keeps after it, so when the flight is over it turns at bay and fights on.
+        FleeCheck(leash, follow: true);
+        Revive();
+        // Another one: this time the character lets it go, so it retreats home, and recovers only once left alone there.
+        var second = Show(leashers.Where(k => k.Iid != leash.Iid).ToList(), 19f);
+        if (second is not null) { FleeCheck(second, follow: false); Revive(); }
+        else Note("no second creature with a 15 m perception was shown, so the retreat is not checked");
+
+        // ---- any level ---------------------------------------------------------------------------------------------------
+        // Since 0.4.53 a creature turns hostile on sight whatever the levels (until 0.4.52 it left alone a player more than two
+        // levels below it). A level 3 creature attacking the level 1 character is checked above, after the arrival protection.
         int Fights(Kind? k, double seconds, float away)
         {
             if (k is null) return -1;
@@ -177,20 +220,81 @@ internal static class AggressionScenario
             Revive();
             return moved;
         }
-        // (A level 3 creature attacking a level 1 character is checked above, after the arrival protection.)
         var four = Show(levelFour, 8f);
         Check(four is not null, four is null ? "the server shows a level 4 creature" : $"the server shows a level 4 creature, 0x{four.Iid:X16}");
         var fourMoves = Fights(four, 6, 8f);
-        Check(four is not null && fourMoves == 0, $"a level 4 creature, three levels above it, leaves the character alone ({fourMoves} reports)");
+        Check(four is not null && fourMoves >= 2, $"a level 4 creature, three levels above it, comes at the level 1 character on sight ({fourMoves} reports)");
 
         var big = Show(strong, 6f);
         Check(big is not null, big is null ? "the server shows a creature of level 8 or more" : $"the server shows a level {big.Level} creature, 0x{big.Iid:X16}");
         var bigMoves = Fights(big, 6, 6f);
-        Check(big is not null && bigMoves == 0, $"a level {big?.Level} creature leaves the character alone even at 6 m ({bigMoves} reports)");
+        Check(big is not null && bigMoves >= 2, $"a level {big?.Level} creature comes at it too ({bigMoves} reports)");
+
+        // One flight: the creature notices the character 10 m away and comes; @weaken brings it to 10% of its health; it says it
+        // flees and runs away (each report further from where it turned); then, with the character close behind it, it turns at
+        // bay and strikes again, or, with the character left behind, it retreats home, where it stays wounded until it has been
+        // left alone for 30 s (the character goes out of its sight), and is whole again after that.
+        void FleeCheck(Kind k, bool follow)
+        {
+            var dir = k.X < 96 ? 1 : -1;
+            c.Drain();
+            var standX = k.X + dir * 10f;
+            c.SendPosition(k.Cell, standX, k.Y, k.Z);
+            var coming = c.WaitFor(() => Reports(k).Count >= 2, 8);
+            var whole = Select(k.Iid) ? Wire.Selections(c.Inbox).Where(s => s.Id == k.Iid).Select(s => s.Maximum).LastOrDefault() : 0u;
+            Check(coming && whole > 0, $"{(follow ? "again, " : "")}the creature notices the character and comes (its full health {whole})");
+            if (!coming || whole == 0) return;
+            c.Script(Wire.SayRequest, Wire.Text("@weaken 10"));
+            var fled = c.WaitFor(() => Wire.Chats(c.Inbox).Any(t => t.EndsWith(" turns and flees!")), 3);
+            Check(fled, "at 10% of its health it turns and flees");
+            if (!fled) return;
+            var from = Reports(k).Count;
+            // The character's place in the frame of the creature's landblock (SendPosition names the cell it falls in).
+            var me = (X: standX, Y: k.Y, Z: k.Z);
+            var ended = DateTime.UtcNow.AddSeconds(9);
+            string? outcome = null;
+            while (DateTime.UtcNow < ended && outcome is null)
+            {
+                c.Collect(0.5);
+                outcome = Wire.Chats(c.Inbox).FirstOrDefault(t => t.EndsWith(" retreats.") || t.EndsWith(" turns at bay!"));
+                if (follow && Reports(k) is { Count: > 0 } now)
+                {
+                    // Keep 6 m behind it, on the line from the character to it.
+                    var (ax, ay) = Frame(k, now[^1]);
+                    float dx = ax - me.X, dy = ay - me.Y, length = MathF.Max(0.01f, MathF.Sqrt(dx * dx + dy * dy));
+                    me = (ax - dx / length * 6f, ay - dy / length * 6f, now[^1].Z);
+                    c.SendPosition(k.Cell, me.X, me.Y, me.Z);
+                }
+            }
+            var flight = Reports(k).Skip(Math.Max(0, from - 1)).ToList();
+            float Gap((uint Cell, float X, float Y, float Z) r) => Frame(k, r) is var (x, y) ? MathF.Sqrt((x - standX) * (x - standX) + (y - k.Y) * (y - k.Y)) : 0;
+            Check(flight.Count >= 3 && Gap(flight[^1]) > Gap(flight[0]) + 3f,
+                "it runs away from where the character stood: " + string.Join(" > ", flight.Take(14).Select(r => Gap(r).ToString("0.0") + " m")));
+            if (!follow)
+            {
+                Check(outcome?.EndsWith(" retreats.") == true, $"left alone when its flight is over, it retreats ({outcome ?? "no word"})");
+                // The character goes 45 m the other way, out of its 15 m perception, and watches.
+                c.SendPosition(k.Cell, k.X + dir * 45f, k.Y, k.Z);
+                var home = c.WaitFor(() => Reports(k) is { Count: > 0 } r && FromHome(k, r[^1]) <= 0.6f, 30);
+                var arrived = DateTime.UtcNow;
+                c.Collect(5);
+                Check(home && Wire.ObjectStatValues(c.Inbox, k.Iid, 0x102).LastOrDefault() < whole,
+                    $"it walks back home and is still wounded there 5 s later ({Wire.ObjectStatValues(c.Inbox, k.Iid, 0x102).LastOrDefault()} of {whole})");
+                var healed = c.WaitFor(() => Wire.ObjectStatValues(c.Inbox, k.Iid, 0x102).LastOrDefault() == whole, 40);
+                Check(healed, $"left alone, it is whole again about 30 s after its retreat ({(DateTime.UtcNow - arrived).TotalSeconds:0} s after it got home)");
+            }
+            else
+            {
+                Check(outcome?.EndsWith(" turns at bay!") == true, $"kept after, it turns at bay when its flight is over ({outcome ?? "no word"})");
+                var strikes = c.WaitFor(() => Wire.Chats(c.Inbox).Any(t => t.Contains(" misses you") || t.Contains(" hits you") ||
+                    t.Contains(" critically hits you") || t.StartsWith("You block") || t.StartsWith("You parry") || t.StartsWith("You have died")), 8);
+                Check(strikes, "and it fights on: it strikes at the character again");
+            }
+        }
 
         c.Drain();
         c.LeaveWorld();
-        Check(c.WaitFor(() => c.Has(0x10027), 3), "leaving the world is confirmed");
+        Check(c.WaitFor(() => c.Has(0x10027), 8), "leaving the world is confirmed");
         c.Collect(0.5); c.Drain();
         c.DeleteCharacter(id);
         Check(c.WaitFor(() => c.Has((uint)AC2RE.Definitions.MessageOpcode.Login__CharacterSet), 3), "the character is deleted");

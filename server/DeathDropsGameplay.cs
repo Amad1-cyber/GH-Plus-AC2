@@ -40,6 +40,23 @@ internal sealed partial class GameServer
             }
     }
 
+    /// <summary>
+    /// Attunes a character's starting weapons (copies of its species' three) and the Hollow Crown (0.4.53, your "the first 3
+    /// weapons started with, and the Hollow Crown, attuned/bonded"), for characters made before attunement: they then stay with
+    /// their owner at death and cannot be given away.
+    /// </summary>
+    private void AttuneStartingItems(SavedCharacter character)
+    {
+        var starters = _world?.Population.Weapons.TryGetValue(character.Species, out var weapons) == true
+            ? weapons.Select(w => w.Entity).ToHashSet() : [];
+        // A plain copy of a starting weapon (also one recovered from a corpse, which has a new identity), not treasure or crafted
+        // work of the same kind; an authored piece only when it is the Hollow Crown (other authored pieces, such as a quest-made
+        // blade, keep their own rules).
+        foreach (var item in character.Items.Where(i => !i.Bonded))
+            if (!item.Authored && item.LootGrade == 0 && item.CraftedRecipe == 0 && starters.Contains(item.Entity) ||
+                item.Authored && item.Name == "Hollow Crown") item.Bonded = true;
+    }
+
     private void PlaceDeathCorpse(SavedCharacter owner, SavedDeathCorpse corpse)
     {
         _deathCorpses[corpse.Id] = owner;
@@ -47,7 +64,8 @@ internal sealed partial class GameServer
         _world!.Population.Add(new WorldActor { Id = corpse.Id, Entity = 0x47001109, Type = 0x20103,
             Visual = MODAC2.Server.Appearance.Find(owner.Species, owner.Sex)!.Visual, NpcVisual = corpse.Appearance,
             At = corpse.Position, SpawnAt = corpse.Position, Name = $"Corpse of {owner.Name}", Health = 0, Maximum = 1,
-            Mode = DeadMode, Description = "Your worn equipment can be recovered here. Only its owner can take it." });
+            Mode = DeadMode, Description = corpse.Items.Count > 0 ? "Your worn equipment can be recovered here. Only its owner can take it."
+                : "It holds nothing: attuned equipment stays with its owner." });
     }
 
     /// <summary>True when a carried sigil also protects this death's vitae.</summary>
@@ -67,11 +85,18 @@ internal sealed partial class GameServer
             { sigil.Instance = sigil.InstanceFor(character) == ushort.MaxValue ? (ushort)1 : (ushort)(sigil.InstanceFor(character) + 1); client.PendingDeathItems.Add(sigil.Id); }
             client.PendingDeathInitialize = true;
             client.Send(Script2002.Chat("A Death Sigil was consumed. Your equipment and vitae are protected.", 8));
+            LeaveEmptyCorpse(client, character);
             return true;
         }
-        var worn = character.Items.Where(i => i.Equipped != 0).ToArray();
-        if (worn.Length == 0) return false;
-        var corpse = new SavedDeathCorpse { Id = 0x8140DD0000000000UL | (ulong)Random.Shared.NextInt64(1, 1L << 40),
+        // Attuned items (the starting weapons, the Hollow Crown) stay worn: no corpse takes them (0.4.53).
+        var worn = character.Items.Where(i => i.Equipped != 0 && !i.Bonded).ToArray();
+        if (worn.Length == 0)
+        {
+            if (character.Items.Any(i => i.Equipped != 0)) client.Send(Script2002.Chat("Your attuned equipment stays with you.", 8));
+            LeaveEmptyCorpse(client, character);
+            return false;
+        }
+        var corpse = new SavedDeathCorpse { Id = NewDeathCorpseId(),
             Position = Position(character), Appearance = MODAC2.Server.Appearance.VisualDesc(character) };
         foreach (var item in worn)
         {
@@ -116,8 +141,39 @@ internal sealed partial class GameServer
         RefreshScene(client);
     }
 
+    private static ulong NewDeathCorpseId() => 0x8140DD0000000000UL | (ulong)Random.Shared.NextInt64(1, 1L << 40);
+
+    /// <summary>How long a corpse that holds nothing lies where its owner fell, in seconds (Kingsland's rule).</summary>
+    internal const float EmptyCorpseSeconds = 180;
+    /// <summary>Corpses that hold nothing, with the time each one goes; they are not saved.</summary>
+    private readonly Dictionary<ulong, float> _emptyCorpseEnds = new();
+
+    /// <summary>
+    /// A death that leaves nothing behind (all worn gear attuned, or a Death Sigil spent) still leaves a corpse, for
+    /// <see cref="EmptyCorpseSeconds"/>, and it opens an empty loot window like any other (0.4.53, your "corpses even with 0 loot
+    /// must be able to show a square loot window"). One at a time: a newer one replaces it.
+    /// </summary>
+    private void LeaveEmptyCorpse(Connection client, SavedCharacter character)
+    {
+        if (_world is null) return;
+        foreach (var old in _emptyCorpseEnds.Keys.Where(id => _deathCorpses.TryGetValue(id, out var owner) && owner.Id == character.Id).ToArray())
+        { _emptyCorpseEnds.Remove(old); FinishDeathCorpse(old); }
+        var corpse = new SavedDeathCorpse { Id = NewDeathCorpseId(), Position = Position(character), Appearance = MODAC2.Server.Appearance.VisualDesc(character) };
+        PlaceDeathCorpse(character, corpse);
+        _emptyCorpseEnds[corpse.Id] = Elapsed + EmptyCorpseSeconds;
+        foreach (var peer in _clients.Values.Where(p => p.SceneReady && p != client)) RefreshScene(peer);
+    }
+
+    /// <summary>Takes away the empty corpses whose time is up.</summary>
+    private void TickEmptyCorpses(float elapsed)
+    {
+        foreach (var id in _emptyCorpseEnds.Where(p => elapsed >= p.Value).Select(p => p.Key).ToArray())
+        { _emptyCorpseEnds.Remove(id); FinishDeathCorpse(id); }
+    }
+
     private void FinishDeathCorpse(ulong id)
     {
+        _emptyCorpseEnds.Remove(id);
         if (!_deathCorpses.Remove(id, out var owner)) return;
         owner.DeathCorpses.RemoveAll(c => c.Id == id);
         _characters.Save();
@@ -127,6 +183,6 @@ internal sealed partial class GameServer
     private void RemoveDeathCorpses(ulong owner)
     {
         foreach (var id in _deathCorpses.Where(p => p.Value.Id == owner).Select(p => p.Key).ToArray())
-        { _deathCorpses.Remove(id); RemoveEventCreature(id); }
+        { _deathCorpses.Remove(id); _emptyCorpseEnds.Remove(id); RemoveEventCreature(id); }
     }
 }

@@ -179,7 +179,7 @@ internal sealed partial class GameServer
     {
         if (active) StopMusic(client);
         if (active && client.Playing!.Health == 0) { client.Send(Script2002.Chat("You cannot fight while dead.")); return; }
-        client.Attacking = active;
+        client.Attacking = active; client.OutOfRangeSaid = false;
         SetPlayerMode(client, active ? WeaponMode(client.Playing!) : PeaceMode);
         client.Send(Script2002.Call(0x8204001B, Script2002.Build(data => Script2002.Integer(data, active ? 1u : 0u))));
     }
@@ -235,8 +235,17 @@ internal sealed partial class GameServer
         var range = skill == 0 && spell is not null ? Math.Max(3f, spell.Range) : known ? Math.Max(3f, definition!.Range) : 3f;
         if (WorldPopulation.Distance(Position(character), actor.At) > range)
         {
+            // Out of reach in a fight: the auto-attack waits and strikes again once the target is back in reach (a creature that fled
+            // and turns at bay, 0.4.53), said once. A skill used out of reach is refused.
+            if (skill == 0 && client.Attacking)
+            {
+                if (!client.OutOfRangeSaid) { client.Send(Script2002.Chat("Your target is out of range.")); client.OutOfRangeSaid = true; }
+                client.NextAttack = Elapsed + 0.5f;
+                return false;
+            }
             client.Send(Script2002.Chat("Your target is out of range.")); client.Attacking = false; return false;
         }
+        client.OutOfRangeSaid = false;
         var visual = Appearance.Find(character.Species, character.Sex)!.Visual;
         if (!_world.Population.Animations.Supports(visual, mode, behavior))
         {
@@ -244,7 +253,8 @@ internal sealed partial class GameServer
             client.Send(Script2002.Chat("Equip a weapon that supports this attack before using it."));
             return false;
         }
-        client.NextAttack = Elapsed + AttackInterval(character); actor.Attacker = character.Id;
+        // Attacked, the creature turns on its attacker, angry (Provoke: its stance and taunt when it was not yet fighting).
+        client.NextAttack = Elapsed + AttackInterval(character); Provoke(actor, character.Id);
         // Attacking ends the arrival grace: it shields someone still arriving, not someone already fighting.
         client.ProtectedUntil = Math.Min(client.ProtectedUntil, Elapsed);
         if (client.CombatMode != mode) SetPlayerMode(client, mode);
@@ -325,7 +335,8 @@ internal sealed partial class GameServer
     private void CreatureDies(WorldActor actor)
     {
         actor.Health = 0;
-        actor.Mode = DeadMode;
+        actor.Mode = DeadMode; actor.FleeUntil = 0;
+        // It drops where it stands: the 2002 death motion, then the dead mode its corpse keeps until it respawns.
         Broadcast(actor, Behavior(actor.Id, actor.Instance, ++actor.VisualStamp, DeathBehavior, DeadMode));
         actor.RespawnAt = Elapsed + (actor.WardenOf is null ? 30 : WardenRespawnSeconds);
         actor.Effects.Clear();
@@ -464,10 +475,13 @@ internal sealed partial class GameServer
                 {
                     // A world event's creature does not come back: its corpse goes, and so does it (after this loop).
                     if (actor.Temporary) { gone.Add(actor.Id); continue; }
+                    // Its loot window and items go before the corpse itself (an open window on a destroyed corpse crashed the
+                    // 2002 game; Connection.OpenLoot also closes any other window still open on it).
+                    RemoveCorpseLoot(actor.Id);
                     foreach (var observer in _clients.Values.Where(c => c.Visible.Contains(actor.Id)))
                         observer.Send(DestroyObject(actor.Id));
-                    RemoveCorpseLoot(actor.Id);
                     actor.Health = actor.Maximum; actor.Attacker = 0; actor.At = actor.SpawnAt; actor.DamageBy.Clear();
+                    actor.Fled = false; actor.FleeUntil = 0; actor.LostSince = 0; actor.LastSeenAt = null; actor.RecoverAt = 0;
                     actor.Mode = PeaceMode; actor.VisualStamp = 0;
                     actor.Effects.Clear(); actor.StunnedUntil = 0;
                     actor.Instance++;
@@ -491,17 +505,19 @@ internal sealed partial class GameServer
                     actor.NextAggroCheck = elapsed + CreatureAggression.LookEvery;
                     if (FindPrey(actor) is { } prey)
                     {
-                        actor.Attacker = prey.Id; actor.NextAttack = elapsed + 1;
+                        // Hostile on sight, at any level: it turns on them, angry (Provoke).
+                        Provoke(actor, prey.Id); actor.NextAttack = elapsed + 1;
                         Log.Trace($"{actor.Name} (level {actor.Level}) notices {prey.Name} and attacks.");
                         continue;
                     }
                 }
                 // Home may be in another cell than where the chase ended (outdoors, routinely).
                 if (WorldPopulation.Distance(actor.At, actor.SpawnAt) > 0.5f &&
-                    MoveCreature(actor, actor.SpawnAt, 0.75f)) actor.NextAttack = elapsed + 0.5f;
-                if (CreatureAggression.AtHome(actor) && (actor.Health != actor.Maximum || actor.Effects.Count > 0 || actor.Mode != PeaceMode))
+                    MoveCreature(actor, actor.SpawnAt, CreatureAggression.HomeStep)) actor.NextAttack = elapsed + 0.5f;
+                if (CreatureAggression.AtHome(actor) && elapsed >= actor.RecoverAt &&
+                    (actor.Health != actor.Maximum || actor.Effects.Count > 0 || actor.Mode != PeaceMode || actor.Fled))
                 {
-                    actor.Health = actor.Maximum; actor.Effects.Clear(); actor.StunnedUntil = 0; actor.DamageBy.Clear();
+                    actor.Health = actor.Maximum; actor.Effects.Clear(); actor.StunnedUntil = 0; actor.DamageBy.Clear(); actor.Fled = false;
                     SendCreatureHealth(actor);
                     actor.Mode = PeaceMode;
                     Broadcast(actor, new RawMessage(0x10082, OrderingType.VISUAL_ORDERED, Script2002.Build(w =>
@@ -512,13 +528,53 @@ internal sealed partial class GameServer
             if (elapsed < actor.NextAttack) continue;
             var target = _clients.Values.FirstOrDefault(c => c.Playing?.Id == actor.Attacker && c.SceneReady);
             if (target?.Playing is not { } character || character.Health == 0)
-            { actor.Attacker = 0; continue; }
-            var distance = WorldPopulation.Distance(Position(character), actor.At);
-            // The leash applies at every distance: standing beside a pursuer outside its home cannot pin it there. A target it
-            // cannot reach (a room it cannot see, the other side of the wall between the landscape and a room) ends the fight.
-            if (CreatureAggression.BeyondLeash(actor) || distance > CreatureAggression.PursuitDistance ||
-                !CreatureAggression.Reachable(actor.At.Cell, Position(character).Cell, _world.Population.Dungeons.Sees))
-            { actor.Attacker = 0; actor.NextAggroCheck = elapsed + 3; continue; }
+            { GiveUp(actor, elapsed); continue; }
+            var at = Position(character);
+            var distance = WorldPopulation.Distance(at, actor.At);
+            // Its prey went where it cannot follow (a room it cannot see, the other side of the wall between the landscape and a
+            // room), or led it further from home than it hunts anyone: the hunt is over.
+            if (CreatureAggression.BeyondStalk(actor) || !CreatureAggression.Reachable(actor.At.Cell, at.Cell, _world.Population.Dungeons.Sees))
+            { GiveUp(actor, elapsed); continue; }
+            // Low on health it turns and flees, once a life; when the flight is over, it fights to the death an attacker who
+            // kept after it, and retreats home from one who let it go (CreatureAggression).
+            if (actor.FleeUntil > 0)
+            {
+                if (elapsed < actor.FleeUntil)
+                {
+                    if (MoveCreature(actor, CreatureAggression.AwayFrom(actor.At, at, 30f), CreatureAggression.FleeStep))
+                    { actor.NextAttack = elapsed + 0.5f; continue; }
+                    // Cornered: it can flee no further.
+                }
+                actor.FleeUntil = 0;
+                if (distance > CreatureAggression.FleeFollow)
+                {
+                    // It retreats home, wounded: it recovers only once left alone there (RecoverSeconds).
+                    target.Send(Script2002.Chat($"{actor.Name} retreats.", 2));
+                    GiveUp(actor, elapsed); actor.RecoverAt = elapsed + CreatureAggression.RecoverSeconds; continue;
+                }
+                target.Send(Script2002.Chat($"{actor.Name} turns at bay!", 2));
+            }
+            else if (CreatureAggression.ShouldFlee(actor))
+            {
+                actor.Fled = true; actor.FleeUntil = elapsed + CreatureAggression.FleeSeconds;
+                target.Send(Script2002.Chat($"{actor.Name} turns and flees!", 2));
+                MoveCreature(actor, CreatureAggression.AwayFrom(actor.At, at, 30f), CreatureAggression.FleeStep);
+                actor.NextAttack = elapsed + 0.5f;
+                continue;
+            }
+            // It stalks its prey: in sight (within StalkSight; walls, buildings and rocks block it outdoors) it follows them; out
+            // of sight it goes where it last saw them and gives up once it has lost them for LoseTrackSeconds.
+            if (distance <= CreatureAggression.StalkSight && _world.Population.Surfaces.OutdoorSight(actor.At, at))
+            { actor.LostSince = 0; actor.LastSeenAt = at; }
+            else
+            {
+                if (actor.LostSince == 0) actor.LostSince = elapsed;
+                if (elapsed - actor.LostSince >= CreatureAggression.LoseTrackSeconds) { GiveUp(actor, elapsed); continue; }
+                if (actor.LastSeenAt is { } last && WorldPopulation.Distance(actor.At, last) > 1f)
+                    MoveCreature(actor, last, CreatureAggression.ChaseStep, chasing: true);
+                actor.NextAttack = elapsed + 0.5f;
+                continue;
+            }
             // No blows while the player is arriving (a login, a recall, a portal: the scene is drawn, then a short grace). The
             // creature holds its blow but stays in the fight, so it does not go home and heal; a player who attacks gives
             // the grace up at once (Attack).
@@ -528,19 +584,13 @@ internal sealed partial class GameServer
             var reach = role?.Range ?? CreatureRoles.MeleeReach;
             if (distance > reach)
             {
-                // Out of reach: too far, past its leash, or somewhere it cannot walk to (indoors from outdoors, another
-                // dungeon, or a room of its dungeon it cannot see).
-                if (distance > CreatureAggression.PursuitDistance || CreatureAggression.BeyondLeash(actor) ||
-                    !MoveCreature(actor, Position(character), Math.Min(1.25f, distance - (reach - 0.5f)), chasing: true))
-                { actor.Attacker = 0; continue; }
+                // Out of reach: it closes in at its stride (CreatureAggression.ChaseStep), round what stands in its way; with
+                // nowhere to step (cornered, or a room of its dungeon it cannot see) it gives up.
+                if (!MoveCreature(actor, at, Math.Min(CreatureAggression.ChaseStep, distance - (reach - 0.5f)), chasing: true))
+                { GiveUp(actor, elapsed); continue; }
                 actor.NextAttack = elapsed + 0.5f;
                 continue;
             }
-            // In reach, but a wall, building or rock stands between them: no blow (or spell) through it this time. The creature
-            // stays in the fight (it does not go home and heal, which would let a player shielded by a wall wear it down for
-            // free) and tries again a second later; its leash and the pursuit distance still end the chase.
-            if (!_world.Population.Surfaces.OutdoorSight(actor.At, Position(character)))
-            { actor.NextAttack = elapsed + 1; continue; }
             actor.NextAttack = elapsed + 2;
             var lands = CombatRules.CreatureHits(actor, character);
             // A melee blow that would land can be blocked with a shield or parried (and countered) with a melee weapon
@@ -583,6 +633,7 @@ internal sealed partial class GameServer
             }
         }
         foreach (var id in gone) RemoveEventCreature(id);
+        TickEmptyCorpses(elapsed);
         TickEffects(elapsed);
         RefreshFellowships(elapsed);
         TickDuels();

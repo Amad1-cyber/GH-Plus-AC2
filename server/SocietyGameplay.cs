@@ -67,7 +67,8 @@ internal sealed partial class GameServer
     {
         var pack = Pack(character);
         client.Send(Script2002.Chat(pack.Count == 0 ? "Your pack is empty." :
-            "Your pack: " + string.Join("; ", pack.Select((item, i) => $"{i + 1} {item.Name}")) + ". @give NAME N offers item N.", 8));
+            "Your pack: " + string.Join("; ", pack.Select((item, i) => $"{i + 1} {item.Name}{(item.Bonded ? " (attuned)" : "")}")) +
+            ". @give NAME N offers item N (not an attuned one).", 8));
     }
 
     private void Give(Connection client, SavedCharacter character, string argument)
@@ -81,6 +82,7 @@ internal sealed partial class GameServer
         if (number > pack.Count) { client.Send(Script2002.Chat($"Your pack has {pack.Count} item(s); see @items.")); return; }
         var item = pack[number - 1];
         if (item.Quest != 0) { client.Send(Script2002.Chat("Quest items are bound to their owner and cannot be traded.")); return; }
+        if (item.Bonded) { client.Send(Script2002.Chat($"Your {item.Name} is attuned to you and cannot be given away.")); return; }
         _offers[other.Id] = (character.Id, item.Id, Elapsed + OfferSeconds);
         client.Send(Script2002.Chat($"You offer {item.Name} to {other.Name}.", 8));
         receiver.Send(Script2002.Chat($"{character.Name} offers you {item.Name}. Type @take within a minute to accept it.", 8));

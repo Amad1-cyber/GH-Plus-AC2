@@ -142,7 +142,7 @@ try
             }
         }
         Check(c.WaitFor(() => Said(c, "has been repelled"), 3), "defeating the leader completes the incursion once");
-        var leaderId = known.Max(); c.Drain(); c.Script(Wire.UseRequest, Wire.UseObject(leaderId, hero.Id));
+        var leaderId = known.Max(); c.ApproachLastReport(leaderId); c.Drain(); c.Script(Wire.UseRequest, Wire.UseObject(leaderId, hero.Id));
         Check(c.WaitFor(() => Wire.Calls(c.Inbox).Any(call => call.Function == Wire.OpenedLootCall), 3), "the defeated leader retains its normal native loot window");
         foreach (var regional in new[] { (SpeciesType.Lugian, "Raiders at the Halls"), (SpeciesType.Tumerok, "Thorns at the Refuge") })
         {

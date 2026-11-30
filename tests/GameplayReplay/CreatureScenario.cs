@@ -86,14 +86,15 @@ internal static class CreatureScenario
             Check(c.WaitFor(() => Reports() is { Count: > 0 } r && r.Count >= beforeWiderChase + 2 && FromHome(r[^1]) > initialDistance + 1, 5),
                 "the creature continues pursuing an attacker beyond the former 25 m cutoff");
             var beforeRetreat = Reports().Count;
-            // Stay beyond the widened 60 m pursuit limit even after the creature's first approach.
-            c.SendPosition(k.Cell, standX + 80f, k.Y, k.Z);
-            var home = c.WaitFor(() => Reports() is { Count: > 0 } r && FromHome(r[^1]) <= 0.6f && r.Count > beforeRetreat, 30);
+            // Out of its sight: since 0.4.53 a creature stalks whoever it can see within 80 m, so the attacker goes 130 m out. The
+            // creature goes where it last saw it and gives up about 10 s later.
+            c.SendPosition(k.Cell, standX + 130f, k.Y, k.Z);
+            var home = c.WaitFor(() => Reports() is { Count: > 0 } r && FromHome(r[^1]) <= 0.6f && r.Count > beforeRetreat, 45);
             // The server uses a 3D 0.5 m arrival radius; allow its final sub-metre step
             // after this horizontal 0.6 m observation before checking that it stays idle.
             if (home) c.Collect(1);
             var all = Reports();
-            Check(home, $"with its attacker {start + 80f:0} m away the creature walks back to its spawn point (last report {(all.Count > 0 ? FromHome(all[^1]) : float.NaN):0.0} m from it)");
+            Check(home, $"with its attacker {start + 130f:0} m away, out of its sight, the creature gives up and walks back to its spawn point (last report {(all.Count > 0 ? FromHome(all[^1]) : float.NaN):0.0} m from it)");
             var farthest = all.Count == 0 ? 0 : all.Select((r, i) => (Distance: FromHome(r), Index: i)).MaxBy(x => x.Distance).Index;
             var walk = all.Skip(farthest).Select(FromHome).ToList();
             Check(walk.Zip(walk.Skip(1)).All(p => p.Second <= p.First + 0.01f),
@@ -191,8 +192,12 @@ internal static class CreatureScenario
             {
                 var destroyed = Wire.DestroyedIds(c.Inbox).ToHashSet();
                 Check(corpseItems.All(destroyed.Contains), $"the corpse's {corpseItems.Count} item(s) are removed from the killer's view with the corpse");
-                Check(Wire.Calls(c.Inbox).Any(x => x.Function == Wire.ClosedLootCall && Wire.ClosedLootContainer(x.Args) == victim.Iid),
-                    "the killer's open loot window is closed");
+                // The window goes before its corpse (0.4.53: a window left open on a destroyed corpse crashed the 2002 game).
+                var inbox = c.Inbox.ToList();
+                var closedAt = inbox.FindIndex(p => p.Length >= 20 && BitConverter.ToUInt32(p, 0) == 0x10066 && BitConverter.ToUInt32(p, 4) == Wire.ClosedLootCall &&
+                                                    BitConverter.ToUInt64(p, p.Length - 8) == victim.Iid);
+                var removedAt = inbox.FindIndex(p => p.Length >= 12 && BitConverter.ToUInt32(p, 0) == 0x100C2 && BitConverter.ToUInt64(p, 4) == victim.Iid);
+                Check(closedAt >= 0 && removedAt > closedAt, $"the killer's open loot window is closed before the corpse is removed (messages {closedAt}, {removedAt})");
             }
             Check(Wire.ObjectStatValues(c.Inbox, victim.Iid, 0x102).Contains(victim.Health), $"it has its full {victim.Health} health");
             c.Drain();

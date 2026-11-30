@@ -34,11 +34,32 @@ internal static class BackgroundHost
         catch (Exception ex) when (ex is IOException or OperationCanceledException or UnauthorizedAccessException or JsonException) { return null; }
     }
 
+    /// <summary>True when a running host was started by an older MOD-AC2S than this one (its server keeps that build's code).</summary>
+    internal static bool IsOlder(HostingStatus status) =>
+        int.TryParse(status.Build, out var running) && int.TryParse(AppInfo.BuildNumber, out var mine) && running < mine;
+
     internal static async Task<HostingStatus> EnsureAsync(bool online, Action<string> progress, CancellationToken cancel,
         string? settingsPath = null, bool startOnline = true)
     {
         settingsPath ??= Settings.FilePath;
-        if (await RequestAsync("status", settingsPath).ConfigureAwait(false) is null)
+        var current = await RequestAsync("status", settingsPath).ConfigureAwait(false);
+        // 0.4.53: a host started by an older MOD-AC2S kept running that build's server whatever launcher joined it, so a new
+        // build's fixes never reached the game until the host was stopped by hand (your reports from 14:31 to 18:24 all came
+        // from build 71). A newer launcher now stops the older host, waits for it to finish, and starts its own.
+        if (current is not null && IsOlder(current))
+        {
+            progress($"Kingsland is running an older build ({current.Version} build {current.Build}); restarting it as {AppInfo.VersionNumber} build {AppInfo.BuildNumber}...");
+            await RequestAsync("stop", settingsPath).ConfigureAwait(false);
+            try
+            {
+                using var old = Process.GetProcessById(current.HostPid);
+                if (!old.WaitForExit(30000)) progress("The older host is still stopping...");
+            }
+            catch (ArgumentException) { /* already gone */ }
+            catch (InvalidOperationException) { /* already gone */ }
+            current = null;
+        }
+        if (current is null)
         {
             var start = new ProcessStartInfo(Environment.ProcessPath!)
             { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = AppContext.BaseDirectory };

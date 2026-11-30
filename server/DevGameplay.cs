@@ -48,6 +48,17 @@ internal sealed partial class GameServer
             client.Send(Script2002.Chat($"Calm: {released} creature(s) let you go, and none starts a fight with you for 30 seconds (development aid).", 8));
             return true;
         }
+        // @weaken PERCENT: the selected creature drops to PERCENT of its health (at least 1), to see it flee (CreatureAggression).
+        if (words.Length == 2 && words[0].Equals("@weaken", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!uint.TryParse(words[1], out var percent) || percent is 0 or > 100 || _world is null ||
+                !_world.Population.Actors.TryGetValue(client.Target, out var weakened) || !weakened.IsCreature || weakened.Health == 0)
+            { client.Send(Script2002.Chat("Select a living creature, then use @weaken followed by a percentage, e.g. @weaken 10.")); return true; }
+            weakened.Health = (uint)Math.Max(1, (ulong)weakened.Maximum * percent / 100);
+            SendCreatureHealth(weakened);
+            client.Send(Script2002.Chat($"{weakened.Name} is weakened to {weakened.Health} of {weakened.Maximum} health (development aid).", 8));
+            return true;
+        }
         if (words.Length == 2 && words[0].Equals("@hurt", StringComparison.OrdinalIgnoreCase))
         {
             if (!uint.TryParse(words[1], out var amount) || amount == 0 || character.Health == 0)

@@ -66,6 +66,7 @@ internal static class KinLootScenario
             Check(defeated, $"the character defeats it ({said})");
             Check(said.Contains("found loot on its corpse"), "and finds loot on its corpse, from its kin's table");
             c.Script(Wire.LeaveCombatRequest, []); c.Collect(1.2);
+            c.ApproachLastReport(target); // where it fell (it may have fled first)
             c.Drain();
             c.Script(Wire.UseRequest, Wire.UseObject(target, id.id));
             var opened = c.WaitFor(() => Wire.Calls(c.Inbox).Any(x => x.Function == Wire.OpenedLootCall), 4);

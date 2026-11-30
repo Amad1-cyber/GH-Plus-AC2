@@ -63,14 +63,26 @@ Each kind has its own wait before the next, and nothing is used up when it would
 - **Dropped gear** (`server/DeathDropsGameplay.cs`): worn equipment goes into a corpse only its owner can open; the backpack
   and pyreal stay. A **Death Sigil** (vendors: 50 in stock, 30 pyreal each) is used up at death instead, and protects
   equipment and vitae.
+- **Attuned gear** (0.4.53): the species' three starting weapons and the Hollow Crown are attuned to their owner. They stay
+  worn at death (no corpse takes them) and cannot be given away. Once-only quest rewards are attuned too.
+- **Every death leaves a corpse** (0.4.53). One that holds nothing (all worn gear attuned, or a Death Sigil spent) lies where
+  its owner fell for 3 minutes and is not saved. Every corpse, a creature's too, opens its loot window, empty or not.
 
 ## Enemies
 
 - **Noticing** (`server/CreatureAggression.cs`). A creature notices a player within its recovered perception, capped at
-  48 m. It picks a fight only with a player whose level is no more than 2 below its own, so a new character is not hunted by
-  creatures it cannot beat. It does so only from home: within 2 m of where it was placed.
-- **Chasing:** up to 60 m from its target, and never past its recovered leash (homesick distance) from home. Home again,
-  it heals fully.
+  48 m, whom it can see and reach, **whatever their levels** (0.4.53; until then only players at most 2 levels below it). It
+  does so only from home: within 2 m of where it was placed.
+- **Anger** (0.4.53): noticing someone, or struck by a blow, a skill or an effect, a calm creature takes its fighting stance
+  at once and taunts where its model has the 2002 taunt.
+- **Stalking** (0.4.53): it follows its prey at 4 m/s while it can see them within 80 m, past its recovered leash. Out of
+  sight it goes where it last saw them; after 10 seconds without seeing them it gives up. It hunts no further than 160 m from
+  home. A running player (10-14 m/s) gets away. It walks home at 3 m/s and, home again, heals fully.
+- **Fleeing** (0.4.53): at 15% of its health a creature flees straight away from its attacker for 6 seconds, once a life,
+  without striking. Wardens, world events' creatures and creatures indoors (the server knows no walls there) do not flee.
+  When the flight ends, an attacker within 20 m has kept after it: it turns at bay and fights to the death. From one who let
+  it go it retreats home, wounded; it recovers only after 30 seconds left alone, and found again it fights to the death.
+- **Out of reach:** a player's auto-attack waits for a target that has gone out of reach and strikes again once it is back.
 - **No fight starts and no blow lands** while a player is arriving: the scene is being drawn, then for 10 seconds after.
 - **Reach and sight:** a creature reaches only a player outdoors when it is outdoors, or in its own room or a room it sees.
   Outdoors, a wall, building or rock between them blocks noticing and blows.

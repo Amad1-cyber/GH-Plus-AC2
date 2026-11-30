@@ -148,13 +148,16 @@ console the same commands are typed as `teleport NAME to PLACE`, `ban NAME becau
   only trains, raises and untrains skills. Recall from the bar passes replays and still needs a real-game check; `@recall`
   is available too.
 - For the first 10 seconds after you arrive somewhere (logging in, resurrecting, recalling, a portal) no creature attacks you.
-- A creature attacks on sight only if it is no more than two levels above you. Several at once can still be deadly.
+- **Creatures hunt (0.4.53):** a creature attacks when it sees you, whatever your level, and when you strike it. It follows
+  you while it can see you and gives up about 10 seconds after losing you; you can outrun it. At low health it flees: keep
+  after it and it turns and fights to the death, let it go and it limps home to recover. Several at once can be deadly.
 - **Dying costs vitae:** 5% off your maximum health and vigor per death, down to at most 40% off. Earning experience brings
   it back (examine yourself to see where you are).
 - **Candidate 0.4.41 death recovery:** worn equipment goes into your own recoverable corpse; backpack items and pyreal stay.
   Recover it alive through the corpse's loot window. Vendors stock 50 Death Sigils at 30 pyreal each, restocked at server
   start; carrying one consumes it on death to protect equipment and vitae. These changes pass replays and still need an
-  actual-game check.
+  actual-game check. Your three starting weapons and the Hollow Crown are **attuned** (0.4.53): they stay on you when you
+  die and cannot be given away. Every corpse opens its loot window, even an empty one.
 - About one hit in twenty is a **critical hit** for half again the damage, yours and the creatures'.
 - Professions (Defender, Berserker, Zealot and the rest) are skills you can train from level 15.
 - **Day and night** follow a world clock: a game day lasts about two hours, and since 0.4.22 the hour carries on when the

@@ -40,6 +40,14 @@ internal sealed class WorldActor
     /// <summary>Effects of players' skills at work on the creature (damage over time), and until when it is stunned.</summary>
     public List<ActiveEffect> Effects = new();
     public float StunnedUntil;
+    /// <summary>
+    /// Kingsland's creature behaviour (CreatureAggression): until when it flees (0: it is not fleeing), whether it has fled this
+    /// life, since when it has lost sight of its prey (0: in sight), where it last saw them, and (after a retreat) from when it
+    /// may recover its health at home.
+    /// </summary>
+    public float FleeUntil, LostSince, RecoverAt;
+    public bool Fled;
+    public Placement? LastSeenAt;
     public ulong Attacker;
     /// <summary>Damage done to it this life, by player (the kill goes to the most: GameServer.KillCredit).</summary>
     public Dictionary<ulong, uint> DamageBy = new();

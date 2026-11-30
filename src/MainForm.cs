@@ -86,6 +86,9 @@ internal sealed class MainForm : Form
     private bool _pollingHost;
     private long _hostLogId;
     private int _hostLogPid;
+    /// <summary>The connection last stated in Activity (online, and by which host), so a change is told once.</summary>
+    private (int Pid, bool Online)? _toldConnection;
+    private int _toldOlderHost;
     private bool HostingOnline => _hosting?.Online == true || _onlineHost.IsOpen;
     private string _lastAdapterIp = "";
     private bool _busy;
@@ -500,6 +503,10 @@ internal sealed class MainForm : Form
 
     private bool ServerRunning => _hosting?.Running == true || _server is { HasExited: false };
 
+    /// <summary>A server line that is only a client request's bytes ("request 0x... #N from NAME, N bytes: ..."), kept in server.log.</summary>
+    internal static bool IsRequestDump(string line) =>
+        System.Text.RegularExpressions.Regex.IsMatch(line, @"\s(request 0x[0-9A-F]{8} #\d+ from |Examine request \(\d+ bytes\): )");
+
     private async Task PollHostAsync()
     {
 #if !OPEN_EDITION
@@ -511,8 +518,28 @@ internal sealed class MainForm : Form
             if (_hosting is { } status)
             {
                 if (_hostLogPid != status.HostPid) { _hostLogPid = status.HostPid; _hostLogId = 0; }
+                // The server's own lines, but not the raw request dumps it keeps for diagnosis (they buried the rest).
                 foreach (var line in status.Lines.Where(l => l.Id > _hostLogId))
-                { Log(line.Text, LogKind.Dim); _hostLogId = line.Id; }
+                {
+                    if (!IsRequestDump(line.Text)) Log(line.Text, LogKind.Dim);
+                    _hostLogId = line.Id;
+                }
+                // 0.4.53 (your "the server is not showing in the activity that it is connected to www.mod-ac2.net"): the
+                // connection is said in plain words whenever it changes, with the build that serves it.
+                if (_toldConnection != (status.HostPid, status.Online))
+                {
+                    _toldConnection = (status.HostPid, status.Online);
+                    Log(status.Online
+                            ? $"Connected to {TunnelLink.SiteHost}: Kingsland is online, served by {status.Version} build {status.Build} in the background."
+                            : $"Not connected to {TunnelLink.SiteHost} yet: {status.State}",
+                        status.Online ? LogKind.Good : LogKind.Dim);
+                }
+                if (BackgroundHost.IsOlder(status) && _toldOlderHost != status.HostPid)
+                {
+                    _toldOlderHost = status.HostPid;
+                    Log($"Kingsland is still running {status.Version} build {status.Build}, from an older MOD-AC2S: this window is " +
+                        $"{AppInfo.VersionNumber} build {AppInfo.BuildNumber}. Press Play to restart it with this build.", LogKind.Bad);
+                }
                 if (status.Online) _linkOut.Text = TunnelLink.SiteLink;
                 else _linkOut.Clear();
                 SetOnlineStatus(status.State, status.Online ? Palette.Gold : Palette.Silver);

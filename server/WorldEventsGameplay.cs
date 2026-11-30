@@ -143,8 +143,8 @@ internal sealed partial class GameServer
     /// <summary>Takes an event's creature out of the world and out of every view.</summary>
     private void RemoveEventCreature(ulong id)
     {
+        RemoveCorpseLoot(id); // its loot window and items first, then the corpse (see Connection.OpenLoot)
         foreach (var observer in _clients.Values.Where(c => c.Visible.Contains(id))) { observer.Send(DestroyObject(id)); observer.Visible.Remove(id); }
-        RemoveCorpseLoot(id);
         _world?.Population.Remove(id);
     }
 

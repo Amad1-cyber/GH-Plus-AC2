@@ -176,6 +176,7 @@ internal sealed partial class GameServer
         if (item.Text.Length > 0) lines.Add(item.Text);
         if (item.ArmourOverride >= 0) lines.Add($"Defense {item.ArmourOverride}.");
         if (item.ExperienceBonus > 0) lines.Add($"Receive {item.ExperienceBonus}% bonus experience when worn.");
+        if (item.Bonded) lines.Add("Attuned to you: it stays with you when you die and cannot be given away.");
         var slots = EquipmentSlots.Where(s => (item.Mask & s.Slot) != 0).Select(s => s.Name).ToList();
         if (slots.Count > 0) lines.Add("Worn in: " + string.Join(", ", slots));
         // Clothing and armour fit only the bodies their worn table names.

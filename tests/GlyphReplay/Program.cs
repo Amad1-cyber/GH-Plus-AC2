@@ -104,6 +104,7 @@ try
     client.Script(Wire.EnterCombatRequest, Wire.Identity(hoarder.Id));
     Check(client.WaitFor(() => Said("You defeated"), 60), "a hoarding creature is defeated through combat");
     Check(client.WaitFor(() => Said("It hoarded"), 3), "the kill announces a glyph on the corpse");
+    client.ApproachLastReport(hoarder.Id); // where it fell (since 0.4.53 a creature low on health may flee first)
     client.Drain(); Use(hoarder);
     Check(client.WaitFor(() => Wire.Calls(client.Inbox).Any(c => c.Function == Wire.OpenedLootCall), 3), "the hoarder's corpse opens in the 2002 loot layout");
     var loot = Wire.Calls(client.Inbox).Where(c => c.Function == Wire.OpenedLootCall).Select(c => Wire.ReadOpenedLoot(c.Args)).FirstOrDefault();

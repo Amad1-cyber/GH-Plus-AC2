@@ -196,19 +196,32 @@ try
             "after Aura of Defense, the real Begrudge combo executes against a living creature");
         client.Collect(1.7); Skill(0xA3, victim.Id);
         Check(client.WaitFor(() => Said(client, "Backstab affects Continuator"), 3), "Backstab installs its own timed user opening, even though the record marks that linker harmful");
+        // Since 0.4.53 every creature of the cluster hunts the character and its auto-attack keeps after its target: it stops
+        // attacking and the creatures let it go for a while (@calm), so the cluster stays whole and the character alive for the
+        // area attack below.
+        client.Script(Wire.LeaveCombatRequest, []); Say(client, "@calm"); client.WaitFor(() => Said(client, "Calm:"), 2);
         client.Collect(5.2); Say(client, "@effects");
         Check(client.WaitFor(() => Said(client, "Active effects"), 3) && !Said(client, "Backstab"), "the five-second combat opening expires on the real server tick");
         var staff = Read().Items.Single(i => i.Entity == 0x470007E0);
         client.Drain(); client.Script(Wire.UseRequest, Wire.UseObject(staff.Id, hero.Id));
         Check(client.WaitFor(() => Said(client, "Equipped Apprentice Staff"), 3), "the area caster equips its native magic weapon");
         client.Collect(1.7);
+        // The area attack's first target: the creature fought so far if it lives on, else another of the cluster.
+        var primary = victim.Id;
+        foreach (var candidate in new[] { victim }.Concat(cluster.Others))
+        {
+            client.Drain(); client.Script(Wire.SelectRequest, Wire.Identity(candidate.Id));
+            if (client.WaitFor(() => Wire.Selections(client.Inbox).Any(s => s.Id == candidate.Id && s.Health > 0), 1.5)) { primary = candidate.Id; break; }
+        }
         var areaHit = false;
         for (var attempt = 0; attempt < 4 && !areaHit; attempt++)
         {
-            Skill(0x57, victim.Id); client.Collect(1.7);
+            Skill(0x57, primary); client.Collect(1.7);
             areaHit = Wire.Chats(client.Inbox).Any(t => t.StartsWith("Your Explosion hurts"));
         }
-        Check(areaHit, "native Explosion damages a second creature inside its recovered 20-meter radius");
+        Check(areaHit, "native Explosion damages a second creature inside its recovered 20-meter radius" + (areaHit ? "" :
+            " (told: " + string.Join(" | ", Wire.Chats(client.Inbox).Where(t => t.Contains("Explosion") || t.Contains("range") || t.Contains("flees") ||
+                t.Contains("retreats") || t.Contains("at bay") || t.Contains("Select") || t.Contains("Wait")).Distinct().Take(8)) + ")"));
         Say(client, "@start"); client.WaitFor(() => Said(client, "return"), 2);
     }
 

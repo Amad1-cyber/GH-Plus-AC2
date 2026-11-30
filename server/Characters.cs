@@ -154,6 +154,11 @@ internal sealed class SavedItem
     /// worn it adds <see cref="ExperienceBonus"/> percent to all experience earned.
     /// </summary>
     public bool Authored { get; set; }
+    /// <summary>
+    /// Attuned (bonded) to its owner (0.4.53, your "the first 3 weapons and the Hollow Crown attuned, bonded"): the starting
+    /// weapons and the Hollow Crown. It stays worn when its owner dies (no corpse takes it) and cannot be given away.
+    /// </summary>
+    public bool Bonded { get; set; }
     public string Text { get; set; } = "";
     public int ArmourOverride { get; set; } = -1;
     public int ExperienceBonus { get; set; }

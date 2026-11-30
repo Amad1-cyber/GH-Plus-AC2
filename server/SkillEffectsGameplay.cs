@@ -102,7 +102,7 @@ internal sealed partial class GameServer
         foreach (var actor in AreaCreatures(client, primary, skill.AreaRadius))
         {
             if (!CombatRules.PlayerHits(character, actor, ratings.Attack, ratings.Defense)) continue;
-            actor.Attacker = character.Id;
+            Provoke(actor, character.Id);
             HurtCreature(client, character, actor, normal, skill.Name);
             if (actor.Health > 0) ApplyToCreature(client, character, skill, actor);
         }
@@ -144,7 +144,7 @@ internal sealed partial class GameServer
                     break;
             }
         }
-        if (applied > 0 && actor.Health > 0 && actor.Attacker == 0) actor.Attacker = character.Id;
+        if (applied > 0 && actor.Health > 0 && actor.Attacker == 0) Provoke(actor, character.Id);
         return applied;
     }
 

@@ -21,8 +21,27 @@ var hero = new SavedCharacter { Id = new InstanceId(InstanceId.IdType.Player, 1)
     Species = SpeciesType.Human, Sex = SexType.Male, Class = ClassType.Warrior, Implement = 2, Level = 20, Gold = 2000,
     MaxHealth = 620, Health = 620, MaxVigor = 670, Vigor = 670, Position = start, Binding = start,
     Skills = new() { [0x343] = 1 }, Items = [gear], StarterGearGranted = true };
-File.WriteAllText(data, JsonSerializer.Serialize(new[] { hero }));
-SavedCharacter Saved() => JsonSerializer.Deserialize<SavedCharacter[]>(File.ReadAllText(data))!.Single(c => c.Name == hero.Name);
+// A character made before attunement (0.4.53): its starting weapon, a plain copy saved without the flag, and the Hollow Crown.
+var starterWeapon = world.Weapons[SpeciesType.Human].First();
+var keptWeapon = new SavedItem { Id = 0x8180000000000201, Entity = starterWeapon.Entity, Visual = starterWeapon.Visual, Implement = starterWeapon.Implement,
+    Mask = starterWeapon.Mask, Hand = starterWeapon.Hand, Name = starterWeapon.Name, CombatMode = starterWeapon.CombatMode, Equipped = 0x40 };
+keptWeapon.TakeDefinitionFrom(starterWeapon);
+var crownTemplate = world.ItemTemplates.GetValueOrDefault(0x470011B8u);
+var attunedItems = new List<SavedItem> { keptWeapon };
+if (crownTemplate is not null)
+{
+    var crown = new SavedItem { Id = 0x8180000000000202, Entity = crownTemplate.Entity, Visual = crownTemplate.Visual, Mask = crownTemplate.Mask,
+        Hand = crownTemplate.Hand, Name = "Hollow Crown", Authored = true, Equipped = 0x1, ExperienceBonus = 5 };
+    crown.TakeDefinitionFrom(crownTemplate);
+    attunedItems.Add(crown);
+}
+var attuned = new SavedCharacter { Id = new InstanceId(InstanceId.IdType.Player, 2).id, Name = "Attunedone", Account = ReplayClient.Account,
+    Species = SpeciesType.Human, Sex = SexType.Male, Class = ClassType.Warrior, Implement = starterWeapon.Implement, Level = 5,
+    MaxHealth = 300, Health = 300, MaxVigor = 300, Vigor = 300, Position = start, Binding = start,
+    Skills = new() { [0x343] = 1 }, Items = attunedItems, StarterGearGranted = true };
+File.WriteAllText(data, JsonSerializer.Serialize(new[] { hero, attuned }));
+SavedCharacter Saved() => SavedNamed(hero.Name);
+SavedCharacter SavedNamed(string name) => JsonSerializer.Deserialize<SavedCharacter[]>(File.ReadAllText(data))!.Single(c => c.Name == name);
 var failures = 0;
 void Check(bool ok, string what) { Console.WriteLine($"{(ok ? "PASS" : "FAIL")}  {what}"); if (!ok) failures++; }
 Process? process = null; Task<string>? output = null, errors = null; var run = 0;
@@ -160,6 +179,34 @@ try
         Check(Saved() is var fed && fed.HealthCap - fed.Health <= 20 && client.WaitFor(() => Saved() is var s && s.Health == s.HealthCap, 11.5),
             "the meal restores health over the next seconds, faster than resting alone");
         ScriptLibrary.Audit(client.Transcript, args[1], Check);
+        client.LeaveWorld(); client.Collect(0.4); client.Logoff();
+    }
+    // 0.4.53 (your "the first 3 weapons started with, and the Hollow Crown, attuned, so they cannot drop on death; corpses even
+    // with 0 loot must be able to show a square loot window"): an older character's starting weapon and Hollow Crown are attuned
+    // when it enters, stay worn when it dies, and the death still leaves a corpse, which opens an empty loot window.
+    using (var client = new ReplayClient(port))
+    {
+        Check(client.Connect() is null && client.EnterWorld(new InstanceId(attuned.Id)),
+            $"a character wearing its starting weapon{(crownTemplate is null ? "" : " and the Hollow Crown")} enters the world");
+        client.SceneRenderingComplete(); client.Collect(1.3);
+        Check(SavedNamed(attuned.Name).Items.Count(i => i.Bonded) == attunedItems.Count, $"entering attunes them ({attunedItems.Count} item(s))");
+        Say(client, "@die");
+        Check(client.WaitFor(() => Said(client, "Your attuned equipment stays with you."), 3), "its death says its attuned equipment stays with it");
+        var kept = SavedNamed(attuned.Name);
+        Check(kept.Items.Count(i => i.Equipped != 0 && i.Bonded) == attunedItems.Count && kept.DeathCorpses.Count == 0,
+            "the attuned equipment is still worn and saved, and no corpse holds it");
+        Say(client, "@resurrect"); client.WaitFor(() => SavedNamed(attuned.Name).Health > 0, 3);
+        client.SceneRenderingComplete(); client.Collect(5.2);
+        Approach(client, start);
+        var emptyCorpse = Wire.CreatedIds(client.Transcript, 0x8140).LastOrDefault(id => id >> 40 == 0x8140DD);
+        Check(emptyCorpse != 0, "the death still leaves its corpse where it fell");
+        client.Drain(); client.Script(Wire.UseRequest, Wire.UseObject(emptyCorpse, attuned.Id));
+        var window = client.WaitFor(() => Wire.Calls(client.Inbox).Any(c => c.Function == Wire.OpenedLootCall), 3)
+            ? Wire.TryReadOpenedLoot(Wire.Calls(client.Inbox).First(c => c.Function == Wire.OpenedLootCall).Args, out _) : null;
+        Check(window is { } empty && empty.Container == emptyCorpse && empty.Items.Count == 0 && Said(client, "This corpse has no items left."),
+            "using it opens its (empty) loot window");
+        client.Drain(); client.Script(Wire.OpenLootRequest, Wire.Identity(emptyCorpse));
+        Check(client.WaitFor(() => Wire.Calls(client.Inbox).Any(c => c.Function == Wire.OpenedLootCall), 3), "and so does the game's own open request");
         client.LeaveWorld(); client.Collect(0.4); client.Logoff();
     }
     Stop();

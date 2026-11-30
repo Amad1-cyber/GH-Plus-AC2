@@ -188,17 +188,18 @@ internal sealed partial class GameServer
         { client.Send(Script2002.Chat("You must be alive to loot a creature.")); return; }
         if (actor.Health != 0 || WorldPopulation.Distance(Position(character), actor.At) > 4)
         { client.Send(Script2002.Chat("Move within four meters of a defeated creature to loot it.")); return; }
-        if (!_corpseLoot.TryGetValue(actor.Id, out var reward))
-        {
-            client.Send(Script2002.OpenedLoot(actor.Id, []));
-            client.Send(Script2002.Chat("This corpse has no items left.", 8));
-            return;
-        }
-        if (reward.Owner != character.Id)
-        { client.Send(Script2002.Chat("This creature has no loot available to you.")); return; }
-
-        foreach (var item in reward.Items) client.Send(Script2002.CorpseItem(actor, item));
-        client.Send(Script2002.OpenedLoot(actor.Id, reward.Items.Select(item => item.Id)));
+        // Every corpse opens its square loot window, also with nothing in it for this player: none dropped, all taken, or the
+        // loot is the killer's or the owner's (0.4.53, your "corpses even with 0 loot must be able to show a square loot window").
+        // The 2002 game opens the window for any reply with status 0 (CInventorySystem fn 0xF calls CContainer::Open_Done).
+        _corpseLoot.TryGetValue(actor.Id, out var reward);
+        var yours = reward is not null && reward.Owner == character.Id;
+        var items = yours ? reward!.Items : [];
+        foreach (var item in items) client.Send(Script2002.CorpseItem(actor, item));
+        client.Send(Script2002.OpenedLoot(actor.Id, items.Select(item => item.Id)));
+        if (items.Count > 0) return;
+        client.Send(reward is null || yours ? Script2002.Chat("This corpse has no items left.", 8)
+            : _deathCorpses.TryGetValue(actor.Id, out var owner) ? Script2002.Chat($"Only {owner.Name} can take what lies in this corpse.", 8)
+            : Script2002.Chat("This creature has no loot available to you."));
     }
 
     private bool UseCorpseItem(Connection client, ulong itemId, ulong useTarget)
@@ -229,10 +230,11 @@ internal sealed partial class GameServer
         { client.Send(Script2002.ClosedLoot(request.Container)); return; }
         if (request.Function == 0x820E006C)
         { client.Send(Script2002.Chat("Transmuting corpse loot is not implemented.")); return; }
-        if (request.Function == 0x820E000C && !_corpseLoot.ContainsKey(request.Container) && client.Playing is { Health: > 0 } opening &&
-            client.Visible.Contains(request.Container) && _world?.Population.Actors.TryGetValue(request.Container, out var empty) == true &&
-            empty.IsCreature && empty.Health == 0 && WorldPopulation.Distance(Position(opening), empty.At) <= 4)
-        { OpenCorpse(client, empty); return; }
+        // The game's own open request for any corpse in reach: its window, with what this player may take (OpenCorpse).
+        if (request.Function == 0x820E000C && client.Playing is { Health: > 0 } opening &&
+            client.Visible.Contains(request.Container) && _world?.Population.Actors.TryGetValue(request.Container, out var corpse) == true &&
+            (corpse.IsCreature || _deathCorpses.ContainsKey(corpse.Id)) && corpse.Health == 0 && WorldPopulation.Distance(Position(opening), corpse.At) <= 4)
+        { OpenCorpse(client, corpse); return; }
         if (client.Playing is not { } character || character.Health == 0 || request.Player != 0 && request.Player != character.Id ||
             !_corpseLoot.TryGetValue(request.Container, out var reward) || reward.Owner != character.Id ||
             !_world!.Population.Actors.TryGetValue(request.Container, out var actor) || actor.Health != 0 ||

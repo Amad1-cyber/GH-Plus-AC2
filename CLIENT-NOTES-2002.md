@@ -214,6 +214,19 @@ The tests check the acknowledgement against a model of these client lists and ag
 is confirmed on 0.4.17 (Hero collected Initiate Moccasins at 03:46:08). Take-all and transmute retain reference layouts pending real 2002 captures; they do not prove that
 the native buttons work.
 
+## The loot window, empty lists and the 0x3F72D/0x3F74B crashes (0.4.53)
+
+- `WM_Inventory` 0x5D → `CPlayer` fn 0x8C → `CInventorySystem` fn 0xF (0x9AB4000F, 243 words at 0x564430; `tools/ScriptProbe`).
+  It finds the container object (`Interface` fn 0xA); with status 0 it calls `CContainer` fn 8 (`CContainer::Open_Done`: stores
+  both lists, then fn 5 `ContentsBookkeeping`) and the native `CM_Inventory` fns 3 and 2, **whatever the lists hold**. A non-zero
+  status picks one of ten error strings instead. So an empty item list opens the window; the server now sends one for every
+  corpse in reach (nothing dropped, all taken, someone else's loot, a death that drops nothing).
+- The two script-VM crashes on 2026-11-29 (`+0x3F74B` at 02:30:03, `+0x3F72D` at 18:24:15) each followed a corpse window the
+  server had opened (02:29:22 an open request, then a recall at 02:29:32; a death at 18:23:34, then Resurrect at 18:23:57):
+  the corpse then left the game's view while its window was still open, because the server closed, on a journey, only windows
+  of corpses that held the player's loot. `Connection.OpenLoot` now follows the last window opened (`0x820E005D`, cleared by
+  `0x820E0060`), and a destroy (`0x100C2`) of that container is always preceded by the close. Unconfirmed in the real game.
+
 ## Clothing and armour (0.4.18)
 
 - **Slots** are the InvLoc bits (enum record 0x23000074): 0x1 head, 0x2 chest, 0x4 back, 0x8 legs, 0x10 feet, 0x20 hands,

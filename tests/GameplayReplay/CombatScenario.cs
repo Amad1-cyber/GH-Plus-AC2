@@ -259,9 +259,12 @@ internal static class CombatScenario
             }
             else
             {
+                client.ApproachLastReport(c.Iid); client.Drain();
                 client.Script(Wire.UseRequest, Wire.UseObject(c.Iid, playerId));
-                Check(client.WaitFor(() => Wire.Chats(client.Inbox).Any(t => t.StartsWith("This creature has no loot available to you")), 3),
-                    $"a corpse with no loot table says so (entity 0x{c.Entity:X8})");
+                // Since 0.4.53 a corpse with nothing in it opens its (empty) loot window all the same.
+                Check(client.WaitFor(() => Wire.Chats(client.Inbox).Any(t => t.StartsWith("This corpse has no items left")) &&
+                        Wire.Calls(client.Inbox).Any(x => x.Function == Wire.OpenedLootCall && Wire.TryReadOpenedLoot(x.Args, out _) is { } w && w.Container == c.Iid && w.Items.Count == 0), 3),
+                    $"a corpse that dropped nothing opens an empty loot window and says so (entity 0x{c.Entity:X8})");
                 client.Collect(1.2); // the server ignores world-use requests for a second after one
                 client.Drain();
             }
@@ -326,13 +329,17 @@ internal static class CombatScenario
                 log.AddRange(client.Drain());
                 if (DateTime.UtcNow >= nextPosition)
                 {
-                    client.SendPosition(c.Cell, c.X + 1f, c.Y, c.Z); // the real client keeps reporting its position
-                    nextPosition = DateTime.UtcNow.AddSeconds(2);
+                    // The real client keeps reporting its position; the player keeps up with a creature that flees (0.4.53).
+                    var at = Wire.PositionsOf(log, c.Iid).LastOrDefault();
+                    if (at.Cell != 0) client.SendPosition(at.Cell, at.X + 1f, at.Y, at.Z);
+                    else client.SendPosition(c.Cell, c.X + 1f, c.Y, c.Z);
+                    nextPosition = DateTime.UtcNow.AddSeconds(Wire.Chats(log).Any(t => t.EndsWith(" turns and flees!")) ? 0.4 : 2);
                 }
                 var chats = Wire.Chats(log).ToList();
                 if (chats.Any(t => t.StartsWith("You defeated "))) return (true, false, log);
                 if (chats.Any(t => t.StartsWith("You have died"))) return (false, true, log);
-                if (chats.Any(t => t.StartsWith("Your target is out of range") || t.StartsWith("Select a living enemy"))) break;
+                // Out of reach the auto-attack waits for the target (0.4.53); only a target gone for good ends the fight.
+                if (chats.Any(t => t.StartsWith("Select a living enemy"))) break;
             }
             return (false, false, log);
         }
@@ -430,6 +437,7 @@ internal static class CombatScenario
         /// <summary>Opens the corpse, closes/reopens it and collects every item with the recorded 2002 move request.</summary>
         int LootCorpse(Candidate c)
         {
+            client.ApproachLastReport(c.Iid); // where it fell (it may have fled first)
             client.Drain();
             client.Script(Wire.UseRequest, Wire.UseObject(c.Iid, playerId));
             var opened = client.WaitFor(() => Wire.Calls(client.Inbox).Any(x => x.Function == Wire.OpenedLootCall), 4);
@@ -491,10 +499,13 @@ internal static class CombatScenario
             RefusedMove(Wire.TakeCorpseItem(c.Iid, playerId + 999, shown[0]), "another player's identity");
             RefusedMove(Wire.TakeCorpseItem(c.Iid, playerId, shown[0], source: 31), "a stale source ordinal");
             RefusedMove(Wire.TakeCorpseItem(c.Iid, playerId, 0x8191FFFFFFFFFFFF), "an item not on this corpse");
-            client.SendPosition(c.Cell, c.X + 10, c.Y, c.Z);
+            // Where the corpse lies: where the creature fell (it may have fled first, 0.4.53), else its spawn point.
+            var fell = Wire.PositionsOf(client.Transcript, c.Iid).LastOrDefault();
+            if (fell.Cell == 0) fell = (c.Cell, c.X, c.Y, c.Z);
+            client.SendPosition(fell.Cell, fell.X + 10, fell.Y, fell.Z);
             client.Collect(0.3);
             RefusedMove(Wire.TakeCorpseItem(c.Iid, playerId, shown[0]), "a pickup more than four metres away");
-            client.SendPosition(c.Cell, c.X + 1, c.Y, c.Z);
+            client.SendPosition(fell.Cell, fell.X + 1, fell.Y, fell.Z);
             client.Collect(0.3);
 
             // Corrupt or truncated descriptors may not grant anything, even though their source looks like a corpse.

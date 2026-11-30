@@ -232,6 +232,14 @@ internal static partial class Wire
         messages.Where(p => p.Length >= 56 && U32(p, 0) == PositionReport && U64(p, 4) == id)
             .Select(p => (U32(p, 24), BitConverter.ToSingle(p, 28), BitConverter.ToSingle(p, 32), BitConverter.ToSingle(p, 36)));
 
+    /// <summary>The modes an object was put in (0x10082: id, instance, stamp, mode), e.g. a creature's fighting stance 0x41000012.</summary>
+    public static IEnumerable<uint> ModesOf(IEnumerable<byte[]> messages, ulong id) =>
+        messages.Where(p => p.Length >= 20 && U32(p, 0) == CombatMode && U64(p, 4) == id).Select(p => U32(p, 16));
+
+    /// <summary>The behaviours an object played (0x1007F: id, instance, stamp, flags, behaviour), e.g. Melee_Taunt1 0x41000102.</summary>
+    public static IEnumerable<uint> BehaviorsOf(IEnumerable<byte[]> messages, ulong id) =>
+        messages.Where(p => p.Length >= 24 && U32(p, 0) == 0x1007F && U64(p, 4) == id).Select(p => U32(p, 20));
+
     // ---- what the server sends -----------------------------------------------------------------
 
     public static IEnumerable<Call> Calls(IEnumerable<byte[]> messages)

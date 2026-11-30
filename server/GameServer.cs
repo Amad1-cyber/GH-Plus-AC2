@@ -492,9 +492,10 @@ internal sealed partial class GameServer : IDisposable
                 character.Items.Add(new SavedItem { Id = 0x8180000000000000UL | ((character.Id & 0xFFFFFFFF) << 8) | (uint)(character.Items.Count + 1),
                     Entity = template.Entity, Visual = template.Visual, Implement = template.Implement, Mask = template.Mask,
                     Hand = template.Hand, Name = template.Name, CombatMode = template.CombatMode,
-                    Equipped = template.Implement == character.Implement ? 0x40u : 0u });
+                    Equipped = template.Implement == character.Implement ? 0x40u : 0u, Bonded = true });
             character.StarterGearGranted = true;
         }
+        AttuneStartingItems(character);
         if (!character.StarterPotionGranted && _world!.Population.HealthPotion is { } potion)
         {
             character.Items.Add(new SavedItem {

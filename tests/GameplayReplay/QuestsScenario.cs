@@ -80,6 +80,7 @@ internal static class QuestsScenario
             c.Collect(1.0);
             if (!dropped) continue;
             if (moved.Elapsed.TotalSeconds < 3.2) c.Collect(3.2 - moved.Elapsed.TotalSeconds); // with Use's 2.1 s: past the 5 s
+            c.ApproachLastReport(beetle); // where it fell (it may have fled first)
             Use(beetle); // open the corpse
             if (!c.WaitFor(() => Wire.Calls(c.Inbox).Any(x => x.Function == Wire.OpenedLootCall), 4)) continue;
             var window = Wire.Calls(c.Inbox).Where(x => x.Function == Wire.OpenedLootCall).Select(x => Wire.TryReadOpenedLoot(x.Args, out _)).FirstOrDefault(w => w is not null);

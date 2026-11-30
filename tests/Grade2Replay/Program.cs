@@ -56,6 +56,30 @@ Check(CreatureAggression.WouldAttack(enemy, hero, 30) && !CreatureAggression.Wou
     "alert creatures notice players beyond 24 metres but never beyond the 48 metre cap");
 enemy.Perception = 15;
 Check(!CreatureAggression.WouldAttack(enemy, hero, 16), "wider notice preserves a creature's shorter native perception");
+// Kingsland's creature behaviour since 0.4.53: hostile on sight at any level, stalking further than the native leash, fleeing.
+enemy.Level = 30;
+Check(CreatureAggression.WouldAttack(enemy, new SavedCharacter { Level = 1 }, 10), "a creature turns hostile on sight whatever the levels (level 30 against level 1)");
+enemy.At = enemy.SpawnAt with { X = 10 + 150 };
+Check(CreatureAggression.BeyondLeash(enemy) && !CreatureAggression.BeyondStalk(enemy), "past its native 8 m leash, a creature still hunts 150 m from home");
+enemy.At = enemy.SpawnAt with { X = 10 + 170 };
+Check(CreatureAggression.BeyondStalk(enemy), "it gives up the hunt beyond 160 m from home");
+enemy.At = enemy.SpawnAt; enemy.Maximum = 100; enemy.Health = 15;
+Check(CreatureAggression.ShouldFlee(enemy), "at 15% of its health a creature flees");
+enemy.Health = 16;
+Check(!CreatureAggression.ShouldFlee(enemy), "at 16% it fights on");
+enemy.Health = 10; enemy.Fled = true;
+Check(!CreatureAggression.ShouldFlee(enemy), "it flees once a life");
+enemy.Fled = false; enemy.WardenOf = "the Arwic Mines";
+Check(!CreatureAggression.ShouldFlee(enemy), "a dungeon's warden never flees");
+enemy.WardenOf = null; enemy.Temporary = true;
+Check(!CreatureAggression.ShouldFlee(enemy), "nor does a world event's creature");
+enemy.Temporary = false; enemy.At = enemy.SpawnAt with { Cell = 0x75B90105 };
+Check(!CreatureAggression.ShouldFlee(enemy), "indoors (no walls known) it turns at bay instead");
+var away = CreatureAggression.AwayFrom(new(0x75B90001, 10, 10, 0, 0), new(0x75B90001, 5, 10, 0, 0), 30);
+Check(away.Cell == 0x75B90011 && MathF.Abs(away.X - 40) < 0.01f && MathF.Abs(away.Y - 10) < 0.01f,
+    $"a fleeing creature runs straight away from its attacker, into the next cell (0x{away.Cell:X8} {away.X:0.0},{away.Y:0.0})");
+var edge = CreatureAggression.AwayFrom(new(0x75B90039, 150, 10, 0, 0), new(0x75B90039, 140, 10, 0, 0), 30);
+Check(edge.Cell == 0x76B90009 && MathF.Abs(edge.X - 20) < 0.01f, $"and across a landblock's edge (0x{edge.Cell:X8} {edge.X:0.0})");
 
 using (var receiving = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
 using (var sending = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
@@ -73,6 +97,20 @@ using (var sending = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, Pr
     var retransmitted = false;
     while (receiving.Available > 0) { receiving.Receive(buffer); retransmitted |= BitConverter.ToUInt32(buffer) == sequence && (BitConverter.ToUInt32(buffer, 4) & 1) != 0; }
     Check(!retransmitted, "acknowledging a packet ends its scheduled retransmissions");
+}
+// 0.4.53: a loot window that is open is closed before its container is destroyed. The 2002 game crashed (ac2client+0x3F72D)
+// some seconds after an empty corpse whose window was still open left its view (a recall, a death and Resurrect).
+{
+    var looter = new Connection(2, 1, "looter", new IPEndPoint(IPAddress.Loopback, 9)); looter.Connect();
+    const ulong corpseId = 0x8140DD0000001234;
+    looter.Send(Script2002.OpenedLoot(corpseId, []));
+    Check(looter.OpenLoot == corpseId, "the server follows the loot window it opens, also an empty one");
+    looter.Send(new RawMessage(0x100C2, OrderingType.UNORDERED, [.. BitConverter.GetBytes(corpseId), 1, 0, 0, 0]));
+    Check(looter.OpenLoot == 0, "destroying a corpse whose window is open closes the window first");
+    looter.Send(Script2002.OpenedLoot(corpseId, [])); looter.Send(Script2002.ClosedLoot(corpseId));
+    Check(looter.OpenLoot == 0, "a window the server closes is no longer followed");
+    looter.Send(Script2002.OpenedLoot(corpseId, [])); looter.Send(new RawMessage(0x100C2, OrderingType.UNORDERED, [.. BitConverter.GetBytes(corpseId + 1), 1, 0, 0, 0]));
+    Check(looter.OpenLoot == corpseId, "destroying another object leaves the window open");
 }
 if (args.Length < 2) { Console.WriteLine("Supply <server.exe> <game directory> for game-data and integration checks."); return failures == 0 ? 0 : 1; }
 var game = args[1];

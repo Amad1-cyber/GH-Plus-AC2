@@ -269,6 +269,8 @@ internal sealed partial class GameServer
         {
             item.Authored = true; item.Name = from.RewardName; item.NativeName = null; item.Text = from.RewardText;
             item.ArmourOverride = from.RewardArmour; item.ExperienceBonus = from.RewardXpBonus;
+            // A quest's own piece given once (the Hollow Crown) is attuned to whoever earned it (0.4.52).
+            item.Bonded = from.Once;
         }
         character.Items.Add(item);
         client.Send(Script2002.Item(character, item));

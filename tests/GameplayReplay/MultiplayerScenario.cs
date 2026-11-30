@@ -178,14 +178,16 @@ internal static class MultiplayerScenario
 
             if (!Wire.Chats(logA).Any(t => t.Contains("found loot on its corpse"))) continue;
 
-            // The corpse belongs to its killer.
+            // Both walk to where it fell (since 0.4.53 a creature low on health flees, so it may die away from the fight).
+            a.ApproachLastReport(c.Iid, 1f); b.ApproachLastReport(c.Iid, 2f); a.Drain(); b.Drain();
+            // The corpse belongs to its killer. Since 0.4.53 every corpse opens its loot window: B's is empty, and B is told why.
+            bool EmptyWindowForB() => Wire.Chats(b.Inbox).Any(t => t.StartsWith("This creature has no loot available to you")) &&
+                Wire.Calls(b.Inbox).Any(x => x.Function == Wire.OpenedLootCall && Wire.TryReadOpenedLoot(x.Args, out _) is { } w && w.Container == c.Iid && w.Items.Count == 0);
             b.Script(Wire.OpenLootRequest, Wire.Identity(c.Iid));
-            Check(WaitBoth(() => Wire.Chats(b.Inbox).Any(t => t.StartsWith("This loot request is no longer valid")), 3),
-                "B cannot open A's corpse by request");
+            Check(WaitBoth(EmptyWindowForB, 3), "B's open request for A's corpse shows B an empty window: the loot is A's");
             b.Drain();
             b.Script(Wire.UseRequest, Wire.UseObject(c.Iid, idB.id));
-            Check(WaitBoth(() => Wire.Chats(b.Inbox).Any(t => t.StartsWith("This creature has no loot available to you")), 3),
-                "B cannot loot A's corpse by using it");
+            Check(WaitBoth(EmptyWindowForB, 3), "and so does using it: B cannot loot A's corpse");
             a.Drain();
             a.Script(Wire.UseRequest, Wire.UseObject(c.Iid, idA.id));
             Check(WaitBoth(() => Wire.Calls(a.Inbox).Any(x => x.Function == Wire.OpenedLootCall), 4), "A can open its own corpse");

@@ -107,6 +107,8 @@ internal sealed class Connection
     /// </summary>
     public char EquipStyle { get; set; } = 'E';
     public bool Attacking { get; set; }
+    /// <summary>The player was told their target is out of reach; the auto-attack waits for it (said once until it is back).</summary>
+    public bool OutOfRangeSaid { get; set; }
     public float NextAttack { get; set; }
     /// <summary>Which of the species' auto-attacks the next basic attack is (in turn: three for magic, five for melee and missiles).</summary>
     public int AutoTurn { get; set; }
@@ -145,6 +147,17 @@ internal sealed class Connection
     public ulong ShopActor { get; set; }
     public float ShopExpiresAt { get; set; }
 
+    /// <summary>
+    /// The container whose loot window this player's game has open (0: none), followed from the loot window calls that are sent
+    /// (<see cref="Send"/>). The 2002 game crashed (ac2client+0x3F72D, its script VM calling a method of an object that is gone)
+    /// some seconds after a corpse whose window was still open left its view: at 02:30 on 2026-11-29 after a recall, at 18:24
+    /// after a death and Resurrect. Both corpses were empty, and the server closed only windows of corpses that still held the
+    /// player's loot. Since 0.4.53 a window that is open is always closed before its container is destroyed.
+    /// </summary>
+    public ulong OpenLoot { get; private set; }
+
+    private const uint CallMessage = 0x10066, DestroyMessage = 0x100C2, OpenedLootCall = 0x820E005D, ClosedLootCall = 0x820E0060;
+
     public void Connect()
     {
         Connected = true;
@@ -166,6 +179,16 @@ internal sealed class Connection
 
         var payload = SceneLifetimes.Rewrite(buffer.ToArray());
         if (payload.Length == 0) return;
+        if (OpenLoot != 0 && payload.Length >= 12 && BitConverter.ToUInt32(payload, 0) == DestroyMessage && BitConverter.ToUInt64(payload, 4) == OpenLoot)
+            Send(Script2002.ClosedLoot(OpenLoot)); // the window goes first, then its container (clears OpenLoot)
+        else if (payload.Length >= 24 && BitConverter.ToUInt32(payload, 0) == CallMessage &&
+                 BitConverter.ToUInt32(payload, 4) is OpenedLootCall or ClosedLootCall)
+        {
+            // Both calls end with the container's identity (Script2002.OpenedLoot, ClosedLoot).
+            var container = BitConverter.ToUInt64(payload, payload.Length - 8);
+            if (BitConverter.ToUInt32(payload, 4) == OpenedLootCall) OpenLoot = container;
+            else if (container == OpenLoot) OpenLoot = 0;
+        }
         _orderingStamps.TryGetValue(msg.orderingType, out var stamp);
         stamp++;
         var blob = new NetBlob

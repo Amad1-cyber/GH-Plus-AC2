@@ -41,6 +41,9 @@ internal sealed class AnimationCatalog
     }
     public bool Supports(uint visual, uint mode, uint behavior) =>
         _visuals.TryGetValue(visual, out var keys) && keys.Contains((mode, behavior));
+
+    /// <summary>Whether the model has any motion in this mode (a creature's fighting stance).</summary>
+    public bool HasMode(uint visual, uint mode) => _visuals.TryGetValue(visual, out var keys) && keys.Any(k => k.Mode == mode);
 }
 
 internal sealed partial class GameServer
