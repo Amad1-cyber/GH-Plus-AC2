@@ -39,7 +39,8 @@ internal static class LiveWorldScenario
         Check(Mentions("New dungeons: the Sunken Cellars, through its portal in the portal halls; the Hovel, through its portal in the portal halls; and ") && Mentions(" more restored (@dungeons)."), "its new dungeons");
         Check(Mentions("Beetles at the Door, from Teltawa") && Mentions("Into the Sunken Cellars, from Teltawa"), "its new quests");
         Check(Mentions("Hard Leather Boots at Harald the Trader (40 gold)") && Mentions("Broadsword from Thornling Rogues"), $"its new equipment ({First("New equipment:")})");
-        Check(!Mentions("Balancing:"), "update 1 leaves the balance as it was");
+        // 4 December 2026 (your "Creatures hit 25% softer"): a creature of a player's own level won the real game's fights.
+        Check(Mentions("Balancing: creatures' damage x0.75."), $"update 1 makes creatures strike a quarter softer ({First("Balancing:")})");
         Check(Told("The next update, Embers in the Deep, arrives on 28 Dec 2026."), "and when the next update arrives");
         Check(!Mentions("Ember Vaults"), "update 2's content has not arrived before its date");
 

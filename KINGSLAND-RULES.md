@@ -18,7 +18,9 @@ source file holds the exact rule. Rules in `server/content/*.json` can be change
   live world's balance factor for players (`content/updates.json`).
 - **Off-hand blows** (`server/OffhandCombat.cs`): half of 8 + level × 2 + the off-hand weapon's bonus, rolled separately
   with the main blow.
-- **Creature blows:** the creature's recovered damage, times the live world's balance factor for creatures.
+- **Creature blows:** the creature's recovered damage, times the live world's balance factor for creatures: **0.75** since
+  0.9.0 build 202 (update 1; 0.7 from update 2), by your answer of 4 December, after the real game showed a character losing to
+  creatures of its own level (at level 10 about 33 a blow taken against 24 given).
 - **Critical hits** (`server/CriticalHits.cs`): 5% of hits, or 15% for skills whose own description mentions critical
   strikes. A critical does 1.5 × the damage (rounded half up) and always at least 1 more than a normal hit.
 - **Armour** (`server/content/combat.json`). Each piece worn on the body gives armour by the first word of its name found

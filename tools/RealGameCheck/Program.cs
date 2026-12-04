@@ -2371,10 +2371,14 @@ if (only.Contains("recharge") && Alive())
     var onBar = Tells(t => t.Contains("is on quickslot 6"), placedAt, 5);
     Thread.Sleep(1500);
     var barBefore = Shot("recharge-before");
-    var asked = Mark(); As("@recall");
+    // With the keyboard (--foreground-input), the slot's own key: the game's use of the skill from its bar, as a player presses it (its ring is
+    // the game's own, started by its own use); without it, @recall.
+    var asked = Mark();
+    var pressed = foregroundInput && Key(0x36, true) && Key(0x36, false);
+    if (!pressed) As("@recall");
     var recalled = Wait(l => l.Contains($"{Name} recalled to cell"), asked, 20);
-    InWorld(asked, 20); Thread.Sleep(1200);
-    var ring = Shot("recharge-ring"); // Lifestone Recall recharges for about 8 s here: the ring is pictured at once
+    Thread.Sleep(1500);
+    var ring = Shot("recharge-ring"); // Lifestone Recall recharges for about 30 s here: the ring is pictured at once
     var again = Mark(); As("@recall");
     var refused = Tells(t => t.StartsWith("This skill is still recharging. Try again in"), again, 5);
     // A relog takes longer than that recharge; whether a recharge outlasts a relog is the replays' (Grade2Replay, recall-save/resume).
@@ -2384,7 +2388,7 @@ if (only.Contains("recharge") && Alive())
     var later = Mark(); As("@recall");
     var afterwards = Tells(t => t.StartsWith("This skill is still recharging") || t.Contains("returned you to your bound lifestone"), later, 8);
     Report("recharge", bound && onBar is not null && recalled is not null && refused is not null && relogged && ring is not null && Responsive() ? "LOOK" : "FAIL",
-        $"Lifestone Recall on quickslot 6 ({onBar ?? "not placed"}); recalled: {(recalled is not null ? "yes" : "no")}; a second recall at once: " +
+        $"Lifestone Recall on quickslot 6 ({onBar ?? "not placed"}); used {(pressed ? "with the slot's key 6" : "by @recall")}; recalled: {(recalled is not null ? "yes" : "no")}; a second recall at once: " +
         $"{refused ?? "not refused"}; after closing and starting the game again: {(relogged ? afterwards ?? "no answer" : "the game did not come back")}. " +
         "The pictures should show slot 6's recharge ring just after the recall", barBefore, ring, afterRelog);
 }
@@ -2620,13 +2624,19 @@ if (only.Contains("journey") && Alive())
         (t.StartsWith("You are level ") || t.StartsWith("You are given ") && t.Contains("experience: level ")), raised, 8);
     int.TryParse(Regex.Match(levelReply ?? "", @"\blevel (\d+)").Groups[1].Value, out var level);
     parts.Add(level > 0 ? $"level {level}" : "level not confirmed");
-    // craft: Leather Boots (Basic, recipe 33) from 15 Iron bought at Harald the Trader's workbench
-    var open = UseNpc("Harald the Trader", l => l.Contains(ChatTo) && l.Contains("@buy"));
+    // craft: Leather Boots (Basic, recipe 33) from Iron bought at Harald the Trader's workbench (the gold first, then the workbench opened and
+    // used at once: build 201's run bought after the gold and found the workbench closed; the Crafting Hall is left out of the start area)
     As("@gold 10000"); Thread.Sleep(800);
-    var bought = Mark(); As("@material Iron 40");
-    var iron = Wait(l => l.Contains($"{ChatTo}Bought 40 Iron"), bought, 6) is not null;
-    var crafting = Mark(); As("@craft 33");
-    var crafted = Tells(t => t.StartsWith("Crafted "), crafting, 6);
+    var open = UseNpc("Harald the Trader", l => l.Contains(ChatTo) && l.Contains("@buy"));
+    var bought = Mark(); As("@material Iron 90");
+    var iron = Wait(l => l.Contains($"{ChatTo}Bought 90 Iron"), bought, 6) is not null;
+    // Kingsland's crafts can fail (15% at level 0, half the materials spent): up to five tries, as a player would try again.
+    string? crafted = null; var crafting = Mark();
+    for (var attempt = 0; attempt < 5 && crafted is null && iron; attempt++)
+    {
+        crafting = Mark(); As("@craft 33");
+        crafted = Tells(t => t.StartsWith("Crafted "), crafting, 6);
+    }
     pictures.Add(Shot("journey-craft"));
     parts.Add(crafted is not null ? $"{crafted.TrimEnd('.')} at Harald's workbench" : $"no craft (workbench {(open ? "open" : "not open")}, iron {(iron ? "bought" : "not bought")}: {Told(crafting).LastOrDefault() ?? "nothing said"})");
     // loot: a creature felled, and what it left Checker taken from its corpse (three tries: not every creature drops something)
@@ -3393,7 +3403,8 @@ string? Wield(string word, string hand)
     var stats = found is null ? null : Regex.Match(found, @"\(level (\d+), (\d+) health");
     var what = stats is { Success: true } ? $"level {stats.Groups[1].Value}, {stats.Groups[2].Value} health" : "?";
     if (!fighting) return ($"no fight began ({hunt}{(foe.Length > 0 ? $": {foe}" : "")})", []);
-    if (weaken) { Thread.Sleep(1200); As("@weaken 5"); }
+    // 1%: one blow of any starting weapon fells it before it can flee (it flees at 15%; a Tumerok's 12-15 left 5% fleeing, build 201)
+    if (weaken) { Thread.Sleep(1200); As("@weaken 1"); }
     var pictures = new List<string?>();
     for (var i = 0; i < shots && Alive(); i++) { Thread.Sleep(1800); pictures.Add(Shot($"{picture}-{i + 1}")); }
     var end = Wait(l => l.Contains($"{ChatTo}You defeated {foe}") || l.Contains($"{Name} was defeated"), start, 90);

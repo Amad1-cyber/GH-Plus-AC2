@@ -64,7 +64,7 @@
         { "item": "0x47000FD3", "vendor": "Harald the Trader", "price": 45 },
         { "item": "0x47000F1B", "loot": "Thornling Rogue", "weight": 2 }
       ],
-      "balance": { "playerDamage": 1.0, "creatureDamage": 1.0, "experience": 1.0 },
+      "balance": { "playerDamage": 1.0, "creatureDamage": 0.75, "experience": 1.0 },
       "objectives": [
         { "title": "The Beetle Tide", "kind": "Cutter Beetle", "goal": 60, "experience": 1.25, "hours": 2, "repeatDays": 7,
           "text": "Cutter Beetles keep pouring out of the nest south of Arwic. Together Kingsland must defeat sixty; when it does, every kill earns a quarter more experience for two hours, and a week later the tide rises again." }
@@ -94,7 +94,7 @@
       "equipment": [
         { "item": "0x47000FEF", "vendor": "Harald the Trader", "price": 35 }
       ],
-      "balance": { "playerDamage": 1.0, "creatureDamage": 0.95, "experience": 1.0, "skills": { "Flame Bolt": 1.15 } },
+      "balance": { "playerDamage": 1.0, "creatureDamage": 0.7, "experience": 1.0, "skills": { "Flame Bolt": 1.15 } },
       "community": [
         { "title": "Winter Gathering", "starts": "2026-12-31 18:00", "ends": "2027-01-02 23:59", "experience": 1.5, "loot": 2,
           "text": "Kingsland closes the year together: more experience and twice the loot until the second of January." }

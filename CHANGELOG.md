@@ -3,6 +3,12 @@
 Every release's note, newest first: the notes the Player shows in its What's new window.
 They name Mod-AC2's own world, Kingsland at www.mod-ac2.net; GH+ AC2 has the same server, tools and Player.
 
+## Version 0.9.0, build 202 (published 2026-12-04)
+
+**Creatures strike a quarter softer**
+
+In the real game a character lost to creatures of its own level (at level 10 about 33 a blow taken against 24 given). Kingsland's live balance now has creatures strike a quarter softer (0.75 of their damage, 0.7 from the update of 28 December), so a fair fight with a creature of your level is yours to win. Everything else is as in build 201.
+
 ## Version 0.9.0, build 201 (published 2026-12-04)
 
 **Remastery Grade 10: grass to the horizon, no dark or yellow spots; Remastery on or off**
