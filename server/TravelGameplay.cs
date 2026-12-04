@@ -202,7 +202,7 @@ internal sealed partial class GameServer
                     ? halls.FirstOrDefault(h => h.Hall == (character.Species == SpeciesType.Lugian ? "the Lugian halls" : "Arwic"), halls[0]).At
                     : nearest.At;
             }
-            if (character.Level < actor.RequiredLevel) { client.Send(Script2002.Chat($"This portal requires level {actor.RequiredLevel}.")); return; }
+            if (character.Level < PlayerProgression.Reachable(actor.RequiredLevel)) { client.Send(Script2002.Chat($"This portal requires level {PlayerProgression.Reachable(actor.RequiredLevel)}.")); return; }
             if (!OpenVault(client, character, actor)) return; // a vault's portal opens for its glyph (GlyphGameplay.cs)
             Log.Info($"{character.Name} used portal 0x{actor.Id:X16} to cell 0x{destination.Cell:X8} " +
                      $"(selection 0x{client.ClientSelection:X16}, examined 0x{client.Examined:X16}).");

@@ -67,7 +67,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Replay build failed.' }
 & dotnet build (Join-Path $PSScriptRoot 'GameplayReplay\GameplayReplay.csproj') -c Release -o "$evidence\gameplay" --nologo -v quiet
 if ($LASTEXITCODE -ne 0) { throw 'Gameplay replay build failed.' }
 $server = $null
-$phases = @('keep', 'names', 'resume', 'gameplay', 'loot-use', 'skills', 'skills-resume', 'hotbar', 'multiplayer', 'equipment', 'travel', 'species', 'visibility', 'creature', 'aggression', 'casters', 'places', 'npcs', 'npc-life', 'chat-npcs', 'dungeons', 'events', 'movement', 'penalties', 'death-corpse', 'effects', 'social', 'chat', 'society', 'kin-loot', 'live', 'quests', 'wiki', 'hovel', 'pvp', 'pvp-resume', 'dupes', 'dupes-resume', 'events-overlap', 'events-resume', 'admin', 'recall-save', 'recall-resume')
+$phases = @('keep', 'names', 'resume', 'gameplay', 'loot-use', 'skills', 'skills-resume', 'hotbar', 'multiplayer', 'equipment', 'travel', 'species', 'visibility', 'creature', 'aggression', 'casters', 'places', 'npcs', 'npc-life', 'chat-npcs', 'dungeons', 'events', 'movement', 'penalties', 'death-corpse', 'effects', 'social', 'chat', 'society', 'kin-loot', 'live', 'quests', 'wiki', 'hovel', 'pvp', 'pvp-resume', 'dupes', 'dupes-resume', 'events-overlap', 'events-resume', 'admin', 'recall-save', 'recall-resume', 'crash', 'crash-resume')
 $startIndex = [Array]::IndexOf($phases, $StartPhase)
 if ($startIndex -lt 0) { throw "Unknown starting phase '$StartPhase'." }
 foreach ($requested in $OnlyPhases) { if ($phases -notcontains $requested) { throw "Unknown phase '$requested'." } }
@@ -131,7 +131,7 @@ foreach ($phase in $selectedPhases) {
         $ready = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveUdpListeners().Port -contains ($Port + 1)
     } until ($ready -or [DateTime]::UtcNow -gt $deadline)
     if (-not $ready) { throw 'Test server did not start in time.' }
-    if ($phase -in @('names', 'gameplay', 'loot-use', 'skills', 'skills-resume', 'hotbar', 'multiplayer', 'equipment', 'travel', 'species', 'visibility', 'creature', 'aggression', 'casters', 'places', 'npcs', 'npc-life', 'chat-npcs', 'dungeons', 'events', 'movement', 'penalties', 'death-corpse', 'effects', 'social', 'chat', 'society', 'kin-loot', 'live', 'quests', 'wiki', 'hovel', 'pvp', 'pvp-resume', 'dupes', 'dupes-resume', 'events-overlap', 'events-resume', 'admin', 'recall-save', 'recall-resume')) {
+    if ($phase -in @('names', 'gameplay', 'loot-use', 'skills', 'skills-resume', 'hotbar', 'multiplayer', 'equipment', 'travel', 'species', 'visibility', 'creature', 'aggression', 'casters', 'places', 'npcs', 'npc-life', 'chat-npcs', 'dungeons', 'events', 'movement', 'penalties', 'death-corpse', 'effects', 'social', 'chat', 'society', 'kin-loot', 'live', 'quests', 'wiki', 'hovel', 'pvp', 'pvp-resume', 'dupes', 'dupes-resume', 'events-overlap', 'events-resume', 'admin', 'recall-save', 'recall-resume', 'crash', 'crash-resume')) {
       # 'names': a character with stale item names must have them repaired on entry.
       # 'gameplay': combat, experience, corpse loot and regeneration against creatures from the packaged world content.
       # 'loot-use': repeat the corpse pickup checks through the real client's double-click/use path.
@@ -171,6 +171,8 @@ foreach ($phase in $selectedPhases) {
       # 'movement': the movement check refuses (walking passes, a self-made 140 m jump is put back, a server-made move passes),
       #             and the world clock (each packet's time follows the real clock's point in the game day).
       # 'recall-save' / 'recall-resume': a binding and a recall's recharge across a server restart (the two phases must stay adjacent).
+      # 'crash' / 'crash-resume': the server killed with a player in the world (no shutdown of its own), then started again: the player
+      #             signs in again and finds its experience and its item (adjacent too).
       # 'dupes' / 'dupes-resume': no duplicate from both accepting a trade at once, retried accepts, logging off mid-trade or a doubled
       #             pickup, and each sword once where it was after a server restart (the two phases must stay adjacent).
       # 'events-overlap' / 'events-resume': a raid, a boss and an incursion at once, a late arrival told of them, then a restart with
@@ -183,6 +185,14 @@ foreach ($phase in $selectedPhases) {
     } else {
       & dotnet "$evidence\protocol\ProtocolReplay.dll" $Port $phase
       if ($LASTEXITCODE -ne 0) { throw 'Protocol replay failed.' }
+    }
+    if ($phase -eq 'crash') {
+        # An actual crash (the 1.0.00 list's "an actual crash while online ... players reconnect"): the server ended at once, with its
+        # player still in the world and no shutdown of its own; 'crash-resume' starts it again as the host's watchdog does.
+        Stop-Process -Id $server.Id -Force
+        if (-not $server.WaitForExit(5000)) { throw 'The crashed server did not end.' }
+        if ($stdout.Result -match 'Error while serving|Dropped a' -or $stderr.Result) { throw "Server reported an error before the crash; see $evidence\$phase-server.log" }
+        continue
     }
     $server.StandardInput.WriteLine('stop')
     $server.StandardInput.Flush()

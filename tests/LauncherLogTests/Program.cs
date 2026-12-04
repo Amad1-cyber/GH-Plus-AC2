@@ -59,6 +59,59 @@ internal static class Program
         bool Older(string build) => (bool)older.Invoke(null, [Activator.CreateInstance(statusType, 1, 2, true, true, "Online", "0.4.47", build, Array.CreateInstance(lineType, 0))])!;
         Check(int.TryParse(mine, out var current) && Older((current - 8).ToString()) && !Older(mine) && !Older((current + 1).ToString()) && !Older("dev"),
             $"a host from an older build ({current - 8}) is restarted; one from this build ({mine}), a newer one or an unnumbered one is kept");
+        // The connection's progress (0.9.0 build 204, the 1.0.00 list's "connection progress ends cleanly on success, timeout, cancellation and
+        // disconnect; buttons become usable again"): the launcher's own view, as Play drives it.
+        {
+            var progress = (Control)Field("_connectionProgress");
+            var view = progress.GetType();
+            T Inner<T>(string name) => (T)view.GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(progress)!;
+            void Call(string name, params object[] args) => view.GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(progress, args);
+            var steps = (string[])type.GetField("ConnectionSteps", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+            void Pump(double seconds) { var until = DateTime.UtcNow.AddSeconds(seconds); while (DateTime.UtcNow < until) { Application.DoEvents(); Thread.Sleep(20); } }
+            Label Percent(string step) { var rows = (IDictionary)Inner<object>("_rows"); var row = rows[step]!; return (Label)row.GetType().GetProperty("Percent")!.GetValue(row)!; }
+            _ = progress.Handle; // as the window shown: its timers run through the message loop
+            // Its own visible flag (the window is not on screen here, so Control.Visible, which asks the parents too, would always say false).
+            var getState = typeof(Control).GetMethods(BindingFlags.Instance | BindingFlags.NonPublic).First(m => m.Name == "GetState" && m.GetParameters().Length == 1);
+            var visibleFlag = getState.GetParameters()[0].ParameterType is var flagType && flagType.IsEnum ? Enum.ToObject(flagType, 0x2) : (object)0x2;
+            bool Shown() => (bool)getState.Invoke(progress, [visibleFlag])!;
+
+            // Success: every step to 100, the state says so, and the view closes by itself, giving the window back.
+            Call("Start", [steps]);
+            var shown = Shown();
+            foreach (var step in steps) Call("Set", step, 100, "done");
+            var completed = Inner<Label>("_state").Text.StartsWith("Completed", StringComparison.Ordinal);
+            Pump(2.2);
+            Check(shown && completed && !Shown(), "a connection that completes says so and its progress closes by itself (success)");
+
+            // A timeout or a disconnect: Play's failure path stops the running bars and says why; the title says the connection stopped.
+            Call("Start", [steps]);
+            Call("Set", steps[0], 100, "done"); Call("Set", steps[1], 40, "waiting for the world");
+            Call("Fail", "The world did not become ready. See Activity.");
+            Pump(2.2);
+            Check(Inner<Label>("_title").Text == "CONNECTION STOPPED" && Percent(steps[1]).Text == "Stopped" && Percent(steps[0]).Text == "100%" &&
+                  Shown() && Inner<Label>("_state").Text.Contains("did not become ready"),
+                "a timeout or a lost connection stops the running bar and says why, and stays to be read (it does not close by itself)");
+
+            // Cancelled: Close (the view's own Close link) hides it and the window's own content shows again.
+            Call("Close");
+            Check(!Shown() && Inner<Label>("_title").Text == "AUTHENTICATION & CONNECTION", "closing it (cancelling) hides it and resets its title");
+
+            // Tried again after the failure: a fresh start shows every step waiting again.
+            Call("Start", [steps]);
+            Check(Shown() && steps.All(step => Percent(step).Text == "Waiting") && Inner<Label>("_title").Text == "AUTHENTICATION & CONNECTION",
+                "Play again after a failure starts every step afresh");
+            Call("Close");
+
+            // The buttons: Play's end (its finally) is SetBusy(false), whatever happened; Play and the others are usable again.
+            var setBusy = type.GetMethod("SetBusy", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            setBusy.Invoke(form, [true]);
+            var play = type.GetFields(BindingFlags.Instance | BindingFlags.NonPublic).Where(f => typeof(Button).IsAssignableFrom(f.FieldType))
+                .Select(f => (Button)f.GetValue(form)!).FirstOrDefault(b => b.Text.Contains("Play", StringComparison.OrdinalIgnoreCase));
+            var busy = play is not null && !play.Enabled;
+            setBusy.Invoke(form, [false]);
+            Check(play is not null && busy && play.Enabled, $"while Play runs its button is off; when it ends, success or not, it is usable again ({play?.Text})");
+        }
+
         Console.WriteLine(failures == 0 ? "ALL LAUNCHER LOG CHECKS PASSED" : $"{failures} FAILED");
         return failures;
     }

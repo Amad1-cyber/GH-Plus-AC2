@@ -78,6 +78,9 @@ internal static class DeathCorpseScenario
         if (corpse is null || corpse.Items.Count < 2) { Finish(); return failures; }
 
         // ---- another player is refused the corpse and its items -----------------------------------------------------------------
+        // The creature that felled the owner still roams there, and a walk is not a journey (no arrival grace): left alone, it fells the
+        // newcomer too ("You must be alive to loot", the build 204 suite). Creatures leave both players be while the corpse is looked at.
+        Say(s, "@calm 900"); s.Collect(0.3);
         var refusedToOther = false;
         for (var attempt = 0; attempt < 2 && !refusedToOther; attempt++) // (once more from beside it again, should the first word be "move within four meters")
         {
@@ -93,6 +96,7 @@ internal static class DeathCorpseScenario
 
         // ---- the owner, resurrected, takes one and leaves the other -------------------------------------------------------------
         Say(o, "@resurrect"); o.WaitFor(() => Wire.PositionsOf(o.Inbox, oId.id).Any(), 4);
+        Say(o, "@calm 900"); o.Collect(0.3);
         o.SceneRenderingComplete(); o.Collect(1.0);
         o.SendPosition(corpse.Cell, corpse.X - 1f, corpse.Y, corpse.Z, exactCell: true); o.Collect(5.4); o.Drain();
         o.Script(Wire.UseRequest, Wire.UseObject(corpse.Id, oId.id));

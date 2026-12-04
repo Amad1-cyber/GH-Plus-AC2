@@ -14,7 +14,7 @@ internal sealed class EquipmentRequirements
 
     public string? Refusal(SavedCharacter who)
     {
-        if (who.Level < Value(700)) return $"This item requires level {Value(700)}.";
+        if (who.Level < PlayerProgression.Reachable(Value(700))) return $"This item requires level {PlayerProgression.Reachable(Value(700))}.";
         if (Value(701) != 0 && who.Level > Value(701)) return $"This item requires level {Value(701)} or below.";
         if (Value(708) != 0 && (Value(708) & (uint)who.Species) == 0) return "Your species cannot use this item.";
         foreach (var (skillKey, rankKey) in new[] { (702u, 704u), (703u, 705u) })

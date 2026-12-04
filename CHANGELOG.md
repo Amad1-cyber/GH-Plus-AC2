@@ -3,6 +3,12 @@
 Every release's note, newest first: the notes the Player shows in its What's new window.
 They name Mod-AC2's own world, Kingsland at www.mod-ac2.net; GH+ AC2 has the same server, tools and Player.
 
+## Version 1.0.0, build 205 (published 2026-12-04)
+
+**Kingsland 1.0.00**
+
+Kingsland 1.0.0, the 1.0.00 release candidate: the world of Asheron's Call 2: Fallen Kings for the installed 2002 game, played online through www.mod-ac2.net. The last release checks (a four-hour soak with four players and one-click Play from a cold start) are under way; it is labelled 1.0.00 when they pass. Kingsland came back by itself after the host PC's Windows restart. In this release: levels up to 50 (the game's own content), and the 42 quests written for higher levels open at 50; creatures a quarter softer; Remastery Grade 10 with the grass and flowers drawn far out and even grassland; the Player's Remastery list (Off, or Grades 1 to 10); the game's own quest windows; all three forts; dynamic weather in World Craft; and Kingsland checked every five minutes from outside at www.mod-ac2.net/uptime. The monthly updates carry on from here, the next on 28 December.
+
 ## Version 0.9.0, build 203 (published 2026-12-04)
 
 **Level cap 50**

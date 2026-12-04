@@ -176,6 +176,11 @@ internal static class PlayerProgression
     }
 
     public static PlayerLevel ForNumber(uint number) => Levels[Math.Clamp((int)number - 1, 0, Levels.Length - 1)];
+    /// <summary>A level requirement as the cap lets it be met: a quest, portal, recipe or item that asks for more than
+    /// <see cref="MaximumLevel"/> (42 quests from the guides and the world's hunts ask for 51 to 60, written for the later game) asks for
+    /// the cap instead, so nothing the world offers is locked for ever at level 50 (4 December 2026, the cap back at 50).</summary>
+    public static uint Reachable(uint required) => Math.Min(required, MaximumLevel);
+
     /// <summary>The maximum level a character can reach (<see cref="MaximumLevel"/>, 50; <c>@maxlevel</c>).</summary>
     public static PlayerLevel Last => Levels[MaximumLevel - 1];
 }

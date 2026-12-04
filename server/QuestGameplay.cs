@@ -170,7 +170,7 @@ internal sealed partial class GameServer
     /// <summary>Null when the character may take the quest now, else what stands in the way.</summary>
     private string? WhyNot(SavedCharacter character, HuntQuest quest, DateTimeOffset now)
     {
-        if (character.Level < quest.Level) return $"{quest.Title} requires level {quest.Level}.";
+        if (character.Level < PlayerProgression.Reachable(quest.Level)) return $"{quest.Title} requires level {PlayerProgression.Reachable(quest.Level)}.";
         // A chain's next quest opens once the one before it is under way (or done): the giver's next double-click gives it.
         if (quest.Prerequisite != 0 && !character.HuntCompletions.ContainsKey(quest.Prerequisite) &&
             (quest.RequireCompleted || !character.ActiveHunts.ContainsKey(quest.Prerequisite)))

@@ -282,6 +282,8 @@ game is told the size at every login.
   50", the highest vault "Level 42+"), by your "level cap the game at level 50" of 4 December 2026 (0.9.0 build 203). From that
   morning until then it was 150, the last level of the table Kingsland uses (a later retail database's, through Pyrealium);
   experience earned past level 50 is kept, and the table's higher levels wait for the expansion's data.
+  A quest, portal, recipe or item asking for more than 50 asks for 50 instead (`PlayerProgression.Reachable`, 1.0.0 build 205):
+  42 quests from the guides and the world's hunts are written for levels 51 to 60, and none of them is locked for ever.
 - Skill raising, credits and invested experience follow the installed tables. Untraining returns what was invested.
 - **Quest windows and effects (build 200):** a quest's offer, its hand-in and a sign's words also open the 2002 game's own message
   window (DisplayMessage 0x82120024, an OK window; `@windows off` keeps them to chat), and the game's own quest effects play on the

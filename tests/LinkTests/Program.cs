@@ -258,6 +258,10 @@ Check(TunnelLink.FindQuickTunnelUrl("visit https://example.com/trycloudflare.com
           MODAC2.Server.PlayerProgression.ForExperience(MODAC2.Server.PlayerProgression.ForNumber(50).Experience - 1).Number == 49 &&
           MODAC2.Server.PlayerProgression.ForExperience(MODAC2.Server.PlayerProgression.ForNumber(51).Experience).Number == 50,
         "experience reaches every level to 50, the cap (@maxlevel's level too), and no further: the experience of level 51 still makes 50");
+    // Build 205: a requirement above the cap (42 quests are written for 51 to 60) asks for the cap, so nothing is locked for ever.
+    Check(MODAC2.Server.PlayerProgression.Reachable(55) == 50 && MODAC2.Server.PlayerProgression.Reachable(60) == 50 &&
+          MODAC2.Server.PlayerProgression.Reachable(50) == 50 && MODAC2.Server.PlayerProgression.Reachable(12) == 12,
+        "a quest, portal, recipe or item asking for more than level 50 asks for 50; lower requirements are as they were");
     // Build 174: what a vendor pays (SaleRules.cs): half its own price, else a quarter of the lowest price anywhere, else gear by grade.
     Check(MODAC2.Server.SaleRules.Price(10, 40, true, 3, 8) == 5 && MODAC2.Server.SaleRules.Price(null, 40, true, 3, 8) == 10 &&
           MODAC2.Server.SaleRules.Price(null, 3, false, 0, 8) == 1 && MODAC2.Server.SaleRules.Price(null, null, true, 0, 8) == 3 &&
@@ -320,6 +324,28 @@ Check(TunnelLink.FindQuickTunnelUrl("visit https://example.com/trycloudflare.com
         Check(missing.IndexOf("AnisotropicFiltering=1\r\n") is > 0 and var at1 && missing.IndexOf("LandscapeCloudShadows=1\r\n") is > 0 and var at2 &&
               at1 < missing.IndexOf("[Sound]") && at2 < missing.IndexOf("[Sound]") && missing.StartsWith("[Graphics]\r\n"),
             "an option missing from the file is added to [Graphics]");
+        // The Player's Remastery list (0.9.0 build 201, "add disable remastery and enable remastery grade 1 to 10"): the choice kept in the copy; Off is 0;
+        // a copy is played at the chosen grade, never above its own; with no choice, at its own.
+        {
+            var copy = Path.Combine(Path.GetTempPath(), "modac2-choice-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(copy);
+            try
+            {
+                File.WriteAllText(Path.Combine(copy, "remaster-grade1.json"), "{ \"grade\": 7 }");
+                var untouched = MODAC2.UI.GamePreferences.ChosenGrade(copy) is null && MODAC2.UI.GamePreferences.PlayedGrade(copy) == 7;
+                MODAC2.UI.GamePreferences.Choose(copy, 0);
+                var off = MODAC2.UI.GamePreferences.ChosenGrade(copy) == 0 && MODAC2.UI.GamePreferences.PlayedGrade(copy) == 0;
+                MODAC2.UI.GamePreferences.Choose(copy, 4);
+                var four = MODAC2.UI.GamePreferences.PlayedGrade(copy) == 4;
+                MODAC2.UI.GamePreferences.Choose(copy, 10);
+                var capped = MODAC2.UI.GamePreferences.ChosenGrade(copy) == 10 && MODAC2.UI.GamePreferences.PlayedGrade(copy) == 7;
+                var refused = false;
+                try { MODAC2.UI.GamePreferences.Choose(copy, 11); } catch (ArgumentOutOfRangeException) { refused = true; }
+                Check(untouched && off && four && capped && refused && MODAC2.UI.GamePreferences.PlayedGrade(Path.GetTempPath()) == 0,
+                    "the Remastery choice: none plays the copy's own grade, Off is 0 (the installed game), 4 plays 4, 10 on a Grade 7 copy plays 7, 11 is refused, a plain folder is 0");
+            }
+            finally { Directory.Delete(copy, true); }
+        }
         // Grade 10 (4 December 2026, "adjust draw distance to full"): the landscape at the Options window's Very High, above High; not before Grade 10.
         var full = new List<string>();
         var grade10 = MODAC2.UI.GamePreferences.Raise(options, full, 10);

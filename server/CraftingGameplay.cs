@@ -113,7 +113,7 @@ internal sealed partial class GameServer
         if (!CraftStation(client, out var crafter)) return ErrorType.Craft_ActionFailed;
         if (DateTimeOffset.UtcNow < crafter.CraftReadyAt) { Tell("Wait a moment before crafting again."); return ErrorType.Craft_ActionsLocked; }
         if (!RecipeOpen(catalog, crafter, chosen)) { Tell("That recipe is locked: master its preceding recipe first, or craft it at Arwic's Crafting Hall, where every recipe is open."); return ErrorType.Craft_RecipeNotKnown; }
-        if (crafter.Level < chosen.Level) { Tell($"This recipe requires level {chosen.Level}."); return ErrorType.Craft_LevelTooLow; }
+        if (crafter.Level < PlayerProgression.Reachable(chosen.Level)) { Tell($"This recipe requires level {PlayerProgression.Reachable(chosen.Level)}."); return ErrorType.Craft_LevelTooLow; }
         if (crafter.Level > chosen.Operation.MaximumLevel) { Tell($"This recipe is for characters up to level {chosen.Operation.MaximumLevel}."); return ErrorType.Craft_LevelTooHigh; }
         if (crafter.CraftProgress.GetValueOrDefault(chosen.Id) >= chosen.UseLimit)
         { Tell("You have already used this recipe."); return ErrorType.Craft_NoChargesLeft; }

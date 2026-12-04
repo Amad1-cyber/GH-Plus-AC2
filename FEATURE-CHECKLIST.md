@@ -1,5 +1,7 @@
 # Asheron's Call 2: Fallen Kings — every feature, and where Kingsland stands
 
+**Kingsland 1.0.00 is release 1.0.0, build 204 (4 December 2026).** What it delivers is written in [KINGSLAND-RULES.md](KINGSLAND-RULES.md) (the rules), [PLAYER-GUIDE.md](PLAYER-GUIDE.md) (playing) and the release checklist [1.0.00-CHECKLIST.md](1.0.00-CHECKLIST.md) (every item with its evidence, and what comes after 1.0.00); this document is kept as the history of the work.
+
 **Release readiness:** [1.0.00 — done, unfinished and acceptance checklist](1.0.00-CHECKLIST.md), updated 3 December 2026. Live release: **0.5.0 build 146**. The historical feature counts below are not a current completion percentage.
 
 Release **0.5.0 (build 146)**, 3 December 2026. Recent updates remove hunger/thirst penalties and the custom level-up dance, fix three-part quest journal phases, and complete the native Craft-tab feed for installed recipes. The historical feature inventory below began at **0.4.55 (build 83)** on 29 November: Kingsland around the clock, the host's map teleport and the connection address in the launcher, Player, game caption and chat. Earlier releases added creatures that hunt, combat feedback, escort quests, spells' own effects, trade, a background host, the World Craft map and editor. The World Craft editor, corrected native skill/journal fields, in-game Remastery options, graphics and remaining checks

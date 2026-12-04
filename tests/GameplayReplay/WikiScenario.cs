@@ -228,7 +228,7 @@ internal static class WikiScenario
         var finiel = TakeAll(gerald, 3);
         Check(gerald != 0 && finiel.Count == 1 && finiel[0].StartsWith("Hunt accepted: Release Uncle Finiel (in Kingsland: ", StringComparison.Ordinal),
             $"Gerald Maquail, moved to Jethric's Outpost, asks for Uncle Finiel with a kind that stands in for the skeleton ({Names(finiel)})");
-        c.Drain(); Say("@xp 3000000000"); c.WaitFor(() => Told("You reached level"), 3); // Yorikhe's hunt is for level 55 (@xp takes a number up to 4294967295: level 56's whole sum is more)
+        c.Drain(); Say("@xp 3000000000"); c.WaitFor(() => Told("You reached level"), 3); // Yorikhe's hunt is written for level 55; with the cap at 50 it asks for the cap (PlayerProgression.Reachable)
         var yorikhe = GoTo("Yorikhe");
         var chromu = TakeAll(yorikhe, 3);
         Check(yorikhe != 0 && chromu.Count == 1 && chromu[0].StartsWith("Hunt accepted: Kill the Chromu Sclavus (in Kingsland: ", StringComparison.Ordinal),

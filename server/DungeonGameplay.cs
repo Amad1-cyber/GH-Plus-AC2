@@ -19,7 +19,7 @@ internal sealed partial class GameServer
         var name = command.Length > 9 ? command[9..].Trim() : "";
         var chosen = (name.Length > 0
                 ? dungeons.Where(d => d.Name.Contains(name, StringComparison.OrdinalIgnoreCase))
-                : dungeons.Where(d => d.Entrances[0].Portal.RequiredLevel <= character.Level || d.LocalEntrance?.RequiredLevel <= character.Level)
+                : dungeons.Where(d => PlayerProgression.Reachable(d.Entrances[0].Portal.RequiredLevel) <= character.Level || (d.LocalEntrance is { } le && PlayerProgression.Reachable(le.RequiredLevel) <= character.Level))
                     .OrderBy(d => Math.Abs((long)d.TypicalLevel - character.Level)).ThenBy(d => d.TypicalLevel))
             .Take(8).ToList();
         if (chosen.Count == 0)
