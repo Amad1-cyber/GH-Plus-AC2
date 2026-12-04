@@ -1552,6 +1552,16 @@ if (only.Contains("weather") && Alive())
         $"{(clock.IndexOf("World clock:") is var at and >= 0 ? clock[at..] : clock)}; {sky}. The pictures are 20 s apart on open land at Arwic{CrashNote()}", [.. pictures]);
 }
 
+// ---- the game's own message window (0x82120024 DisplayMessage, never sent before): --only message -------------------------------
+if (only.Contains("message") && Alive())
+{
+    EnsureAlive(); As("@calm 900"); Thread.Sleep(1500);
+    As("@message Grey Ondaros says: The vermin north of the town have grown bold. Will you clear five of them for me?");
+    Thread.Sleep(2500); var first = Shot("message-1");
+    Thread.Sleep(2500); var second = Shot("message-2");
+    Report("message", Alive() ? "LOOK" : "FAIL", "@message sent the game's DisplayMessage (topmost): the pictures should show a message window with Grey Ondaros's words" + CrashNote(), first, second);
+}
+
 // ---- the shop window (0.4.74, your "when shopping a dialog window appears of box square enable buying with pyreals or selling for
 // pyreals ... sighting icons of the items, weapons and armors"): Moken double-clicked, his stock in the square loot window, one offer
 // taken from it (the move a drag to the pack makes) -- the first loot window on a living person; the game watched for a crash ------------

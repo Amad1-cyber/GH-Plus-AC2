@@ -263,8 +263,12 @@ internal static class NpcLifeScenario
             var accepted = Chats().FirstOrDefault(t => t.StartsWith("Hunt accepted: ")) ?? "";
             var hunt = own.FirstOrDefault(h => accepted.StartsWith($"Hunt accepted: {h.Title}"));
             Check(hunt.Title is not null, $"double-clicked, it offers its hunt: {accepted}");
-            // Build 176: the offer also opens the game's own message window with the giver's words, and the game's quest-given effect plays.
+            // Build 200: the offer also opens the game's own message window with the giver's words, and the game's quest-given effect plays.
+            client.Collect(0.5);
             var window = Wire.MessageWindows(client.Transcript).LastOrDefault() ?? "";
+            if (window.Length == 0)
+                Console.WriteLine("      calls after the offer: " + string.Join(", ", Wire.Calls(client.Transcript.TakeLast(40)).Select(x => $"0x{x.Function:X8}").Distinct()) +
+                    "; opcodes: " + string.Join(", ", client.Transcript.TakeLast(40).Where(p => p.Length >= 4).Select(p => $"0x{BitConverter.ToUInt32(p, 0):X}").Distinct()));
             Check(hunt.Title is not null && window.StartsWith($"{giver.Name}:") && window.Contains($"Hunt accepted: {hunt.Title}"),
                 $"and the game's own message window shows the giver's words and the hunt ({window.Replace("\n", " | ")})");
             Check(client.Transcript.Any(p => p.Length >= 24 && BitConverter.ToUInt32(p, 0) == 0x100A0 && BitConverter.ToUInt32(p, 16) == 0x410004DE),

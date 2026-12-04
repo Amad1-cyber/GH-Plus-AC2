@@ -630,7 +630,7 @@ internal static class CombatScenario
             client.SendPosition(fell.Cell, fell.X + 1, fell.Y, fell.Z);
             client.Collect(0.3);
 
-            // A full pack (build 176, the 1.0.00 list's "full packs"): the take is refused with the 2002 move refusal and nothing moves.
+            // A full pack (build 200, the 1.0.00 list's "full packs"): the take is refused with the 2002 move refusal and nothing moves.
             client.Script(Wire.SayRequest, Wire.Text($"@fill {Backpack.Capacity}"));
             client.WaitFor(() => Wire.Chats(client.Inbox).Any(t => t.StartsWith("Your backpack holds")), 10);
             client.Collect(0.5); client.Drain();

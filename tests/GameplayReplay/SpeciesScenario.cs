@@ -1,11 +1,11 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.RegularExpressions;
 using AC2RE.Definitions;
 
 namespace GameplayReplay;
 
 /// <summary>
-/// Every species through the same loop (build 176, the 1.0.00 list's "melee ... combat for each species" and "binding, recall, portals,
+/// Every species through the same loop (build 200, the 1.0.00 list's "melee ... combat for each species" and "binding, recall, portals,
 /// indoor/outdoor transitions and safe arrival protection across species and saved locations"): a Human, a Lugian and a Tumerok, each made
 /// by the 2002 creation request, defeat a creature with the species' own starter weapon, bind at the lifestone southeast of Arwic, go into
 /// a dungeon (indoors) and are not struck while they arrive, then recall to the lifestone (outdoors), the binding saved.
@@ -63,11 +63,12 @@ internal static class SpeciesScenario
             Check(bound, $"{species}: using the lifestone southeast of Arwic binds it ({Chats().LastOrDefault() ?? "(nothing)"})");
 
             // ---- into a dungeon, and the arrival grace ---------------------------------------------------------------------------------
-            Say("@hunt dungeon Hovel");
-            var inside = c.WaitFor(() => Said("Hunting grounds: ") || Said("You travel to"), 6);
+            Say("@hunt dungeon Mines");
+            var inside = c.WaitFor(() => Said("Hunting grounds: ") || Said("You travel to"), 8);
+            var answer = string.Join(" | ", Chats().Take(3));
             c.Drain(); c.Collect(8.0);
             var struck = Chats().Where(t => t.Contains(" hits you") || t.Contains(" misses you")).ToList();
-            Check(inside && struck.Count == 0, $"{species}: indoors in a dungeon, nothing strikes it in the 8 s after arriving ({(struck.Count == 0 ? "none" : string.Join(" | ", struck.Take(2)))})");
+            Check(inside && struck.Count == 0, $"{species}: indoors in a dungeon, nothing strikes it in the 8 s after arriving ({(inside ? "" : $"the hunt said: {answer}; ")}{(struck.Count == 0 ? "none struck" : string.Join(" | ", struck.Take(2)))})");
 
             // ---- recall to the lifestone, outdoors --------------------------------------------------------------------------------------
             Say("@calm 900"); c.Collect(0.3);

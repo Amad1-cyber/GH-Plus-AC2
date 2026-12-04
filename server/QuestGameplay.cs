@@ -76,6 +76,8 @@ internal sealed partial class GameServer
             _characters.Save();
             if (parcel is not null) { client.Send(Script2002.Item(character, parcel)); client.Send(Script2002.Initialize(character)); }
             client.Send(Script2002.Chat($"{(next.Kind == QuestGoal.Kill ? "Hunt" : "Quest")} accepted: {next.Title}. {next.Text}", 8));
+            Speak(client, character, $"{npc.Name}:\n{next.Text}\n\n{(next.Kind == QuestGoal.Kill ? "Hunt" : "Quest")} accepted: {next.Title}.");
+            QuestEffect(client, character, QuestBestowEffect);
             if (next.Kind == QuestGoal.Escort) StartEscort(client, character, next, npc);
             // (Counted again: a chain's next quest has just opened.)
             var more = offered.Count(Open);
@@ -156,6 +158,8 @@ internal sealed partial class GameServer
         experience = AwardExperience(client, character, experience, save: false);
         client.Send(Script2002.Chat($"{(quest.Kind == QuestGoal.Kill ? "Hunt" : "Quest")} complete: {quest.Title}. You receive {experience} experience" +
                                     (given.Count == 0 ? "." : $" and {rewards}."), 8));
+        Speak(client, character, $"{quest.Title}: complete.\n\nYou receive {experience} experience{(given.Count == 0 ? "." : $" and {rewards}.")}");
+        QuestEffect(client, character, QuestCompleteEffect);
         StoryPartDone(client, character, quest);
         AwardKingdomPoints(client, character, KingdomContent.Quest, "a quest done"); // KingdomGameplay.cs
         _characters.Save();
@@ -225,6 +229,7 @@ internal sealed partial class GameServer
                     progress.Kills++;
                     UpdateJournal(client, quest);
                     client.Send(Script2002.Chat($"{quest.Title}: {progress.Kills}/{quest.Goal} creatures defeated.", 8));
+                    QuestEffect(client, character, QuestAdvanceEffect);
                     _characters.Save();
                     break;
                 case QuestGoal.Warden when progress.Kills < quest.Goal &&
@@ -374,6 +379,26 @@ internal sealed partial class GameServer
             client.Send(Script2002.Chat($"{quest.Title}: {Objective(quest, done)}" + (done >= quest.Goal ? $". Return to {giver?.Name ?? "the one who sent you"}." : "."), 8));
         }
         return true;
+    }
+
+    /// <summary>
+    /// Words in the game's own message window as well as chat (build 200, the 1.0.00 list's "native speech/choice windows"): the 2002
+    /// client's DisplayMessage (0x82120024) opens its window with the text and an OK button, as seen in the real game on 4 December 2026.
+    /// Not for a character who said @windows off.
+    /// </summary>
+    /// <summary>The 2002 game's own quest effects (portal.dat 0x1E000057, the effect table every player body names, as the level-up's):
+    /// QuestBestow_Neutral when a quest is given, QuestAdvance_Neutral at each step, QuestComplete_Neutral at the hand-in (build 200, the 1.0.00
+    /// list's "quest sounds"), played on the character for it and those round it, as the level-up is.</summary>
+    private const uint QuestBestowEffect = 0x410004DE, QuestAdvanceEffect = 0x410004E0, QuestCompleteEffect = 0x410004E1;
+
+    private void QuestEffect(Connection client, SavedCharacter character, uint effect)
+    {
+        if (client.SceneReady) BroadcastPlayer(client, DoFx(character.Id, character.Instance, ++client.BehaviorStamp, effect));
+    }
+
+    private static void Speak(Connection client, SavedCharacter character, string text)
+    {
+        if (!character.NoMessageWindows) client.Send(Script2002.MessageWindow(text));
     }
 
     private static uint HuntReward(HuntQuest quest, SavedCharacter character)

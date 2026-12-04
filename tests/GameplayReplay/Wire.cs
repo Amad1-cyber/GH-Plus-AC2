@@ -272,7 +272,7 @@ internal static partial class Wire
         }
     }
 
-    /// <summary>The texts of the game's own message windows (DisplayMessage 0x82120024: the topmost integer, then the text; build 176).</summary>
+    /// <summary>The texts of the game's own message windows (DisplayMessage 0x82120024: the topmost integer, then the text; build 200).</summary>
     public static IEnumerable<string> MessageWindows(IEnumerable<byte[]> messages)
     {
         foreach (var call in Calls(messages))

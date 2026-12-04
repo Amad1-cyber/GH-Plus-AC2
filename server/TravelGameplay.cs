@@ -154,6 +154,7 @@ internal sealed partial class GameServer
             else if (client.WorldUseReadyAt <= Elapsed)
             {
                 client.Send(Script2002.Chat($"{actor.Name}: {actor.Description}", 8));
+                Speak(client, character, $"{actor.Name}\n\n{actor.Description}"); // a sign read in the game's own window too (build 200)
                 client.LastWorldUse = id;
                 client.WorldUseReadyAt = Elapsed + 1;
             }

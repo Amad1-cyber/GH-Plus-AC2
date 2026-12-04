@@ -3,7 +3,7 @@
 Every release's note, newest first: the notes the Player shows in its What's new window.
 They name Mod-AC2's own world, Kingsland at www.mod-ac2.net; GH+ AC2 has the same server, tools and Player.
 
-## Version 0.5.6, build 176 (2026-12-04)
+## Version 0.8.0, build 200 (published 2026-12-04)
 
 **Quest windows and sounds, all three forts, sturdier loot**
 

@@ -42,6 +42,10 @@ internal static class Script2002
         }
     }
 
+    /// <summary>The game's own message window (WM_Player::PostCEvt_DisplayMessage, 0x82120024: topmost, the text).</summary>
+    internal static RawMessage MessageWindow(string text, bool topmost = true) =>
+        Call(0x82120024, Build(data => { Integer(data, topmost ? 1u : 0u); Text(data, text); }));
+
     internal static RawMessage Call(uint function, byte[] arguments) =>
         new(0x10066, OrderingType.PRIVATE_ORDERED, Build(data =>
         {

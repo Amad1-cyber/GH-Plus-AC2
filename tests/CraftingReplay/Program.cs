@@ -477,6 +477,22 @@ try
         Check(client.WaitFor(() => Said("Picked up "), 3) && !Read().GroundItems.Any(g => g.Item.Id == boot.Id) &&
             Bag().Count(i => Crafted(i) == bootState) == bootsBefore,
             "picked up again, the crafted boot comes back with its maker, recipe and quality");
+        // Two players double-click the same dropped item in the same moment (build 200, the 1.0.00 list's "no duplicate items ... from
+        // simultaneous requests"): exactly one gets it, and the two saved packs hold exactly one copy between them.
+        Say("@item 47000F1B"); client.WaitFor(() => Said("Broadsword"), 3); client.Collect(0.5);
+        var sword = Bag().Last(i => i.Entity == 0x47000F1B);
+        client.Drain(); client.Script(0x820E0036, Drop(sword, vendor.At.Cell));
+        Check(client.WaitFor(() => Said("Dropped "), 3) && Read().GroundItems.Any(g => g.Item.Id == sword.Id), "a Broadsword is dropped beside Harald");
+        friend.SendPosition(vendor.At.Cell, vendor.At.X + 1.5f, vendor.At.Y, vendor.At.Z, exactCell: true); friend.Collect(1.2);
+        int Swords(string? who = null) => (who is null ? Read() : Read(who)).Items.Count(i => i.Entity == 0x47000F1B);
+        var mineBefore = Swords(); var theirsBefore = Swords("Apprentice");
+        client.Collect(1.2); client.Drain(); friend.Drain();
+        client.Script(Wire.UseRequest, Wire.UseObject(sword.Id, id.id));
+        friend.Script(Wire.UseRequest, Wire.UseObject(sword.Id, friendId.id));
+        client.Collect(1.5); friend.Collect(0.5);
+        var winners = (Said("Picked up Broadsword") ? 1 : 0) + (FriendSaid("Picked up Broadsword") ? 1 : 0);
+        Check(winners == 1 && Swords() + Swords("Apprentice") == mineBefore + theirsBefore + 1 && !Read().GroundItems.Any(g => g.Item.Id == sword.Id),
+            $"two players reaching for the same dropped Broadsword at once: exactly one gets it, one copy in all ({(Said("Picked up Broadsword") ? "the crafter" : "the partner")} took it)");
         // Attuned gear (the starting weapons): never dropped for someone else to pick up (build 157).
         var attuned = Bag().First(i => i.Bonded);
         packNow = PackState(); client.Drain(); client.Script(0x820E0036, Drop(attuned, vendor.At.Cell));

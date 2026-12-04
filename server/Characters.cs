@@ -124,6 +124,8 @@ internal sealed class SavedCharacter
     /// </summary>
     public Dictionary<uint, SavedShortcut> Hotbar { get; set; } = new();
     public bool HotbarCustomized { get; set; }
+    /// <summary>@windows off (build 200): quest offers, quest rewards and signs only in chat, not also in the game's own message window.</summary>
+    public bool NoMessageWindows { get; set; }
 
     public List<SavedItem> Items { get; set; } = new();
     /// <summary>Items this character put on the ground. Kept in the same atomic save as inventory so a restart cannot duplicate a drop.</summary>

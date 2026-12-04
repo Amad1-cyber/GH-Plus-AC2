@@ -87,7 +87,7 @@ internal static class PvpScenario
         a.Drain(); Say(a, "@territories");
         Check(Wait(() => Heard(a, "the Crownless Field: held by the Shadow.")), $"@territories says who holds it ({First(a, "Crownless")})");
 
-        // ---- the other two forts, and the holders' reward (build 176: the 1.0.00 list's "the recurring hold reward and the other two
+        // ---- the other two forts, and the holders' reward (build 200: the 1.0.00 list's "the recurring hold reward and the other two
         // forts were outside this run") ------------------------------------------------------------------------------------------------
         foreach (var (zone, word) in new[] { ("the Hallward Steppe", "Hallward"), ("the Kingsway Crossing", "Kingsway") })
         {
@@ -141,8 +141,8 @@ internal static class PvpScenario
         Say("@territories");
         Check(client.WaitFor(() => Heard("the Crownless Field: held by the Shadow."), 4),
             "the restarted server retains Crownless Field ownership");
-        Check(Heard("the Hallward Steppe: held by the Shadow.") && Heard("the Kingsway Crossing: held by the Shadow."),
-            "and the Hallward Steppe's and the Kingsway Crossing's (build 176)");
+        Check(client.WaitFor(() => Heard("the Hallward Steppe: held by the Shadow.") && Heard("the Kingsway Crossing: held by the Shadow."), 4),
+            $"and the Hallward Steppe's and the Kingsway Crossing's (build 200; {string.Join(" | ", Wire.Chats(client.Inbox).Where(t => t.Contains(": held by")).Select(t => t[..Math.Min(60, t.Length)]))})");
         Say("@forts");
         Check(client.WaitFor(() => Heard("the Crownless Field: held by the Shadow; its fort stone"), 4),
             "the restored territory has a fort stone listed for the Shadow");

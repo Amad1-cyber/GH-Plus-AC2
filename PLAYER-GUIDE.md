@@ -107,7 +107,7 @@ Type these in the game's chat box:
 | `@events` | Community events on now (more experience or loot, a boss) and the ones coming |
 | `@quests` | The quests you are on (up to 12), how far along each is, and who to return to |
 | `@quests abandon NAME` | Gives up a quest you are on; its giver can give it again (since 0.4.34) |
-| `@windows off` / `@windows on` | Whether a quest's offer, its reward and a sign's words also open the game's own message window (on unless you turn it off; since 0.5.6 build 176) |
+| `@windows off` / `@windows on` | Whether a quest's offer, its reward and a sign's words also open the game's own message window (on unless you turn it off; since 0.8.0 build 200) |
 | `@quests retail [WORD]` | Asheron's Call 2's own quests in Kingsland and who gives each (since 0.4.34) |
 | `@couriers` | The four-stage courier route, senders, recipients and your completed/current legs (local 0.4.43 candidate) |
 | `@incursions` | Regional encounters, the current wave, enemies remaining and the leader (local 0.4.43 candidate) |
@@ -303,7 +303,7 @@ Kingsland has events of its own (the 2002 game files have none). Everyone in the
   from anyone. Asheron's Call 2's own quests are here too, in their original words (`@quests retail`). Some ask you to defeat creatures, some to bring items the creatures leave on their corpses
   for you (take them from the corpse's loot window), some to defeat a dungeon's warden; some pay with an item. Storyline quests
   come with their chapter, kingdom quests only to those pledged to a kingdom. `@quests` says where you are.
-- **Quest windows (0.5.6 build 176):** when a person gives you a quest, their words and the quest open in the game's own message window
+- **Quest windows (0.8.0 build 200):** when a person gives you a quest, their words and the quest open in the game's own message window
   (OK closes it), with the game's own quest sound and light; so does the reward when you hand it in, and the words of a sign you read.
   Everything is in the chat as well. `@windows off` keeps it to the chat.
 - **Fights between players (0.4.30):** towns are safe (only agreed duels, `@duel NAME`); members of different kingdoms may

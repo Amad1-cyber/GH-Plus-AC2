@@ -282,7 +282,7 @@ game is told the size at every login.
   vault "Level 42+"): players keep progressing past it, and the content for the higher levels comes with the expansion's
   data, added separately. Candidates 173 and 174 capped levels at 50 for a time; neither was published.
 - Skill raising, credits and invested experience follow the installed tables. Untraining returns what was invested.
-- **Quest windows and effects (build 176):** a quest's offer, its hand-in and a sign's words also open the 2002 game's own message
+- **Quest windows and effects (build 200):** a quest's offer, its hand-in and a sign's words also open the 2002 game's own message
   window (DisplayMessage 0x82120024, an OK window; `@windows off` keeps them to chat), and the game's own quest effects play on the
   character: QuestBestow when it is given, QuestAdvance at each step, QuestComplete at the hand-in (the player body's effect table
   0x1E000057). The 2002 client has no general yes/no window, so choices stay in chat (`@reply`, double-clicks).
