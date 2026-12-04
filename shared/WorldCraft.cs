@@ -159,6 +159,15 @@ public sealed class CraftClimate
     public float RainAmount { get; set; }
     public float WindX { get; set; }
     public float WindY { get; set; }
+    // Dynamic weather (0.5.6): the days the game's own sky list chooses among, with their weights (Remaster weather; the 2002
+    // list is the midday shower and the clear day at 50 each). Applied to the game copy with the rest of the climate.
+    [Category("Weather"), Description("Write weather days (morning mist, drizzle, storm) and these weights into the game copy's sky list when the climate is applied. Off: the 2002 list (midday shower 50, clear 50).")]
+    public bool DynamicWeather { get; set; }
+    [Category("Weather"), Description("Weight of a clear day (0-1000).")] public float WeatherClear { get; set; } = 50;
+    [Category("Weather"), Description("Weight of the 2002 midday shower day (0-1000).")] public float WeatherShower { get; set; } = 50;
+    [Category("Weather"), Description("Weight of a day with morning mist (0-1000).")] public float WeatherMist { get; set; }
+    [Category("Weather"), Description("Weight of a grey afternoon of drizzle (0-1000).")] public float WeatherDrizzle { get; set; }
+    [Category("Weather"), Description("Weight of a midday storm: heavy wind-driven rain and dark fog (0-1000).")] public float WeatherStorm { get; set; }
     public void Validate()
     {
         if (!double.IsFinite(StartHour) || StartHour is < 0 or >= 24 || !float.IsFinite(FogNear) || !float.IsFinite(FogFar) ||
@@ -166,6 +175,9 @@ public sealed class CraftClimate
             !float.IsFinite(DirectBrightness) || DirectBrightness is < 0 or > 4 || !float.IsFinite(AmbientBrightness) || AmbientBrightness is < 0 or > 4 ||
             !float.IsFinite(RainAmount) || RainAmount is < 0 or > 1 || !float.IsFinite(WindX) || Math.Abs(WindX) > 100 || !float.IsFinite(WindY) || Math.Abs(WindY) > 100)
             throw new InvalidDataException("Invalid climate: hour 0-24, fog far greater than near, RGB hex colour, brightness 0-4 and rain 0-1 are required.");
+        float[] weights = [WeatherClear, WeatherShower, WeatherMist, WeatherDrizzle, WeatherStorm];
+        if (weights.Any(w => !float.IsFinite(w) || w is < 0 or > 1000) || DynamicWeather && weights.Sum() <= 0)
+            throw new InvalidDataException("Invalid weather: each weight is 0-1000, and with dynamic weather on at least one must be above 0.");
     }
 }
 

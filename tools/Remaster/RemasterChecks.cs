@@ -50,6 +50,7 @@ internal static class RemasterChecks
         Grade6Checks();
         HeadgearChecks();
         DaylightChecks();
+        WeatherChecks();
         ModelGrade8Checks();
     }
 
@@ -207,6 +208,60 @@ internal static class RemasterChecks
     /// Armor-Ethics headgear: every shape builds on every body as the native helmets are laid out (16-bit indices, unit normals, each
     /// triangle wound along its normals), and a Tumerok's snout meets no closed face: nothing lies before the face below the brow.
     /// </summary>
+    /// <summary>Dynamic weather (0.5.6, Weather.cs): made days change only their weather keyframes, and the sky list round-trips.</summary>
+    private static void WeatherChecks()
+    {
+        float[] times = [0f, .18f, .3f, .45f, .49f, .5f, .6f, .636f, .7f, .8f, .9f, .95f, .99f];
+        var stream = new MemoryStream();
+        using (var w = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true))
+        {
+            w.Write(2u); w.Write(Weather.ClearDay); w.Write((uint)times.Length);
+            foreach (var time in times)
+            {
+                w.Write(time); w.Write(-50f); w.Write(1500f); w.Write(0f); w.Write([(byte)160, (byte)170, (byte)200, (byte)255]);
+                w.Write(.5f); w.Write(90f); w.Write(55f); w.Write([(byte)250, (byte)250, (byte)250, (byte)255]);
+                w.Write(.5f); w.Write([(byte)200, (byte)200, (byte)200, (byte)255]); w.Write([(byte)28, (byte)28, (byte)28, (byte)255]);
+                w.Write(0u); w.Write(0f); w.Write(0f); w.Write(0f);
+            }
+            w.Write(0u);
+        }
+        var clear = stream.ToArray();
+        var storm = Weather.MakeDay(clear, Weather.StormDay, Weather.Pattern(Weather.StormDay));
+        using (var r = new AC2Reader(new MemoryStream(storm)))
+        {
+            var day = new CDayDesc(r);
+            var noon = day.hours.Single(h => h.beginTime == .5f); var dawn = day.hours.Single(h => h.beginTime == .3f);
+            if (day.did.id != Weather.StormDay || noon.rainAmount != 1f || noon.fogMaxDist != 170 || noon.rainWindX != .9f ||
+                MathF.Abs(noon.directBrightness - .15f) > 1e-6f || dawn.rainAmount != 0 || dawn.fogMaxDist != 1500 || storm.Length != clear.Length)
+                throw new InvalidDataException("Weather: the storm day's noon or dawn keyframe is wrong.");
+        }
+        var changed = Enumerable.Range(0, clear.Length).Count(i => clear[i] != storm[i]);
+        if (changed is 0 or > 6 * 32 + 4) throw new InvalidDataException($"Weather: the storm day changed {changed} bytes.");
+        byte[] list;
+        using (var l = new MemoryStream())
+        using (var w = new BinaryWriter(l))
+        {
+            w.Write(0u); w.Write(Weather.SkyList); w.Write(0d); w.Write(0d); w.Write(30d); w.Write(30d); w.Write(0x35000000u);
+            w.Write(2u); w.Write(Weather.ShowerDay); w.Write(50f); w.Write(Weather.ClearDay); w.Write(50f);
+            w.Flush(); list = l.ToArray();
+        }
+        var weights = new Weather.Weights(40, 20, 15, 15, 10);
+        var written = Weather.SkyListRecord(list, weights.Days());
+        using (var r = new AC2Reader(new MemoryStream(written)))
+        {
+            var sky = new CSkyDesc(r);
+            if (sky.days.Count != 5 || sky.days.Sum(d => d.frequency) != 100 || sky.gameTimeDid.id != 0x35000000 || sky.maxLightTickSize != 30 ||
+                !written.AsSpan(0, 44).SequenceEqual(list.AsSpan(0, 44)))
+                throw new InvalidDataException("Weather: the sky list did not keep its header or take the five weighted days.");
+        }
+        if (!Weather.SkyListRecord(list, Weather.Weights.Original.Days()).SequenceEqual(list))
+            throw new InvalidDataException("Weather: the 2002 weights do not give back the 2002 sky list.");
+        try { new Weather.Weights(0, 0, 0, 0, 0).Validate(); throw new InvalidOperationException(); }
+        catch (InvalidDataException) { }
+        catch (InvalidOperationException) { throw new InvalidDataException("Weather: all-zero weights were accepted."); }
+        Console.WriteLine($"PASS weather: a storm day changes only its weather keyframes ({changed} bytes; rain 1 and 170 m fog at noon, dawn untouched), the sky list keeps its header and takes five weighted days, and the 2002 weights give back the 2002 list byte for byte.");
+    }
+
     private static void HeadgearChecks()
     {
         var built = 0;

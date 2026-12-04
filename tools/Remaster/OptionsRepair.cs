@@ -12,9 +12,8 @@ internal static class OptionsRepair
         var path = Path.Combine(game, "local_English.dat"); var target = path + ".options.tmp";
         using var baseline = new DatReader(Path.Combine(original, "local_English.dat"));
         // The copy keeps its own grade's label (a Grade 5 or 6 copy was relabelled "Grade 4" by this repair until 1 December 2026).
-        var grade = 4;
-        try { grade = Math.Clamp(JsonNode.Parse(File.ReadAllText(Path.Combine(game, "remaster-grade1.json")))?["grade"]?.GetValue<int>() ?? 4, 1, 9); }
-        catch (Exception e) when (e is IOException or System.Text.Json.JsonException or InvalidOperationException or FormatException) { }
+        // The higher of its two records since 4 December 2026 (Grade 9 is written only in graphics-layer.json).
+        var grade = GradeLabel.Of(game);
         var archive = WorldTextureUpgrade.Options(baseline, target, grade);
         using (var verify = new DatReader(target))
         {

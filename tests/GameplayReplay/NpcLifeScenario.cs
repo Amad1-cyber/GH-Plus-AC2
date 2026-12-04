@@ -263,6 +263,12 @@ internal static class NpcLifeScenario
             var accepted = Chats().FirstOrDefault(t => t.StartsWith("Hunt accepted: ")) ?? "";
             var hunt = own.FirstOrDefault(h => accepted.StartsWith($"Hunt accepted: {h.Title}"));
             Check(hunt.Title is not null, $"double-clicked, it offers its hunt: {accepted}");
+            // Build 176: the offer also opens the game's own message window with the giver's words, and the game's quest-given effect plays.
+            var window = Wire.MessageWindows(client.Transcript).LastOrDefault() ?? "";
+            Check(hunt.Title is not null && window.StartsWith($"{giver.Name}:") && window.Contains($"Hunt accepted: {hunt.Title}"),
+                $"and the game's own message window shows the giver's words and the hunt ({window.Replace("\n", " | ")})");
+            Check(client.Transcript.Any(p => p.Length >= 24 && BitConverter.ToUInt32(p, 0) == 0x100A0 && BitConverter.ToUInt32(p, 16) == 0x410004DE),
+                "the game's own quest-given effect (QuestBestow_Neutral) plays on the character");
             if (hunt.Title is not null)
             {
                 var substitute = accepted.Contains("(in Kingsland: ");

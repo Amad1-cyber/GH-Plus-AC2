@@ -37,6 +37,14 @@ internal sealed class ItemIcons : IDisposable
     }
 
     /// <summary>Whether every item packet in <paramref name="messages"/> (with ids in <paramref name="idSpace"/>) carries exactly the icon its definition names.</summary>
+    private static readonly HashSet<uint> ArmouryBases = MODAC2.WorldCraft.ArmouryCatalog.All.Select(a => a.Base).ToHashSet();
+    /// <summary>The slot pictures the armoury lends its pieces (ArmouryGameplay.ActivateArmoury: helm, pauldron, breastplate, leggings,
+    /// boots, gauntlet, kite shield, sword, and the vest for soft hauberks).</summary>
+    private static readonly HashSet<uint> ArmouryIcons = [0x41005347, 0x41005348, 0x41000694, 0x41000682, 0x410048D0, 0x410005C1, 0x410009C6, 0x41004430, 0x41001A98];
+
+    /// <summary>Each wrong picture found by <see cref="Verify"/>: the entity, the icon sent and the one its definition names.</summary>
+    public List<string> Problems { get; } = new();
+
     public (int Checked, int Wrong) Verify(IEnumerable<byte[]> messages, uint idSpace)
     {
         int checkedCount = 0, wrong = 0;
@@ -48,7 +56,14 @@ internal sealed class ItemIcons : IDisposable
             // Where the definition has only the game's question mark, the server lends a look-alike's picture (0.4.92, ItemIcons.cs):
             // any other picture the installed data holds.
             var lent = expected == QuestionMark && icon != QuestionMark && icon != 0 && _portal.contains(new DataId(icon));
-            if (expected == 0 || (flags & 0x10) == 0 || (icon != expected && !lent)) wrong++;
+            // Kingsland's armoury (0.4.77) makes its pieces on a native base entity (its helms, hoods and hats on the Toadfang Earring,
+            // ArmouryCatalog.HeadgearBase) and gives each the picture of its slot (ArmouryGameplay.cs, 0.4.92); a corpse can drop one.
+            var armoury = ArmouryBases.Contains(entity) && ArmouryIcons.Contains(icon);
+            if (expected == 0 || (flags & 0x10) == 0 || (icon != expected && !lent && !armoury))
+            {
+                wrong++;
+                Problems.Add($"entity 0x{entity:X8}: icon 0x{icon:X8}, its definition names 0x{expected:X8}{((flags & 0x10) == 0 ? ", no icon flag" : "")}");
+            }
         }
         return (checkedCount, wrong);
     }

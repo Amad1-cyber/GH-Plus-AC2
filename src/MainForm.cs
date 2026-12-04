@@ -1289,7 +1289,7 @@ internal sealed class MainForm : Form
     // 8 (3 December 2026, 0.4.98): Remastery grade 9, the ground cover (Remaster Meadow: the ground textures repainted as meadow, so grass and flowers are seen where the game draws none).
     // 9 (4 December 2026, 0.5.6): the inventory figure lit again: each of its six lights given its place in the scene (OFFSET), without which they lit
     // nothing and the figure was black.
-    private const int ArmorEthicsVersion = 9;
+    private const int ArmorEthicsVersion = 10; // 10 (build 175): the Options window's label says Remastery Grade 9 (Remaster GradeLabel)
 
     /// <summary>
     /// A copy that holds this step holds Remastery Grade 9 (0.5.6, your "change the remastery grade to the ninth now also"): the Grade 8 models and the

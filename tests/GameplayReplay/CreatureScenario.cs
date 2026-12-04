@@ -185,7 +185,8 @@ internal static class CreatureScenario
                 using (var icons = new ItemIcons(gameDirectory))
                 {
                     var (shown, wrong) = icons.Verify(c.Inbox, 0x8191);
-                    Check(shown > 0 && wrong == 0, $"the corpse's {shown} item(s) in the loot window carry the icon their installed definition names");
+                    Check(shown > 0 && wrong == 0, $"the corpse's {shown} item(s) in the loot window carry the icon their installed definition names" +
+                        (wrong == 0 ? "" : $" ({string.Join("; ", icons.Problems)})"));
                 }
                 c.Drain();
             }

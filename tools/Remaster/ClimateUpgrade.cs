@@ -118,33 +118,47 @@ internal static class ClimateUpgrade
         using (var source = new DatReader(baseline))
         {
             edits = Records(source, settings.Climate);
+            // Dynamic weather (0.5.6, Weather.cs): its days made from the clear day as the climate leaves it, and the sky list's weights.
+            var c = settings.Climate;
+            if (c.DynamicWeather)
+                foreach (var (id, bytes) in Weather.Records(source, new Weather.Weights(c.WeatherClear, c.WeatherShower, c.WeatherMist, c.WeatherDrizzle, c.WeatherStorm),
+                             edits.GetValueOrDefault(Weather.ClearDay)))
+                    edits[id] = bytes;
             using (var writer = new NativeDatWriter(temporary, source))
             {
                 foreach (var id in source.dids.OrderBy(d => d.id)) writer.Add(id.id, edits.GetValueOrDefault(id.id) ?? source.readFileBytes(id), source.getEntry(id).date);
+                foreach (var (id, bytes) in edits.Where(e => !source.contains(new DataId(e.Key)))) writer.Add(id, bytes, 0);
                 writer.Complete();
             }
             using var verify = new DatReader(temporary);
-            if (!source.dids.ToHashSet().SetEquals(verify.dids)) throw new InvalidDataException("Climate archive lost records.");
-            foreach (var id in source.dids)
-                if (!verify.readFileBytes(id).SequenceEqual(edits.GetValueOrDefault(id.id) ?? source.readFileBytes(id)))
+            var expected = source.dids.Select(d => d.id).Concat(edits.Keys).ToHashSet();
+            if (!expected.SetEquals(verify.dids.Select(d => d.id))) throw new InvalidDataException("Climate archive lost records.");
+            foreach (var id in expected)
+                if (!verify.readFileBytes(new DataId(id)).SequenceEqual(edits.GetValueOrDefault(id) ?? source.readFileBytes(new DataId(id))))
                     throw new InvalidDataException("Climate archive read-back failed.");
         }
         var manifest = JsonNode.Parse(File.ReadAllText(manifestPath))!;
         var portal = manifest["archives"]!.AsArray().Single(a => a!["name"]!.GetValue<string>() == "portal.dat")!;
         var manifestEdits = portal["edits"]!.AsArray();
         // The climate replaces the sky records' Armor-Ethics daylight split (one manifest edit per record).
-        foreach (var old in manifestEdits.Where(e => e!["kind"]?.GetValue<string>() == "climate" ||
+        foreach (var old in manifestEdits.Where(e => e!["kind"]?.GetValue<string>() is "climate" or "weather-day" or "weather-list" ||
                      e!["kind"]?.GetValue<string>() == "daylight" && edits.ContainsKey(Convert.ToUInt32(e["id"]!.GetValue<string>(), 16))).ToArray())
             manifestEdits.Remove(old);
         using (var original = new DatReader(baseline))
             foreach (var edit in edits)
-                manifestEdits.Add(JsonSerializer.SerializeToNode(new { id = $"{edit.Key:X8}", kind = "climate",
-                    beforeSha256 = Convert.ToHexString(SHA256.HashData(original.readFileBytes(new(edit.Key)))) , afterSha256 = Convert.ToHexString(SHA256.HashData(edit.Value)) }));
+            {
+                var weather = edit.Key is Weather.SkyList or Weather.MistDay or Weather.DrizzleDay or Weather.StormDay;
+                var kind = !weather ? "climate" : edit.Key == Weather.SkyList ? "weather-list" : "weather-day";
+                manifestEdits.Add(original.contains(new DataId(edit.Key))
+                    ? JsonSerializer.SerializeToNode(new { id = $"{edit.Key:X8}", kind,
+                        beforeSha256 = Convert.ToHexString(SHA256.HashData(original.readFileBytes(new(edit.Key)))), afterSha256 = Convert.ToHexString(SHA256.HashData(edit.Value)) })
+                    : JsonSerializer.SerializeToNode(new { id = $"{edit.Key:X8}", kind, afterSha256 = Convert.ToHexString(SHA256.HashData(edit.Value)) }));
+            }
         using (var stream = File.OpenRead(temporary)) portal["outputSha256"] = Convert.ToHexString(SHA256.HashData(stream));
         portal["changed"] = manifestEdits.Count;
         manifest["climate"] = JsonSerializer.SerializeToNode(settings.Climate);
         File.WriteAllText(manifestPath + ".tmp", manifest.ToJsonString(CraftDocument.Json));
         File.Move(temporary, archive, true); File.Move(manifestPath + ".tmp", manifestPath, true);
-        Console.WriteLine($"PASS: {edits.Count} native sky records applied; all other world/Remastery records retained. Restart the game to load them.");
+        Console.WriteLine($"PASS: {edits.Count} native sky records applied{(settings.Climate.DynamicWeather ? " (with dynamic weather)" : "")}; all other world/Remastery records retained. Restart the game to load them.");
     }
 }

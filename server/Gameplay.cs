@@ -140,7 +140,8 @@ internal sealed partial class GameServer
                         if (!CheckSkillState(client, character, skill, skillTarget)) break;
                         // The game data's vigor cost, a quarter on Kingsland's curve (KingslandScale; the 2002 skills name none).
                         var vigorCost = KingslandScale.Vigor((uint)Math.Max(0,
-                            SkillEffect.Modify(character.Effects, 0x40128, skill.Vigor) * (1 - CraftGearBonus(character, 0x40261) / 100)));
+                            SkillEffect.Modify(character.Effects, 0x40128, skill.Vigor) * (1 - CraftGearBonus(character, 0x40261) / 100) *
+                            SkillEffect.Factor(character.Effects, SkillEffect.VigorCost))); // Imbalance (build 172)
                         if (character.Vigor < vigorCost) { client.Send(Script2002.Chat("You do not have enough vigor.")); break; }
                         if (skillId == 0x343) { RecallToLifestone(client, skill); break; }
                         // A kingdom skill Kingsland works itself (Awe, Refresh, Call, ...: KingdomGameplay.cs); the others go on below.

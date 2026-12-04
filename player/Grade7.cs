@@ -38,7 +38,7 @@ internal static class Grade7
     public const int Built = 0, AlreadyThere = 10, Failed = 20;
     /// <summary>The launcher's markers (src\MainForm.cs EnsureTitlePageAsync / EnsureArmorEthicsAsync): written the same way, so it does not run the steps again. A test keeps the number equal to the launcher's.</summary>
     public const string TitlePageMarker = "kingsland-title-page.json", ArmorEthicsMarker = "kingsland-armor-ethics.json";
-    public const int ArmorEthicsVersion = 9; // 9 (0.5.6): the inventory figure lit again (each inventory light given its place in the scene). 8 (0.4.98): Remastery grade 9, the ground cover (Remaster Meadow: grass and flowers where the game draws none). 7 (0.4.93): Remastery grade 8, the smooth meshes cut once more. 6 (0.4.92): a cloth hat's records (taken out again in 0.4.93)
+    public const int ArmorEthicsVersion = 10; // 10 (0.5.6 build 175): the game's Options window names Remastery Grade 9 (GradeLabel; it read the grade the copy was made with). 9 (0.5.6): the inventory figure lit again (each inventory light given its place in the scene). 8 (0.4.98): Remastery grade 9, the ground cover (Remaster Meadow: grass and flowers where the game draws none). 7 (0.4.93): Remastery grade 8, the smooth meshes cut once more. 6 (0.4.92): a cloth hat's records (taken out again in 0.4.93)
     private const string LayerManifest = "graphics-layer.json";
     private const long MaxPackBytes = 64L * 1024 * 1024, MaxExternalBytes = 4L * 1024 * 1024, MaxUnpackedBytes = 128L * 1024 * 1024;
     private const int MaxExternalFiles = 40;

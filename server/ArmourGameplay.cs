@@ -36,10 +36,11 @@ internal sealed partial class GameServer
     /// the jewelry worn (since 0.4.34 a graded ring or amulet adds its grade, the first effect jewelry has); in GM mode
     /// <see cref="GameMasterRules.ArmourBonus"/> more.
     /// </summary>
-    private int ArmourOf(SavedCharacter character) => (int)SkillEffect.Modify(character.Effects, 0x40125,
+    private int ArmourOf(SavedCharacter character) => (int)(SkillEffect.Factor(character.Effects, SkillEffect.ArmorLevel, 0.25, 4) * // Tattercoat (build 172)
+        SkillEffect.Modify(character.Effects, 0x40125,
         character.Items.Where(item => (item.Equipped & BodyArmourSlots) != 0).Sum(BodyArmourValue) +
         character.Items.Where(item => item.Equipped == 0x80).Sum(item => ShieldValue(item) ?? 0) +
-        character.Items.Where(item => (item.Equipped & JewelrySlots) != 0).Sum(item => Math.Clamp(item.LootGrade, 0, TreasureCatalog.MaximumGrade))) +
+        character.Items.Where(item => (item.Equipped & JewelrySlots) != 0).Sum(item => Math.Clamp(item.LootGrade, 0, TreasureCatalog.MaximumGrade)))) +
         (character.GameMaster ? GameMasterRules.ArmourBonus : 0);
 
     /// <summary>A shield's armour (null: not a shield): its kind's by Kingsland's rule or its own (the armoury's knight shields, 8),

@@ -156,7 +156,10 @@ internal static class Program
             }
             var avatar = Created(id.id);
             Check(avatar is not null && At(avatar) == (0x75B90031u, 146f, 15f, 126.5f), "authored Human start controls the new player's native position");
-            Check(client.ServerTime is { } time && Math.Abs(time.Time % 7347 - 7347 / 2d) < 30, "authored start hour drives the native day/night clock");
+            // Build 172: the game adds the calendar's zero time (4,893 s) before taking the hour, so start hour 12 is server time 6,127.5
+            // (noon as the game draws it), not half a day.
+            Check(client.ServerTime is { } time && Math.Abs(time.Time % 7347 - MODAC2.Server.WorldClock.ServerTimeAt(12)) < 30,
+                "authored start hour drives the native day/night clock (12 is the server time the game draws as noon)");
             var actor = CraftDocument.Clone(catalog.First(a => a.Kind == "NPC" && a.Cell.StartsWith("75B9")));
             actor.Id = "8140FC0000000001"; actor.Name = "Craft Test Resident"; actor.Cell = "75B90031"; actor.X = 140; actor.Y = 15; actor.Z = 126.5f;
             actor.Lines = ["The first craft test page.", "The second craft test page."];

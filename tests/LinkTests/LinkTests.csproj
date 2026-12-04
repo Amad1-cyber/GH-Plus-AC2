@@ -18,6 +18,8 @@
     <Compile Include="..\..\server\CharacterBackups.cs" Link="CharacterBackups.cs" />
     <Compile Include="..\..\server\MovementTracker.cs" Link="MovementTracker.cs" />
     <Compile Include="..\..\server\WorldClock.cs" Link="WorldClock.cs" />
+    <Compile Include="..\..\server\PlayerProgression.cs" Link="PlayerProgression.cs" />
+    <Compile Include="..\..\server\SaleRules.cs" Link="SaleRules.cs" />
     <Compile Include="..\..\server\StartingRoll.cs" Link="StartingRoll.cs" />
     <Compile Include="..\..\server\QuestTitles.cs" Link="QuestTitles.cs" />
     <Compile Include="..\..\server\CharacterAttributes.cs" Link="CharacterAttributes.cs" />

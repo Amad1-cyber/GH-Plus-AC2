@@ -56,7 +56,7 @@ internal sealed partial class GameServer
             { Log.Info($"World Craft land map: not written ({ex.Message}); the map shows placements only."); }
         });
         ReloadWorldCraft();
-        if (_craft.Climate.OverrideStartHour) _clockStart = _craft.Climate.StartHour / 24 * WorldClock.DayLength;
+        if (_craft.Climate.OverrideStartHour) _clockStart = WorldClock.ServerTimeAt(_craft.Climate.StartHour); // the hour the game draws (build 172)
     }
 
     /// <summary>

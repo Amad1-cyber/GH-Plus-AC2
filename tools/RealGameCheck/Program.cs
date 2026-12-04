@@ -41,14 +41,29 @@ if (!firstCheck)
 string Option(string name, string fallback) { var i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : fallback; }
 var serverExe = Path.GetFullPath(Option("--server", Path.Combine(project, "dist", "server", "MODAC2.Server.exe")));
 var game = Option("--game", @"C:\Program Files (x86)\Microsoft Games\Asheron's Call 2");
-var source = Path.GetFullPath(Option("--source", Path.Combine(project, "artifacts", "Remaster-Grade4-Client-1.0.00")));
-var sourceGrade = "original 2002";
-var sourceManifest = Path.Combine(source, "remaster-grade1.json");
-if (File.Exists(sourceManifest))
+// The grade a Remastery copy is at: its graphics-layer.json says (Grade 9 since 0.5.6; the folder keeps its older name), else
+// its remaster-grade1.json; 0 for a folder that is not a Remastery copy.
+static int GradeOf(string folder)
 {
-    try { using var gradeDoc = JsonDocument.Parse(File.ReadAllText(sourceManifest)); sourceGrade = $"Remastery Grade {gradeDoc.RootElement.GetProperty("grade").GetInt32()}"; }
-    catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException or KeyNotFoundException) { }
+    foreach (var marker in new[] { "graphics-layer.json", "remaster-grade1.json" })
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, marker)));
+            if (doc.RootElement.TryGetProperty("grade", out var g) && g.TryGetInt32(out var n)) return n;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { }
+    return 0;
 }
+// The game the check plays: --source, else this PC's highest-grade Remastery copy (your "use Grade 9 for all real-game checks",
+// 4 December 2026: the Player's Get Grade 9 copy), else the Grade 4 copy the checks used before.
+var remasteryCopies = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MOD-AC2S");
+var bestCopy = Directory.Exists(remasteryCopies)
+    ? Directory.EnumerateDirectories(remasteryCopies, "Remaster-*-Client-*")
+        .Where(f => File.Exists(Path.Combine(f, "ac2client.exe")) && !f.EndsWith("-verified", StringComparison.OrdinalIgnoreCase))
+        .OrderByDescending(GradeOf).FirstOrDefault()
+    : null;
+var source = Path.GetFullPath(Option("--source", bestCopy ?? Path.Combine(project, "artifacts", "Remaster-Grade4-Client-1.0.00")));
+var sourceGrade = GradeOf(source) is var copyGrade and > 0 ? $"Remastery Grade {copyGrade}" : "original 2002";
 // The check copy lives outside OneDrive (2.2 GB that OneDrive would otherwise upload, and while it did, the game waited on it).
 var copy = Path.GetFullPath(Option("--client", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MOD-AC2S", "RealGameCheck", "client")));
 var port = int.Parse(Option("--port", "9310"));
@@ -66,7 +81,8 @@ const string AllChecks = "title,start,caption,compass-toggle,levels,armsmongers,
     "dungeon,camps,tp-map,npc,vendor,shopwindow,armour,celebrate,trade,mining,skills,scenery,travel-loop,corpse,courier,escort,journey,group,shards,todo";
 // Not here: the Teleport window (@tp alone asks the launcher on this PC to open it, which would open over your own desktop), and
 // xp-probe (--only xp-probe: which story hooks float a number; answered 30 November: only a damage hook with a hit result, as a
-// heal "+N" with the game's own "You heal yourself" line).
+// heal "+N" with the game's own "You heal yourself" line), and worldcraft (--only worldcraft, 0.5.6 build 171: World Craft Grade 1's
+// person, sign, chest, item and hunt, placed round the start of the scratch world).
 var skip = Option("--skip", "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 var only = Option("--only", AllChecks).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Except(skip).ToArray();
 if (only.Any(check => check is "recall-walk" or "death-recover" or "body-journey") && !foregroundInput)
@@ -158,6 +174,16 @@ foreach (var file in Directory.EnumerateFiles(candidateDirectory))
 }
 foreach (var file in Directory.EnumerateFiles(Path.Combine(candidateDirectory, "content"), "*.json"))
     File.Copy(file, Path.Combine(scratchContent, Path.GetFileName(file)));
+// --start-hour H (0.5.6, the weather check): the scratch world's day starts at hour H (World Craft's start hour, 0-24), not
+// where the real clock has it; the game draws that hour's sky (12.0 to 14.4 is the 2002 shower's and the storm's window).
+if (double.TryParse(Option("--start-hour", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var startHour))
+{
+    var craftFile = Path.Combine(scratchContent, "world-craft.json");
+    var craft = CraftDocument.Load(craftFile);
+    craft.Climate.OverrideStartHour = true; craft.Climate.StartHour = startHour;
+    craft.Save(craftFile);
+    Say($"The scratch world's day starts at {startHour:0.##} h.");
+}
 var scratchExe = Path.Combine(scratchServer, Path.GetFileName(serverExe));
 var log = new List<string>(); var logFile = Path.Combine(evidence, "server.log");
 var server = new Process { StartInfo = new ProcessStartInfo(scratchExe) { UseShellExecute = false, CreateNoWindow = true,
@@ -502,7 +528,24 @@ if (only.Contains("amekin-absent") && Alive())
 // Speed, Will and Focus ... all players start with 1", "each level 5 attribute points are distributed randomly to what attribute is
 // dominant or lesser dominant" and "assessable in the Examine player screen"): Checker's attributes for the levels it has, three more
 // levels and their 15 points, what @attributes tells, and the Examine panel's own answer about Checker to a second player beside it --
-if (only.Contains("attributes") && Alive())
+// Since 0.4.93 attributes are off unless MODAC2_ATTRIBUTES=1 (your "if the 2002 version did not have attributes, disable the attributes"):
+// the scratch world inherits this program's environment, so the check looks for whichever the world was started with.
+var attributesOn = Environment.GetEnvironmentVariable("MODAC2_ATTRIBUTES") == "1";
+if (only.Contains("attributes") && Alive() && !attributesOn)
+{
+    EnsureAlive();
+    var asked = Mark(); As("@examine me");
+    var self = Tells(t => t.StartsWith($"Examine {Name}:"), asked, 5);
+    var listed = self is not null && Regex.IsMatch(self, @"\b(Strength|Intellect|Wisdom|Coordination|Endurance|Speed|Will|Focus) \d+");
+    asked = Mark(); As("@attributes");
+    var off = Tells(t => t.StartsWith("Attributes are not part of the 2002 game"), asked, 5);
+    Thread.Sleep(1000);
+    var picture = Shot("attributes-off");
+    Report("attributes", self is not null && !listed && off is not null ? "PASS" : "FAIL",
+        (self is null ? "@examine me did not answer" : listed ? "Checker's Examine lines list attributes, though they are off" : "Checker's Examine lines list no attributes") +
+        "; " + (off is null ? "@attributes did not say they are off" : $"@attributes: \"{off}\"") + " (the 2002 game has none; MODAC2_ATTRIBUTES=1 turns Kingsland's on)", picture);
+}
+if (only.Contains("attributes") && Alive() && attributesOn)
 {
     EnsureAlive();
     var parts = new List<string>(); var pictures = new List<string?>();
@@ -1360,16 +1403,18 @@ if (only.Contains("chest") && Alive())
     EnsureAlive(); As("@level 40"); Thread.Sleep(800); As("@calm 900");
     var parts = new List<string>(); var pictures = new List<string?>();
     var mark = Mark(); As("@goto chest");
-    var went = Tells(t => t.StartsWith("You travel to Tier"), mark, 10);
+    // The nearest chest: a Tier chest beside a warden or shard, or (since 0.4.77) an adventurer's cache by a camp, whichever is closer.
+    var went = Tells(t => t.StartsWith("You travel to Tier") || t.StartsWith("You travel to Adventurer's Cache"), mark, 10);
+    var chestName = went?.StartsWith("You travel to Tier") == true ? "Tier" : "Adventurer's Cache";
     var arrived = Arrived(mark);
     Thread.Sleep(6000); As("@calm 900"); Thread.Sleep(2000);
     pictures.Add(Shot("chest-seen"));
     parts.Add(went is null ? "no chest to travel to" : $"{went} The game drew the room{(Alive() ? " and kept running" : ", then stopped")}");
     if (Alive())
     {
-        var opened = Mark(); As("@use Tier");
-        var told = Tells(t => t.StartsWith("You open the Tier") || t.Contains("is empty"), opened, 8);
-        var window = Wait(l => l.Contains("opened the Tier"), opened, 8);
+        var opened = Mark(); As($"@use {chestName}");
+        var told = Tells(t => t.StartsWith($"You open the {chestName}") || t.Contains("is empty"), opened, 8);
+        var window = Wait(l => l.Contains($"opened the {chestName}"), opened, 8);
         Thread.Sleep(3000);
         pictures.Add(Shot("chest-open"));
         parts.Add(told ?? "the chest did not answer");
@@ -1384,6 +1429,127 @@ if (only.Contains("chest") && Alive())
     }
     Report("chest", went is not null && Alive() ? "LOOK" : "FAIL",
         string.Join("; ", parts) + ". The pictures should show the chest standing in its room, its loot window, then the room without the window" + CrashNote(), [.. pictures]);
+}
+
+// ---- World Craft Grade 1 (0.5.6 build 171: your "add grade 1 person creation; add grade 1 sign creation", "add item database grade 1",
+// "allow placement of items, after creature death, in chests and chest objects with items in it chosen" and the Grade 1 quest creation):
+// a World Craft document saved beside Arwic's start as the editor saves it (a person with a hunt, a sign, a beetle carrying a chosen item,
+// a chest of two chosen items, an item on the ground), taken up by the running world; the real game draws each, Checker uses each
+// (the dev aids @goto, @use, @attack and @loot stand in for the walk and the double-click) and the game is watched for a crash.
+// Not in the full tour (it changes the scratch world round the start): --only worldcraft.
+if (only.Contains("worldcraft") && Alive())
+{
+    EnsureAlive(); As("@level 20"); Thread.Sleep(800); As("@calm 900");
+    var parts = new List<string>(); var pictures = new List<string?>(); var failed = new List<string>();
+    var runtime = Path.Combine(scratchServer, "editor-runtime");
+    var craftFile = Path.Combine(scratchContent, "world-craft.json");
+    for (var i = 0; i < 150 && !(File.Exists(Path.Combine(runtime, "catalog.json")) && File.Exists(Path.Combine(runtime, "merchant-items.json"))); i++) Thread.Sleep(200);
+    var catalog = JsonSerializer.Deserialize<List<CraftActor>>(File.ReadAllText(Path.Combine(runtime, "catalog.json")))!;
+    var wares = JsonSerializer.Deserialize<CraftMerchantCatalog>(File.ReadAllText(Path.Combine(runtime, "merchant-items.json")))!;
+    var draught = wares.Items.First(p => p.Value == "Healing Draught");
+    CraftActor Place(CraftActor template, string id, string name, float x, float y)
+    {
+        var placed = CraftDocument.Clone(template);
+        placed.Id = id; placed.Name = name; placed.Cell = "75B90039"; placed.X = x; placed.Y = y; placed.Z = 126.5f;
+        return placed;
+    }
+    var person = Place(catalog.First(a => a.Kind == "NPC" && a.Cell.StartsWith("75B9")), "8140FC00000000C1", "Craftwright Guide", 144, 15);
+    person.Role = CraftPlacementRole.Person; person.MerchantStock = null;
+    person.Lines = ["World Craft placed me here. The beetle by the crossing is yours to hunt."];
+    var sign = Place(catalog.First(a => a.Kind == "Prop" && a.Name.Contains("sign", StringComparison.OrdinalIgnoreCase)), "8140FC00000000C2", "Craftwright Sign", 145, 17);
+    sign.Role = CraftPlacementRole.Sign; sign.Description = "Made in World Craft: follow the river to the east gate.";
+    var beetle = Place(catalog.First(a => a.Kind == "Enemy" && a.Name == "Cutter Beetle"), "8140FC00000000C3", "Cutter Beetle", 149, 15);
+    beetle.Health = 1; beetle.Perception = 0; beetle.Loot = [draught.Key];
+    var chest = Place(catalog.First(a => a.ChestTemplate), "8140FC00000000C4", "Craftwright Chest", 147, 17);
+    chest.Role = CraftPlacementRole.Chest; chest.Loot = [draught.Key, draught.Key];
+    var ground = new CraftActor { Id = "8140FC00000000C5", TemplateId = $"{draught.Key:X16}", Name = draught.Value, Kind = "Item",
+        Cell = "75B90039", X = 146, Y = 13, Z = 126.5f, Role = CraftPlacementRole.GroundItem };
+    var doc = CraftDocument.Load(craftFile);
+    doc.Actors.AddRange([person, sign, beetle, chest, ground]);
+    doc.Quests = [.. doc.Quests ?? [], new CraftQuest(CraftQuest.FirstId + 77, "Crossing Patrol", "Defeat the Cutter Beetle by the crossing.",
+        person.Id, beetle.TemplateId, 1, 1, 321, true, draught.Key)];
+    var applied = Mark();
+    doc.Save(craftFile);
+    var loaded = Wait(l => l.Contains("World craft: ") || l.Contains("World craft rejected"), applied, 20);
+    parts.Add(loaded is null ? "the world did not take up the document" : loaded[(loaded.IndexOf("World craft") )..]);
+    if (loaded is null || loaded.Contains("rejected")) failed.Add("document");
+    // A use by name (Checker brought beside it first when it is farther than a hand's reach), asked again until it is answered.
+    string? UseAuthored(string name, Func<string, bool> answered)
+    {
+        for (var i = 0; i < 4 && Alive(); i++)
+        {
+            var asked = Mark(); As($"@use {name}");
+            if (Tells(answered, asked, 4) is { } told) return told;
+            Thread.Sleep(1200);
+        }
+        return null;
+    }
+    if (Alive() && failed.Count == 0)
+    {
+        var mark = Mark(); As("@goto Craftwright Guide"); Arrived(mark);
+        Thread.Sleep(6000); As("@calm 900"); Thread.Sleep(1500);
+        pictures.Add(Shot("worldcraft-placed"));
+        var greeting = UseAuthored("Craftwright Guide", t => t.StartsWith("Hunt accepted: Crossing Patrol") || t.Contains("World Craft placed me here"));
+        parts.Add(greeting ?? "the person did not answer"); if (greeting is null) failed.Add("person");
+        if (greeting is not null && !greeting.StartsWith("Hunt accepted"))
+        {
+            var hunt = UseAuthored("Craftwright Guide", t => t.StartsWith("Hunt accepted: Crossing Patrol"));
+            parts.Add(hunt ?? "the person offered no hunt"); if (hunt is null) failed.Add("hunt offer");
+        }
+        Thread.Sleep(1500); pictures.Add(Shot("worldcraft-person"));
+        var read = UseAuthored("Craftwright Sign", t => t.StartsWith("Craftwright Sign:"));
+        parts.Add(read ?? "the sign could not be read"); if (read is null) failed.Add("sign");
+        var picked = UseAuthored("Healing Draught", t => t.StartsWith("Picked up Healing Draught"));
+        parts.Add(picked ?? "the item on the ground was not picked up"); if (picked is null) failed.Add("ground item");
+        Thread.Sleep(2000); pictures.Add(Shot("worldcraft-item-taken"));
+        var opened = UseAuthored("Craftwright Chest", t => t.StartsWith("You open the Craftwright Chest"));
+        parts.Add(opened ?? "the chest did not open"); if (opened is null) failed.Add("chest");
+        Thread.Sleep(2500); pictures.Add(Shot("worldcraft-chest-open"));
+        if (opened is not null && Alive())
+        {
+            var took = Mark(); As("@loot"); Thread.Sleep(2000); As("@loot");
+            var collected = Tells(t => t.StartsWith("Collected") || t.StartsWith("Loot collected"), took, 8);
+            parts.Add(collected ?? "nothing was taken from the chest"); if (collected is null) failed.Add("chest loot");
+            Thread.Sleep(2000);
+        }
+        if (Alive())
+        {
+            var fight = Mark(); As("@attack Cutter Beetle");
+            var counted = Tells(t => t.StartsWith("Crossing Patrol: 1/1"), fight, 25);
+            parts.Add(counted ?? "the beetle's defeat did not count for the hunt"); if (counted is null) failed.Add("hunt kill");
+            Thread.Sleep(2500); As("@calm 900"); pictures.Add(Shot("worldcraft-beetle-defeated"));
+            var took = Mark(); As("@loot"); Thread.Sleep(2000); As("@loot");
+            var dropped = Tells(t => t.StartsWith("Collected") || t.StartsWith("Loot collected"), took, 8);
+            parts.Add(dropped ?? "nothing was taken from the beetle"); if (dropped is null) failed.Add("beetle loot");
+            var paid = UseAuthored("Craftwright Guide", t => t.StartsWith("Hunt complete: Crossing Patrol"));
+            parts.Add(paid ?? "the hunt was not handed in"); if (paid is null) failed.Add("hand-in");
+            var again = UseAuthored("Craftwright Guide", t => t.Contains("Crossing Patrol; it is given once"));
+            parts.Add(again ?? "a second hand-in was not refused"); if (again is null) failed.Add("once");
+            Thread.Sleep(1500); pictures.Add(Shot("worldcraft-handed-in"));
+        }
+    }
+    Report("worldcraft", failed.Count == 0 && Alive() ? "LOOK" : "FAIL",
+        string.Join("; ", parts) + (failed.Count > 0 ? $". Failed: {string.Join(", ", failed)}" : "") +
+        ". The pictures should show a person, a sign, a chest, a healing draught on the ground and a beetle beside Arwic's start, then the chest's loot window" +
+        CrashNote(), [.. pictures]);
+}
+
+// ---- dynamic weather (0.5.6, your "Both in 1.0.00"): a copy given weather by `Remaster weather` (--client COPY --no-mirror) and a
+// world started at a chosen hour (--start-hour): Checker on open land at Arwic, three pictures 20 s apart. With a storm-only copy and
+// --start-hour 12.6 they should show rain and dark fog closing in; the original copy at the same hour shows the 2002 day (50% a shower).
+// Not in the full tour: --only weather.
+if (only.Contains("weather") && Alive())
+{
+    EnsureAlive(); As("@calm 900");
+    var pictures = new List<string?>();
+    var mark = Mark(); As("@start"); Arrived(mark);
+    Thread.Sleep(8000); As("@calm 900");
+    for (var i = 1; i <= 3 && Alive(); i++) { pictures.Add(Shot($"weather-{i}")); if (i < 3) Thread.Sleep(20000); }
+    string clock; lock (log) clock = log.FirstOrDefault(l => l.Contains("World clock:")) ?? "the world clock line was not logged";
+    var sky = File.Exists(Path.Combine(copy, "remaster-grade1.json")) && File.ReadAllText(Path.Combine(copy, "remaster-grade1.json")).Contains("\"weather\"")
+        ? "this copy has dynamic weather (its manifest's weather entry)" : "this copy has the 2002 sky list";
+    Report("weather", Alive() ? "LOOK" : "FAIL",
+        $"{(clock.IndexOf("World clock:") is var at and >= 0 ? clock[at..] : clock)}; {sky}. The pictures are 20 s apart on open land at Arwic{CrashNote()}", [.. pictures]);
 }
 
 // ---- the shop window (0.4.74, your "when shopping a dialog window appears of box square enable buying with pyreals or selling for
@@ -1916,11 +2082,16 @@ if (only.Contains("pursuit") && Alive())
     // Then far away: out of its sight it must stop at once.
     var gone = Mark(); Host($"teleport {Name} to Arwic"); Arrived(gone);
     Thread.Sleep(20000);
-    var after = Told(gone).Count(t => t.Contains("hits you") || t.Contains("misses you"));
+    // Only the hunter's own blows count: Arwic can be under a world event's raid (4 December 2026: the Beetle Tide's Cutter Beetles
+    // struck Checker there, and the old count took them for the Opor Nefane following it).
+    var said = first is null ? "" : first[(first.IndexOf(ChatTo) + ChatTo.Length)..];
+    var hunter = Regex.Match(said, @"^(.+?) (?:critically )?(?:hits|misses) you").Groups[1].Value;
+    var after = hunter.Length == 0 ? 0 : Told(gone).Count(t => t.StartsWith(hunter + " ") && (t.Contains("hits you") || t.Contains("misses you")));
+    var others = Told(gone).Count(t => (t.Contains("hits you") || t.Contains("misses you")) && (hunter.Length == 0 || !t.StartsWith(hunter + " ")));
     var ok = first is not null && grace >= 9.5 && after == 0 && Alive();
     Report("pursuit", ok ? "PASS" : first is null ? "LOOK" : "FAIL",
         $"{(first is null ? "no blow came within 30 s of arriving" : $"the first blow came {grace:0.0} s after arriving (the grace is 10 s)")}; " +
-        $"{after} blow(s) in the 20 s after going away to Arwic (none expected). Through walls is still to see", Shot("pursuit"));
+        $"{after} blow(s) by the {(hunter.Length > 0 ? hunter : "hunter")} in the 20 s after going away to Arwic (none expected){(others > 0 ? $"; {others} by others there (a raid on Arwic, say)" : "")}. Through walls is still to see", Shot("pursuit"));
 }
 
 // ---- a wounded creature turns and flees (the checklist: "the stance, the taunt and the flight as you see them") ---------------------

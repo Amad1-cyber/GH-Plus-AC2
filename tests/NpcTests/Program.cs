@@ -739,6 +739,8 @@ if (Environment.GetEnvironmentVariable("MODAC2_DIAG_SIGHT") is { Length: > 0 } s
 }
 GlyphChecks.Run(world, portal, Check);
 CraftingChecks.Run(world, portal, Check);
+HarmfulEffectChecks.Run(world, Check);
+ProfessionChecks.Run(world, Check);
 // Scene refresh uses the spatial index, so removing the Arwic crowd must clear both views of the population.
 StartArea.Load(Path.Combine(AppContext.BaseDirectory, "content", "start-area.json"));
 var atStart = world.Near(StartArea.Spawn, StartArea.Metres, sight: true).ToList();

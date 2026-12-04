@@ -87,6 +87,26 @@ internal static class PvpScenario
         a.Drain(); Say(a, "@territories");
         Check(Wait(() => Heard(a, "the Crownless Field: held by the Shadow.")), $"@territories says who holds it ({First(a, "Crownless")})");
 
+        // ---- the other two forts, and the holders' reward (build 176: the 1.0.00 list's "the recurring hold reward and the other two
+        // forts were outside this run") ------------------------------------------------------------------------------------------------
+        foreach (var (zone, word) in new[] { ("the Hallward Steppe", "Hallward"), ("the Kingsway Crossing", "Kingsway") })
+        {
+            a.Drain(); b.Drain();
+            Say(a, $"@goto {word}"); Say(b, $"@goto {word}");
+            bool There(ReplayClient c) => Heard(c, $"You travel to {zone}") || Heard(c, $"You travel to Fort Stone of {zone}");
+            Check(Wait(() => There(a) && There(b)), $"both go to {zone} ({First(a, "You travel to")})");
+            Settle(2.0);
+            Check(Wait(() => Heard(a, $"[Kingsland] The Shadow has taken {zone}!"), 75), $"holding {zone} alone for its claim time, the Shadow takes it");
+            Check(Wait(() => Heard(a, $"Kingdom Points (your kingdom took {zone})") && Heard(b, $"Kingdom Points (your kingdom took {zone})")),
+                $"both members receive {zone}'s capture Kingdom Points");
+        }
+        a.Drain(); b.Drain(); Say(a, "@holdnow");
+        var zones = new[] { "the Crownless Field", "the Hallward Steppe", "the Kingsway Crossing" };
+        Check(Wait(() => zones.All(z => Heard(a, $"Kingdom Points (your kingdom holds {z})") && Heard(b, $"Kingdom Points (your kingdom holds {z})")), 10),
+            $"the holders' recurring reward pays each member for each of the three territories ({string.Join(" | ", Wire.Chats(a.Inbox).Where(t => t.Contains("holds")).Take(3))})");
+        a.Drain(); Say(a, "@territories");
+        Check(Wait(() => zones.All(z => Heard(a, $"{z}: held by the Shadow."))), $"@territories says the Shadow holds all three ({First(a, "held by")})");
+
         foreach (var (c, id) in new[] { (a, idA), (b, idB) })
         {
             c.Drain(); c.LeaveWorld(); Settle(1.0); c.Drain();
@@ -121,6 +141,8 @@ internal static class PvpScenario
         Say("@territories");
         Check(client.WaitFor(() => Heard("the Crownless Field: held by the Shadow."), 4),
             "the restarted server retains Crownless Field ownership");
+        Check(Heard("the Hallward Steppe: held by the Shadow.") && Heard("the Kingsway Crossing: held by the Shadow."),
+            "and the Hallward Steppe's and the Kingsway Crossing's (build 176)");
         Say("@forts");
         Check(client.WaitFor(() => Heard("the Crownless Field: held by the Shadow; its fort stone"), 4),
             "the restored territory has a fort stone listed for the Shadow");

@@ -16,7 +16,9 @@ internal static class ProfessionRules
     {
         if (candidate.NativeSpecies != 0 && candidate.NativeSpecies != species) return "Your species cannot learn this skill.";
         if (candidate.Profession.Length == 0) return null;
-        var other = trained.FirstOrDefault(s => s.Profession.Length > 0 && s.Profession != candidate.Profession);
+        // Regardless of case (build 174): the 2002 scripts spell the Tumerok Hivekeeper's adept "Hivekeeper" and its twenty skills
+        // "HiveKeeper", and an exact comparison told a Hivekeeper Adept they already followed another profession.
+        var other = trained.FirstOrDefault(s => s.Profession.Length > 0 && !string.Equals(s.Profession, candidate.Profession, StringComparison.OrdinalIgnoreCase));
         return other is null ? null : $"You already follow {other.Profession}; untrain its profession skills before choosing {candidate.Profession}.";
     }
 }

@@ -14,7 +14,8 @@ internal sealed partial class GameServer
     private float AttackInterval(SavedCharacter character) =>
         (float)(CraftWeaponSeconds(MainHand(character)) / Math.Clamp(SkillEffect.Modify(character.Effects, 0x30129, 1), 0.1, 5)
                 / (1 + CraftGearBonus(character, 0x40263) / 100)
-                * CharacterAttributes.PaceFactor(character.Attributes)); // Speed (0.4.69)
+                * CharacterAttributes.PaceFactor(character.Attributes) // Speed (0.4.69)
+                * SkillEffect.Factor(character.Effects, SkillEffect.WeaponSpeed)); // Leaden Weapon (build 172)
 
     private static double CraftWeaponSeconds(SavedItem? weapon) => Weapons.Seconds(weapon) / (1 + (weapon?.ItemBonus(0x40259) ?? 0) / 100);
 

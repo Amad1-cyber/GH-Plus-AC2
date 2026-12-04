@@ -244,7 +244,28 @@ Check(TunnelLink.FindQuickTunnelUrl("visit https://example.com/trycloudflare.com
         "a restarted server shows the same hour as one that kept running");
     Check(MODAC2.Server.WorldClock.StartAt(start) is >= 0 and < Day && MODAC2.Server.WorldClock.StartAt(epoch.AddSeconds(-50)) is var before && Math.Abs(before - (Day - 50)) < 0.001,
         "the starting time stays below one game day (as small as before), also for dates before the counting date");
-    Check(MODAC2.Server.WorldClock.Describe(Day / 2) == "12:00 of the world's day (122 real minutes long)", "the log names the hour on a 24-hour face");
+    Check(MODAC2.Server.WorldClock.Describe(Day / 2) == "03:59 of the world's day (122 real minutes long)", "the log names the hour on a 24-hour face");
+    // Build 172: the game adds the GameTime record's zero time (4,893 s) before taking the hour, so server time 0 is 16:00 and
+    // World Craft's start hour is turned into the server time at which the game draws that hour.
+    Check(MODAC2.Server.WorldClock.Describe(0) == "15:59 of the world's day (122 real minutes long)" &&
+          MODAC2.Server.WorldClock.Describe(MODAC2.Server.WorldClock.ServerTimeAt(12)) == "12:00 of the world's day (122 real minutes long)" &&
+          Math.Abs(MODAC2.Server.WorldClock.DayFraction(MODAC2.Server.WorldClock.ServerTimeAt(12.6)) - 0.525) < 1e-9 &&
+          MODAC2.Server.WorldClock.ServerTimeAt(0) is >= 0 and < Day,
+        "the hour follows the game's calendar: server time 0 is 15:59, and a start hour of 12 is drawn as noon");
+    // The level cap is 150, the table's last level (your "change level cap back to 150", 4 December 2026).
+    Check(MODAC2.Server.PlayerProgression.ForExperience(ulong.MaxValue).Number == 150 && MODAC2.Server.PlayerProgression.Last.Number == 150 &&
+          MODAC2.Server.PlayerProgression.ForExperience(MODAC2.Server.PlayerProgression.ForNumber(150).Experience).Number == 150 &&
+          MODAC2.Server.PlayerProgression.ForExperience(MODAC2.Server.PlayerProgression.ForNumber(150).Experience - 1).Number == 149 &&
+          MODAC2.Server.PlayerProgression.ForExperience(MODAC2.Server.PlayerProgression.ForNumber(51).Experience).Number == 51,
+        "experience reaches every level to 150, the cap (@maxlevel's level too), and no further");
+    // Build 174: what a vendor pays (SaleRules.cs): half its own price, else a quarter of the lowest price anywhere, else gear by grade.
+    Check(MODAC2.Server.SaleRules.Price(10, 40, true, 3, 8) == 5 && MODAC2.Server.SaleRules.Price(null, 40, true, 3, 8) == 10 &&
+          MODAC2.Server.SaleRules.Price(null, 3, false, 0, 8) == 1 && MODAC2.Server.SaleRules.Price(null, null, true, 0, 8) == 3 &&
+          MODAC2.Server.SaleRules.Price(null, null, true, 5, 8) == 13 && MODAC2.Server.SaleRules.Price(null, null, true, 40, 8) == 19 &&
+          MODAC2.Server.SaleRules.Price(null, null, false, 0, 8) == 1 && MODAC2.Server.SaleRules.Price(1, null, true, 0, 8) == 3,
+        "a vendor pays half its own price, else a quarter of the lowest price asked anywhere, else 3 + 2 a treasure grade for gear (at most grade 8), else 1");
+    Check(Enumerable.Range(1, 2000).All(ask => MODAC2.Server.SaleRules.Price(ask, ask, true, 8, 8) <= ask && MODAC2.Server.SaleRules.Price(null, ask, true, 8, 8) <= ask),
+        "no sale pays more than a vendor asks for the same item (buying to sell back never gains)");
 }
 
 // ---- Kingsland's armour rule and the species an item's own text names ------------------------------------------------

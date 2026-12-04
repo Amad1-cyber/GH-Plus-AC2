@@ -41,7 +41,9 @@ internal sealed record SkillEffect(uint Record, EffectKind Kind, uint Vital, boo
     private StatScale[] Scales { get; init; } = [];
     public bool Multiplicative { get; init; }
     public uint Type { get; init; }
-    public static bool ImplementedStat(uint stat) => stat is 0x40107 or 0x40108 or 0x40125 or 0x40128 or
+    // 0x40259 Weapon_Speed (Leaden Weapon), 0x40261 VigorCost (Imbalance), 0x40262 ArmorLevel (Tattercoat): build 172.
+    public const uint WeaponSpeed = 0x40259, VigorCost = 0x40261, ArmorLevel = 0x40262;
+    public static bool ImplementedStat(uint stat) => stat is 0x40107 or 0x40108 or 0x40125 or 0x40128 or WeaponSpeed or VigorCost or ArmorLevel or
         0x30106 or 0x30107 or 0x3010B or 0x3010C or 0x30129 or 0x301F5 or
         0x800001 or 0x800002 or 0x800007 or 0x800008 or 0x80000C or 0x80000D;
     public const uint StunClass = 0x37;
@@ -96,6 +98,7 @@ internal sealed record SkillEffect(uint Record, EffectKind Kind, uint Vital, boo
         if (members.Count == 0) return null;
         var w = members[0].Fields;
         if (w.Length == 34 && ReadMovement(record, members, w) is { } movement) return movement;
+        if (w.Length == 34 && ReadStatList(record, members, w) is { } listed) return listed;
         if (Read(record, w) is { } vital) return vital;
         if (w.Length != 38) return null;
         float F(int i) => BitConverter.UInt32BitsToSingle(w[i]);
@@ -115,6 +118,43 @@ internal sealed record SkillEffect(uint Record, EffectKind Kind, uint Vital, boo
     }
 
     // Installed movement effects point to a stat list and a matching list of numeric effects with their own values.
+    /// <summary>
+    /// A parent with a list of stats and one numeric child per stat, like the movement effects but on other stats this server
+    /// works (build 172: Ataxia and Fling Sand lower three skill ratings by 10 at rank 1 to 200 at rank 50). Every child adds
+    /// (modes 5, 6) or every child multiplies (modes 9, 10); a list mixing them, or naming a stat not worked here, is left out.
+    /// </summary>
+    private static SkillEffect? ReadStatList(uint record, IReadOnlyList<WStateMember> members, uint[] w)
+    {
+        uint[] List(uint id) => members.FirstOrDefault(m => m.Id == id)?.Native ?? [];
+        static float F(uint value) => BitConverter.UInt32BitsToSingle(value);
+        var stats = List(w[29]);
+        var entries = List(w[33]);
+        if (stats.Length < 2 || stats[0] != stats.Length - 1 || entries.Length != stats.Length || entries[0] != stats[0] ||
+            !stats[1..].All(ImplementedStat) || F(w[30]) is not (> 0 and <= 3600)) return null;
+        var scales = new List<StatScale>();
+        bool? multiplicative = null;
+        for (var i = 1; i < stats.Length; i++)
+        {
+            var fields = members.FirstOrDefault(m => m.Id == entries[i] && m.Package == 0x15E)?.Fields;
+            if (fields is not { Length: 38 } || (fields[3] & 0x1F) is not (5 or 6 or 9 or 10) ||
+                !List(fields[29]).SequenceEqual(new uint[] { 1, stats[i] })) return null;
+            var times = (fields[3] & 8) != 0;
+            if (multiplicative is { } kind && kind != times) return null;
+            multiplicative = times;
+            var (lowLevel, lowValue, highLevel, highValue) = (F(fields[37]), F(fields[34]), F(fields[36]), F(fields[33]));
+            if (!(lowLevel >= 0 && lowLevel <= highLevel && highLevel <= 10_000 && float.IsFinite(lowValue) && float.IsFinite(highValue) &&
+                  Math.Abs(lowValue) <= 10_000 && Math.Abs(highValue) <= 10_000)) return null;
+            scales.Add(new StatScale(stats[i], lowLevel, lowValue, highLevel, highValue));
+        }
+        return new SkillEffect(record, w[32] == StunClass ? EffectKind.Stun : EffectKind.Modifier, 0,
+            (w[10] & HarmfulFlag) != 0, F(w[30]), 0, 0, 0, 0, 0, w[32])
+            { Stats = stats[1..], Multiplicative = multiplicative == true, Scales = scales.ToArray(), Type = w[0] };
+    }
+
+    /// <summary>A multiplier of a stat the effects scale (1 with none): Weapon_Speed, VigorCost or ArmorLevel (build 172).</summary>
+    public static double Factor(IEnumerable<ActiveEffect> effects, uint stat, double low = 0.2, double high = 5) =>
+        Math.Clamp(Modify(effects, stat, 1), low, high);
+
     // The parent sets the duration and class. A child uses the same pair layout as a standalone numeric modifier.
     private static SkillEffect? ReadMovement(uint record, IReadOnlyList<WStateMember> members, uint[] w)
     {
@@ -169,7 +209,7 @@ internal sealed record SkillEffect(uint Record, EffectKind Kind, uint Vital, boo
 
     /// <summary>Incoming damage multiplier on a creature from <c>NaturalArmor</c> (0x40125) curses or buffs (up to 2x).</summary>
     public static double VulnerabilityFactor(IEnumerable<ActiveEffect> effects) =>
-        100.0 / Math.Clamp(Modify(effects, 0x40125, 100), 50, 200);
+        100.0 / Math.Clamp(Modify(effects, 0x40125, 100) * Factor(effects, ArmorLevel, 0.25, 4), 50, 200);
 
     /// <summary>The records a skill's list member names: its raw words <c>[count][member ids]</c>, each member a reference.</summary>
     public static uint[] ListRecords(IReadOnlyList<WStateMember> members, uint listMember)

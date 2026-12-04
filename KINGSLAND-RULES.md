@@ -209,7 +209,7 @@ A starting weapon's 1 to 2 is not changed by them. `@attributes` tells them; the
 ## The Arwic start, allegiance and quest titles (0.4.94)
 
 - **The start area** (`server/StartArea.cs`, `content/start-area.json`): the 160 m round the first spawn at Arwic has none of Kingsland's own crafting objects: no Crafting Hall (four Hall Forges, the Acid Spring and Lumber Camp by them), no Communal Forge beside its vendors; the forges of the other towns and the mining stones beside the camps stay. `MODAC2_START_AREA_OBJECTS=1` builds them (the tests). The lifestone added there at 0.4.67 is removed (`content/lifestones.json` "removed": characters bound where it stood are bound beside the nearest one left); Mijeeko and her hunt are out of update 1.
-- **@maxlevel** (GM mode only, `GameMasterGameplay.cs`): the level table's last level, 150, with every level's skill credits and maximums.
+- **@maxlevel** (GM mode only, `GameMasterGameplay.cs`): the maximum level, 150, with every level's skill credits and maximums.
 - **Allegiance in the game's window** (`SocietyGameplay.cs`): SwearAllegiance, AcceptVassal, DeclineVassal and BreakAllegiance (0x8203000A, 0x8203001C, 0x82030029, 0x82030009) do what `@swear`, `@patron` and `@break` do; the patron's game is sent its Accept and Decline dialog (RequestVassal 0x8203002F), both games Patron_SwearDone (0x8203002D) and Vassal_SwearDone (0x82030033). An oath may be offered from 30 m.
 - **Quest titles** (`server/QuestTitles.cs`): the Quest window's title line holds 11.9 ems of its type (Times Bold widths); the journal is sent each title shortened to fit (the "(in Kingsland: ...)" note, the small words after the first, what comes before a colon, then three dots), and the full title is the first line of the text.
 - **Quest audit** (`server/QuestAudit.cs`): `MODAC2_QUEST_AUDIT=file.tsv` writes every quest, where its people and creatures stand, its journal title and what is wrong.
@@ -276,7 +276,16 @@ game is told the size at every login.
 
 ## Progression and rewards
 
+- **The level cap is 150** (`PlayerProgression.MaximumLevel`), the last level of the table Kingsland uses (a later retail
+  database's, through Pyrealium), by your choice of 4 December 2026 ("let people progress until data is separately updated
+  with the expansion"). The 2002 content itself goes no higher than level 50 (recipes and treasure "Level 50", the highest
+  vault "Level 42+"): players keep progressing past it, and the content for the higher levels comes with the expansion's
+  data, added separately. Candidates 173 and 174 capped levels at 50 for a time; neither was published.
 - Skill raising, credits and invested experience follow the installed tables. Untraining returns what was invested.
+- **Quest windows and effects (build 176):** a quest's offer, its hand-in and a sign's words also open the 2002 game's own message
+  window (DisplayMessage 0x82120024, an OK window; `@windows off` keeps them to chat), and the game's own quest effects play on the
+  character: QuestBestow when it is given, QuestAdvance at each step, QuestComplete at the hand-in (the player body's effect table
+  0x1E000057). The 2002 client has no general yes/no window, so choices stay in chat (`@reply`, double-clicks).
 - **Quests:** at most 12 at once. Rewards are fixed per quest, and quests marked "given once" can be done once. Courier
   routes and incursions are Kingsland's own authored content, not recovered retail quests.
 - **Loot:** creatures drop from the observed tables, plus graded items from the installed catalog (8 grades). The captured
@@ -292,11 +301,22 @@ game is told the size at every login.
   unit. Gathered quality stacks separately and adds to any purity earned through refining. The bonus applies to recipe
   requirements expressed as material rating.
 
+## Buying and selling (build 174)
+
+- **Buying:** what each vendor asks comes from the 2002 store records (in pyreals; Kingsland's chat says "gold"). Kingsland's
+  own wares (consumables, death sigils, tools, the holy and unholy arms) have Kingsland's prices.
+- **Selling:** the 2002 data holds no item value and no vendor rate (its 1,719 quality records have none: they were
+  Turbine's server data), so a vendor pays, for each piece (`server/SaleRules.cs`, the same in the shop window and on the
+  money bag): half what that vendor asks for the same item; otherwise a quarter of the lowest price any vendor of the world
+  asks; otherwise, for gear, 3 and 2 more for each treasure grade; otherwise 1. Heads, body parts and trophies keep their own
+  prices (below). No sale pays more than a vendor asks, so buying to sell back never gains. Attuned gear and quest items are
+  not sold.
+
 ## Where retail behaviour is unavailable
 
 These are not in the 2002 data, so Kingsland either uses the rules above or leaves them out:
 - the retail hit, damage and defence formulas;
-- retail loot odds;
+- retail loot odds and what vendors paid for items (see Buying and selling);
 - armour values;
 - the vitae rate;
 - summoned pets (not part of this client's supported set);
@@ -311,6 +331,31 @@ These are not in the 2002 data, so Kingsland either uses the rules above or leav
 - **Movement effects** (build 166). The installed skill records provide separate velocity and acceleration scales by skill
   rank. Player skills such as Sprint send both scales to the game, and the server restores normal movement when the effect
   ends. A snared enemy takes shorter steps. A rooted enemy stays in place and can still strike a target in range.
+- **Weapon speed, armour and vigor cost** (build 172), each read from its own installed record and lasting 60 seconds:
+  **Leaden Weapon** multiplies the time between the target's blows by 1.2 at rank 1 to 2.0 at rank 50 (a creature's
+  2-second blow, a player's weapon pace); **Tattercoat** multiplies the target's armour by 0.9 to 0.4 (a creature takes
+  up to twice the damage, as with the natural-armour curse); **Imbalance** multiplies the target's skill vigor costs by
+  1.2 to 2.1. Each factor is held between 0.2 and 5 (armour between 0.25 and 4).
+- **Skill lists** (build 172): **Ataxia** and **Fling Sand** lower three skill ratings by 10 at rank 1 to 200 at rank 50
+  (Ataxia 60 s, Fling Sand 30 s); the same reader now also applies three helpful lists the server had skipped: **Clear
+  Minds** (+10 to +100 for 10 minutes), **Honed Control** (+20 to +200 for 2 minutes) and **Protecting the Flock** (the
+  three defence ratings, +10 to +100 for 5 minutes).
+- **What is left out, and why.** Of the 527 effects the 720 player-trainable skills put on a target, 176 harmful ones are
+  applied. Most of the other harmful ones (Deep Wound, Cripple, Crush, Gore, Confuse, Daze, Blood Feast and 90 more) are,
+  in the installed records, the effect class's default numbers and nothing else: 30 seconds, no stat, no magnitude. What
+  they did was Turbine's server script, which the 2002 client's files do not hold, so Kingsland does not invent it; NpcTests
+  counts the applied ones so a change shows.
+
+## Day, night and weather (build 172)
+
+- **The clock.** A game day is 7,347 seconds (about 2 h 2 min), from the 2002 calendar (GameTime 0x35000000). The game adds
+  the calendar's zero time, 4,893 seconds, before it takes the hour, so server time 0 is 16:00; the server's log and World
+  Craft's start hour count it (`WorldClock.ZeroTime`). The hour carries on across restarts, following the real clock.
+- **Weather is the game's own.** Each day the 2002 game takes one sky from its list: in the installed data a day with a
+  shower round noon (12:00 to 14:24, fog closing to 250 m) and a clear day, half each. Kingsland leaves that list as it is.
+  A world author can give a Remastery copy more weather with World Craft (Climate > Dynamic weather): morning mist, a drizzly
+  afternoon and a midday storm, with a weight for each kind of day. Players see it only with the same edited game copy; the
+  server sends no weather.
 
 ## World Craft regions
 
@@ -330,3 +375,4 @@ These are not in the 2002 data, so Kingsland either uses the rules above or leav
 Kingsland `1.0.00` targets a complete, stable *Asheron's Call 2: Fallen Kings* world for the **installed 2002 client (`2.0.20.6330`)**:
 - **In scope:** 2002 combat, skills, effects, loot, shops (`ShopWindowGameplay`), crafting bench (`CraftBenchWindow`), quests/retold & wiki quests, dungeons, kingdoms (from level 10), fellowships, allegiance (`Social > Allegiance` presence & XP up), Messenger & friends list (`Player`), LAN + Cloudflare tunnel hosting, World Craft editor, and optional local Remastery (up to Grade 9 meadow ground cover).
 - **Explicitly deferred beyond `1.0.00`:** later-client systems (`mount` riding, Hero system, Craft 2.0 Spellbinding), rollout of a modified terrain archive on Kingsland, and multi-server scaling.
+- **Decided on 4 December 2026 (your answers):** also after `1.0.00`, and out of the release checklist's count: summoned pets, 24/7 hosting without the host PC, the cloud image and its restore check, a later-compatible client path, Grade 3-style graphics and editor targets, more content after the stable core, and scaling. No code signing for `1.0.00`. **In `1.0.00`:** World Craft's land editing for Server Tool worlds (a separate `cell_1.dat` that the world's server and players share; Kingsland's own land unchanged) and **dynamic weather**, limited to what the 2002 client's sky, fog, rain and wind can show.

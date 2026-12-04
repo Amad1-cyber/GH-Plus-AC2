@@ -3,6 +3,24 @@
 Every release's note, newest first: the notes the Player shows in its What's new window.
 They name Mod-AC2's own world, Kingsland at www.mod-ac2.net; GH+ AC2 has the same server, tools and Player.
 
+## Version 0.5.6, build 176 (2026-12-04)
+
+**Quest windows and sounds, all three forts, sturdier loot**
+
+When a person gives you a quest, their words and the quest now open in the game's own message window, with the 2002 game's own quest sound and light; so does the reward when you hand it in, and a sign's words when you read it. Everything is still in the chat, and @windows off keeps it there. The holders of a contested territory keep earning their Kingdom Points every ten minutes, and all three forts (the Crownless Field, the Hallward Steppe and the Kingsway Crossing) can be taken and are kept across restarts. Taking loot into a full pack is refused cleanly and moves nothing, and two players reaching for the same dropped item at once can never both get it.
+
+## Version 0.5.6, build 175 (published 2026-12-04)
+
+**Remastery Grade 9 named in the game's Options, fairer selling, Hivekeepers fixed, dynamic weather in World Craft, the world's hour fixed, more skill debuffs**
+
+The game's own Options window (Client > Graphics Options) now names Remastery Grade 9 on a Grade 9 copy; it still said the grade the copy was first made with. The Player puts that right at the next Play. World Craft can now give a world's game copy dynamic weather: beside the 2002 game's own midday shower and clear day it adds a morning of mist, a drizzly afternoon and a midday storm, and you choose how often each kind of day comes (Climate > Dynamic weather). The game itself picks each day's sky from that list, as it always did. The world's hour is now the hour the game shows: the 2002 calendar starts its day partway through, so the hour in the server's log and World Craft's start hour were 16 hours off (a world started at noon showed the night sky). In the world, five skills that did nothing to their target now work with the numbers in the game's own records: Leaden Weapon slows the target's blows (up to twice as slow), Tattercoat strips its armour (up to twice the damage gets through), Imbalance makes its skills cost more vigor, and Ataxia and Fling Sand lower three of its skill ratings. Three helpful skills that did nothing now work too: Clear Minds, Honed Control and Protecting the Flock raise their skill ratings for a while. Selling is fairer and the same everywhere: a vendor pays half its own price for something it sells, otherwise a quarter of the lowest price any vendor asks, otherwise 3 gold for gear and 2 more for each treasure grade (before, any gear sold on the money bag fetched 3 gold); no sale ever pays more than a vendor asks. A Tumerok Hivekeeper can now train the profession's skills beside the Hivekeeper Adept: the game's data spells the profession two ways, and the server took them for two professions.
+
+## Version 0.5.6, build 171 (published 2026-12-04)
+
+**World Craft Grade 1 (people, signs, quests, items, chests, land), skill movement effects, world regions**
+
+World Craft is now Grade 1. Its 3D view draws the world's textured land, the game's own grass and scenery and its buildings, from the installed game or a Remastery copy, with the game's sounds and an ambience switch. Create places a person with a greeting or a sign with a message; players double-click to talk or read. Quests gives a placed person a hunt: the creature, how many, the minimum level, the experience, an optional item, and whether it can be repeated; it is handed in to that person. Items searches the world's item definitions by name or number, and Place item sets one on the ground for a nearby player to take. Place chest and Edit loot choose up to eight exact items for a chest (for its first opener) or for a creature's corpse (for the player who won it). Portals can be given new destinations, merchants their own stock, and areas of the world their own rules: a message on entry, an invisible wall, a safe zone, a deadly zone or a PvP area. New world and Land shape the ground: raise, lower, level, smooth, paint and restore, with the game's own terrain textures and flat, hill and valley presets, and Export cell archive writes the land to a separate copy of the game. Connection shows what the world's server is doing and checks a Server Tool world's LAN or WAN address. In the world: skills that slow, root or speed up now use the speed and acceleration values in the game's own skill records, and mining and woodcutting give materials of varying quality.
+
 ## Version 0.5.6, build 164 (published 2026-12-04)
 
 **Inventory figure lit, Remastery Grade 9, the Server Tool's WAN check**

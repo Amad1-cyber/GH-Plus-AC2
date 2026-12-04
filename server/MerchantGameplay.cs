@@ -22,9 +22,23 @@ internal readonly record struct SellRequest(ulong Owner, ulong Item, uint Ordina
 
 internal sealed partial class GameServer
 {
-    // Authored prototype buyback, matching the bounded equipment policy documented by Pyrealium.
-    // This is not a recovered 2002 merchant price table.
-    private const uint EquipmentBuybackGold = 3;
+    // What a vendor pays: SaleRules.cs (build 174; before, 3 gold for any piece of equipment).
+    private Dictionary<uint, double>? _lowestAsk;
+
+    /// <summary>The lowest price any vendor asks for an item of this entity (null: no vendor sells it).</summary>
+    private double? LowestAsk(uint entity)
+    {
+        if (_world is null) return null;
+        _lowestAsk ??= _world.Population.Actors.Values.Where(a => a.IsNpc).SelectMany(a => a.StoreOffers)
+            .Where(o => o.Price >= 1 && double.IsFinite(o.Price))
+            .Select(o => (Entity: _world.Population.ItemTemplates.TryGetValue(o.Definition, out var t) ? t.Entity : o.Definition, o.Price))
+            .GroupBy(o => o.Entity).ToDictionary(g => g.Key, g => g.Min(o => o.Price));
+        return _lowestAsk.TryGetValue(entity, out var price) ? price : null;
+    }
+
+    /// <summary>The gold (pyreals) a vendor pays for one item (SaleRules.cs).</summary>
+    internal uint SalePrice(SavedItem item) =>
+        SaleRules.Price(null, LowestAsk(item.Entity), (item.Mask & Apparel.AllSlots) != 0, item.LootGrade, TreasureCatalog.MaximumGrade);
 
     private bool OpenNpcShop(Connection client, WorldActor actor)
     {
@@ -57,7 +71,7 @@ internal sealed partial class GameServer
             var start = (int)startLong;
             var offers = merchant.StoreOffers.Skip(start).Take(offersPerPage).Select((offer, offset) =>
                 $"{start + offset + 1}. {offer.Name} — {offer.Price:0.##} gold" +
-                (offer.Remaining == uint.MaxValue ? "" : $" ({offer.Remaining} in stock; pyreal)"));
+                (offer.Remaining == uint.MaxValue ? "" : $" ({offer.Remaining} in stock)"));
             var suffix = start + offersPerPage < merchant.StoreOffers.Count ? $" Say @shop {page + 1} for more." : "";
             client.Send(Script2002.Chat(string.Join(" | ", offers) + suffix, 8));
             return true;
@@ -127,7 +141,7 @@ internal sealed partial class GameServer
         var partPrice = PartPrice(item);
         if (partPrice == 0 && ((_world?.Population.TradeableItems.Contains(item.Entity) != true && item.CraftedRecipe == 0) || item.Mask == 0))
         { client.Send(Script2002.Chat("This item is not supported by the server's equipment buyback.")); return; }
-        var paid = partPrice > 0 ? partPrice * (uint)Math.Max(1, item.Quantity) : EquipmentBuybackGold;
+        var paid = partPrice > 0 ? partPrice * (uint)Math.Max(1, item.Quantity) : SalePrice(item);
         if (character.Gold > uint.MaxValue - paid)
         { client.Send(Script2002.Chat("Your gold pouch is full.")); return; }
 

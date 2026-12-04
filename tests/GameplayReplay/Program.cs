@@ -47,6 +47,7 @@ var result = args[0] switch
     "kin-loot" => KinLootScenario.Run(port),
     "live" => LiveWorldScenario.Run(port, dataPath),
     "quests" => QuestsScenario.Run(port),
+    "species" => SpeciesScenario.Run(port, dataPath),
     "broth" => BrothScenario.Run(port),
     "wiki" => WikiScenario.Run(port),
     "hovel" => HovelScenario.Run(port),

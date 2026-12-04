@@ -272,6 +272,24 @@ internal static partial class Wire
         }
     }
 
+    /// <summary>The texts of the game's own message windows (DisplayMessage 0x82120024: the topmost integer, then the text; build 176).</summary>
+    public static IEnumerable<string> MessageWindows(IEnumerable<byte[]> messages)
+    {
+        foreach (var call in Calls(messages))
+        {
+            if (call.Function != 0x82120024) continue;
+            string? text = null;
+            try
+            {
+                using var r = new AC2Reader(new MemoryStream(call.Args));
+                r.ReadBytes(8 + 24); // the topmost flag (tag 1, value), then the object-graph header that wraps the string
+                text = new AC2RE.Definitions.StringInfo(r).literalValue;
+            }
+            catch (Exception ex) when (ex is EndOfStreamException or InvalidDataException or ArgumentException) { }
+            if (text is not null) yield return text;
+        }
+    }
+
     public static IEnumerable<string> Chats(IEnumerable<byte[]> messages)
     {
         foreach (var call in Calls(messages))

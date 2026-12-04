@@ -251,7 +251,11 @@ internal static class CombatScenario
             client.Script(Wire.SayRequest, Wire.Text("@calm"));
             client.WaitFor(() => Wire.Chats(client.Inbox).Any(t => t.StartsWith("Calm:")), 2);
             lastHealth = Wire.VitalValues(fight.Log.Concat(client.Inbox)).Where(v => v.Key == 0x102).Select(v => v.Value).DefaultIfEmpty(lastHealth).Last();
-            lastMax = after.Health;
+            // The most health can be: the level's own on Kingsland's curve (0.4.59), lowered by vitae (stat 0x107) after a death. A fight
+            // whose every blow at the character missed leaves it there, with nothing to regenerate (build 171's suite: 10 of 10).
+            var levelMax = KingslandScale.Health(after.Health, after.Number);
+            var vitae = Wire.VitalValues(client.Transcript).LastOrDefault(v => v.Key == 0x107);
+            lastMax = vitae.Value > 0 ? Math.Min(levelMax, vitae.Value) : levelMax;
             regenFrom = client.Transcript.Count;
 
             client.Script(Wire.LeaveCombatRequest, []);
@@ -608,8 +612,11 @@ internal static class CombatScenario
                 var replies = Wire.LootMoveReplies(log).ToList();
                 Check(answered && replies.Count == 1 && replies[0].WellFormed && replies[0].Error != 0,
                     reason + ": answered with a 2002 move refusal to finish the pending action");
-                Check(!Wire.CreatedIds(log, 0x8180).Any() && !Wire.DestroyedIds(log).Any() && SavedBag().SequenceEqual(before),
-                    reason + ": no item granted, removed or saved");
+                // Only the corpse's items and the pack's count: a creature's or an old corpse's removal nearby in the same seconds is not
+                // the move's (build 174's suite failed on one while the soak and the real-game check ran beside it).
+                var destroyed = Wire.DestroyedIds(log).Where(id => shown.Contains(id) || before.Contains(id)).ToList();
+                Check(!Wire.CreatedIds(log, 0x8180).Any() && destroyed.Count == 0 && SavedBag().SequenceEqual(before),
+                    reason + ": no item granted, removed or saved" + (destroyed.Count == 0 ? "" : $" (removed: {string.Join(", ", destroyed.Select(id => $"0x{id:X16}"))})"));
             }
             RefusedMove(Wire.TakeCorpseItem(c.Iid, playerId + 999, shown[0]), "another player's identity");
             RefusedMove(Wire.TakeCorpseItem(c.Iid, playerId, shown[0], source: 31), "a stale source ordinal");
@@ -622,6 +629,15 @@ internal static class CombatScenario
             RefusedMove(Wire.TakeCorpseItem(c.Iid, playerId, shown[0]), "a pickup more than four metres away");
             client.SendPosition(fell.Cell, fell.X + 1, fell.Y, fell.Z);
             client.Collect(0.3);
+
+            // A full pack (build 176, the 1.0.00 list's "full packs"): the take is refused with the 2002 move refusal and nothing moves.
+            client.Script(Wire.SayRequest, Wire.Text($"@fill {Backpack.Capacity}"));
+            client.WaitFor(() => Wire.Chats(client.Inbox).Any(t => t.StartsWith("Your backpack holds")), 10);
+            client.Collect(0.5); client.Drain();
+            RefusedMove(Wire.TakeCorpseItem(c.Iid, playerId, shown[0]), "a take into a full pack");
+            client.Script(Wire.SayRequest, Wire.Text("@fill 0 47000FDC"));
+            client.WaitFor(() => Wire.Chats(client.Inbox).Any(t => t.StartsWith("Your backpack holds")), 10);
+            client.Collect(0.5); client.Drain();
 
             // Corrupt or truncated descriptors may not grant anything, even though their source looks like a corpse.
             var malformed = Wire.TakeCorpseItem(c.Iid, playerId, shown[0]);

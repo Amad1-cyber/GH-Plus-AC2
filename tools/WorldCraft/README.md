@@ -84,6 +84,11 @@ by what it holds (creatures weigh most), from green (quiet) to red (crowded: whe
   area** (every placement of a kind within a radius), **Groups**, **Hide and lock** (the editor's own; players see no change).
 - **Climate**: the sky's fog, light, rain and wind and the start hour; **Apply climate to this PC's game** writes them into this
   PC's Remastery game copy (players need the same copy to see them).
+- **Weather** (in Climate, 0.5.6): **Dynamic weather** and a weight for each kind of day: clear, the 2002 midday shower, morning mist,
+  a grey afternoon of drizzle and a midday storm. The 2002 game chooses each day's sky from its own list (the shower and the clear
+  day, half each); with Dynamic weather on, Apply climate writes the three new days (made from the copy's clear day) and the list
+  with these weights into the game copy, and the game rotates them itself. `Remaster weather COPY CLEAR SHOWER MIST DRIZZLE STORM`
+  does the same from the command line, and `Remaster audit-weather GAME` shows any game folder's list.
 - **Starts**: where a new character of each species first appears.
 - **History**: every saved version; restore one into the editor, then save.
 
@@ -116,6 +121,7 @@ creatures, NPCs, rules: everything players meet) and, through the Remaster tool,
 | NPC conversation pages and examine text | done (0.5.4) |
 | Player spawn points | done (species starts) |
 | Sky, fog, rain, wind, start hour | done (one climate for the whole sky, applied to this PC's game copy) |
+| Dynamic weather | the game's own day rotation: mist, drizzle and storm days beside the 2002 shower and clear days, weighted (0.5.6) |
 | Collaborative safety: one editor per world, history of every save | done (0.5.4) |
 | Terrain sculpting and painting | Grade 1 brushes, installed terrain materials, landform presets and `cell_1.dat` export |
 | Trigger volumes, safe zones, PvP regions, kill zones, invisible walls | editable in **Regions** on server build 167 or later |

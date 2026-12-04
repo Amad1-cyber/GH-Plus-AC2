@@ -26,7 +26,17 @@ if (args.Length == 2 && args[0] == "armor-ethics")
     {
         var meadow = Meadow.Apply(Path.GetFullPath(args[1]));
         Console.WriteLine(meadow.Already ? "Grade 9 ground cover: already in this copy." : $"Grade 9 ground cover: {meadow.Textures} ground textures repainted ({meadow.Surfaces} new mip surfaces).");
+        // The game's Options window names Grade 9 too (4 December 2026: a Grade 9 copy still read "Remastery Grade 7").
+        Console.WriteLine(GradeLabel.Apply(Path.GetFullPath(args[1]), 9) ? "Options label: Remastery Grade 9." : "Options label: already Remastery Grade 9.");
     }
+    return 0;
+}
+// grade-label CLIENT [GRADE]: the game's Options window names the grade the copy holds (GradeLabel.cs); without GRADE, the copy's own.
+if (args.Length is 2 or 3 && args[0] == "grade-label")
+{
+    var copy = Path.GetFullPath(args[1]);
+    var wanted = args.Length == 3 ? int.Parse(args[2]) : GradeLabel.Of(copy);
+    Console.WriteLine(GradeLabel.Apply(copy, wanted) ? $"PASS: the Options window now reads Remastery Grade {wanted}." : $"PASS: the Options window already reads Remastery Grade {wanted}.");
     return 0;
 }
 // The GUN banner (2 December 2026): the line the game says at every start, made true; safe to run again.
@@ -35,6 +45,14 @@ if (args.Length == 2 && args[0] == "gun-banner")
 if (args.Length == 2 && args[0] == "native-check")
 { MODAC2.WorldCraft.ClientArchiveCheck.Verify(args[1], (percent, detail) => Console.WriteLine($"{percent}% {detail}")); return 0; }
 if (args.Length == 3 && args[0] == "climate") { ClimateUpgrade.Apply(args[1], args[2]); return 0; }
+// Dynamic weather (0.5.6): weather CLIENT CLEAR SHOWER MIST DRIZZLE STORM writes the weather days and the sky list's weights into a
+// Remastery copy (Weather.cs); audit-weather GAME prints the sky list of any game folder.
+if (args.Length == 7 && args[0] == "weather")
+{
+    var w = args.Skip(2).Select(a => float.Parse(a, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+    return Weather.Apply(args[1], new Weather.Weights(w[0], w[1], w[2], w[3], w[4]));
+}
+if (args.Length == 2 && args[0] == "audit-weather") return Weather.Audit(args[1]);
 // Grade 8 (2 December 2026): audit-models GAME cuts every mesh in memory and reads it back; writes nothing.
 if (args.Length == 2 && args[0] == "audit-models") return ModelGrade8.Audit(args[1]);
 if (args.Length >= 3 && args[0] == "preview-models")

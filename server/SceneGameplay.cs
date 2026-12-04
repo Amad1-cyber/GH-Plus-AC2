@@ -858,7 +858,8 @@ internal sealed partial class GameServer
                 actor.NextAttack = elapsed + 0.5f;
                 continue;
             }
-            actor.NextAttack = elapsed + 2;
+            // A blow every 2 seconds, slower under Leaden Weapon (Weapon_Speed, build 172).
+            actor.NextAttack = elapsed + 2 * (float)SkillEffect.Factor(actor.Effects, SkillEffect.WeaponSpeed);
             var lands = CombatRules.CreatureHits(actor, character);
             // A melee blow that would land can be blocked with a shield or parried (and countered) with a melee weapon
             // (CombatDefence.cs); spells cannot. Decided before the blow is shown, so the game is told how it ended.

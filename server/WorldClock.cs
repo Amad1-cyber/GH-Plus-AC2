@@ -23,11 +23,26 @@ internal static class WorldClock
         return into < 0 ? into + DayLength : into;
     }
 
-    /// <summary>How far through its day the world is at this server time, from 0 to 1.</summary>
+    /// <summary>
+    /// The GameTime record's zero_time_of_year (portal.dat 0x35000000: 4,893 s). The game adds it to the server time before it
+    /// takes the time of day, so server time 0 is two thirds through the game's day (16:00), not midnight. Before build 172 the
+    /// log's hour and World Craft's start hour left it out and were 16 hours off: a world started "at 12:36" showed the night sky
+    /// (seen in the real game, 4 December 2026).
+    /// </summary>
+    public const double ZeroTime = 4893;
+
+    /// <summary>How far through its day the world is at this server time, from 0 to 1, as the game draws it (0.5 is noon).</summary>
     public static double DayFraction(double serverTime)
     {
-        var into = serverTime % DayLength;
+        var into = (serverTime + ZeroTime) % DayLength;
         return (into < 0 ? into + DayLength : into) / DayLength;
+    }
+
+    /// <summary>The server time (within one day) at which the game draws <paramref name="hour"/> o'clock (0-24).</summary>
+    public static double ServerTimeAt(double hour)
+    {
+        var at = (hour / 24 * DayLength - ZeroTime) % DayLength;
+        return at < 0 ? at + DayLength : at;
     }
 
     /// <summary>Hours and minutes on a 24-hour face, for the log.</summary>

@@ -283,12 +283,12 @@ internal sealed partial class GameServer
         return true;
     }
 
-    /// <summary>What a vendor pays: half its own price for one, else the equipment buyback for gear, else one gold a piece.</summary>
+    /// <summary>What a vendor pays for the item, each piece of a stack alike (SaleRules.cs).</summary>
     private uint SalePrice(WorldActor vendor, SavedItem item)
     {
         var asking = vendor.StoreOffers.Where(o => _world!.Population.ItemTemplates.TryGetValue(o.Definition, out var t) && t.Entity == item.Entity &&
                                                    (o.Name == item.Name || !item.Authored)).Select(o => o.Price).DefaultIfEmpty(0).Max();
-        var each = asking >= 2 ? (uint)Math.Floor(asking / 2) : (item.Mask & Apparel.AllSlots) != 0 ? EquipmentBuybackGold : 1u;
+        var each = SaleRules.Price(asking, LowestAsk(item.Entity), (item.Mask & Apparel.AllSlots) != 0, item.LootGrade, TreasureCatalog.MaximumGrade);
         return checked(each * Math.Max(1u, item.Quantity));
     }
 
