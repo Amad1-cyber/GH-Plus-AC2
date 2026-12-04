@@ -31,14 +31,12 @@ internal static class Grade7
     /// <summary>For the tests: a stand-in for Remaster.exe (a script that makes a small fake copy). Honoured only while the test manifest variable points at this PC.</summary>
     public const string TestToolVariable = "MODAC2_REMASTER_TOOL";
     public const string FolderName = "Remaster-Grade7-Client-1.0.00";
-    // The grade a finished copy holds (0.5.6, your "change the remastery grade to the ninth now also, upgrade it"): the tool's grade 7 build with the
-    // Armor-Ethics step after it, which brings the Grade 8 models and the Grade 9 ground cover. The folder keeps its first name, so copies already made
-    // are found where they are.
-    public const int Grade = 9;
+    // Keep the installed folder and download names so the Player can find copies made by earlier releases.
+    public const int Grade = 10;
     public const int Built = 0, AlreadyThere = 10, Failed = 20;
     /// <summary>The launcher's markers (src\MainForm.cs EnsureTitlePageAsync / EnsureArmorEthicsAsync): written the same way, so it does not run the steps again. A test keeps the number equal to the launcher's.</summary>
     public const string TitlePageMarker = "kingsland-title-page.json", ArmorEthicsMarker = "kingsland-armor-ethics.json";
-    public const int ArmorEthicsVersion = 10; // 10 (0.5.6 build 175): the game's Options window names Remastery Grade 9 (GradeLabel; it read the grade the copy was made with). 9 (0.5.6): the inventory figure lit again (each inventory light given its place in the scene). 8 (0.4.98): Remastery grade 9, the ground cover (Remaster Meadow: grass and flowers where the game draws none). 7 (0.4.93): Remastery grade 8, the smooth meshes cut once more. 6 (0.4.92): a cloth hat's records (taken out again in 0.4.93)
+    public const int ArmorEthicsVersion = 11; // Grade 10 landscape and Options label.
     private const string LayerManifest = "graphics-layer.json";
     private const long MaxPackBytes = 64L * 1024 * 1024, MaxExternalBytes = 4L * 1024 * 1024, MaxUnpackedBytes = 128L * 1024 * 1024;
     private const int MaxExternalFiles = 40;
@@ -143,7 +141,7 @@ internal static class Grade7
     {
         if (GameClient.Check(folder) is { } missing) return missing;
         if (File.Exists(Path.Combine(folder, "remaster-grade1.json")))
-            return "That folder is already a Remastery copy. Choose the folder Asheron's Call 2 itself is installed in: Grade 9 is made from the game's own files.";
+            return "That folder is already a Remastery copy. Choose the folder Asheron's Call 2 itself is installed in: Grade 10 is made from the game's own files.";
         if (File.Exists(Path.Combine(folder, "d3d8.dll")) || File.Exists(Path.Combine(folder, "d3d9.dll")))
             return "That folder already holds a d3d8.dll or d3d9.dll (a graphics layer). Choose the folder Asheron's Call 2 itself is installed in.";
         return null;
@@ -180,21 +178,26 @@ internal static class Grade7
     public static async Task<Outcome> BuildAsync(string source, string output, string work, Action<string> say, CancellationToken cancel)
     {
         output = Path.TrimEndingDirectorySeparator(Path.GetFullPath(output));
-        if (IsFinished(output)) { say($"A Remastery Grade 9 copy is already at {output}; it is used as it is."); return new Outcome(output, true, []); }
+        if (IsFinished(output))
+        {
+            if (await EnsureArmorEthicsAsync(output, say, cancel) is { } update) throw new Grade7Exception(update);
+            say($"Using the Remastery copy at {output}.");
+            return new Outcome(output, true, []);
+        }
         if (source.Length == 0) throw new Grade7Exception("Choose the folder Asheron's Call 2 is installed in.");
         source = Path.TrimEndingDirectorySeparator(Path.GetFullPath(source));
         if (CheckSource(source) is { } problem) throw new Grade7Exception(problem);
         if (output.StartsWith(source + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) || output.Equals(source, StringComparison.OrdinalIgnoreCase))
-            throw new Grade7Exception("The Grade 9 copy has to be made outside the installed game's own folder.");
+            throw new Grade7Exception("The Grade 10 copy has to be made outside the installed game's own folder.");
         if (Directory.Exists(output) || File.Exists(output))
-            throw new Grade7Exception($"There is already something at {output} that is not a finished Grade 9 copy. Rename or remove it, then try again.");
+            throw new Grade7Exception($"There is already something at {output} that is not a finished Grade 10 copy. Rename or remove it, then try again.");
         if (!File.Exists(ToolPath)) throw new Grade7Exception($"The remastering tool ({Path.GetFileName(ToolPath)}) is not beside the Player. Download the Player again from {TunnelLink.SiteHost}.");
         try
         {
             var free = new DriveInfo(Path.GetPathRoot(output)!).AvailableFreeSpace;
             var needed = SpaceNeeded(source);
             if (free < needed)
-                throw new Grade7Exception($"The Grade 9 copy needs about {needed / (1024.0 * 1024 * 1024):0.0} GB free on {Path.GetPathRoot(output)} and there is {free / (1024.0 * 1024 * 1024):0.0} GB. Free some space and try again.");
+                throw new Grade7Exception($"The Grade 10 copy needs about {needed / (1024.0 * 1024 * 1024):0.0} GB free on {Path.GetPathRoot(output)} and there is {free / (1024.0 * 1024 * 1024):0.0} GB. Free some space and try again.");
         }
         catch (ArgumentException) { /* a network path: the disk's size is not known */ }
 
@@ -207,20 +210,20 @@ internal static class Grade7
             if (Directory.Exists(building)) { say("Removing what an earlier, stopped build left…"); Directory.Delete(building, recursive: true); }
 
             // 1. Everything to be downloaded, taken and checked first: a failure now costs seconds, not the minutes of the build.
-            say($"Asking {TunnelLink.SiteHost} for the Grade 9 graphics layer…");
-            var layer = await FetchAsync(cancel) ?? throw new Grade7Exception($"{TunnelLink.SiteHost} gave no usable Grade 9 layer information (the site may not publish it yet).");
+            say($"Asking {TunnelLink.SiteHost} for the graphics layer…");
+            var layer = await FetchAsync(cancel) ?? throw new Grade7Exception($"{TunnelLink.SiteHost} gave no usable graphics layer information (the site may not publish it yet).");
             var pack = Path.Combine(staging, "pack");
             await TakePackAsync(layer, staging, pack, say, cancel);
             await TakeExternalAsync(layer, pack, say, cancel);
 
             // 2. The textures and lighting: the game's files copied, then made over (the part that takes minutes).
-            say("Making the Grade 9 copy of your game: the textures are enlarged, the lighting set, the models smoothed and the ground covered. This takes several minutes; your installed game is not changed.");
+            say("Making the Grade 10 copy of your game: the textures are enlarged, the lighting set, the models smoothed and the ground covered. This takes several minutes; your installed game is not changed.");
             var built = await RunToolAsync(["build-grade7", source, building], say, cancel);
             if (built.Exit != 0 || !File.Exists(Path.Combine(building, "remaster-grade1.json")))
                 throw new Grade7Exception($"The remastering tool stopped (exit {built.Exit}): {LastLine(built.Output)}");
 
             // 3. The graphics layer, and its manifest (the launcher looks at it at each Play).
-            say("Putting in the graphics layer (d3d8to9 and ReShade, with the Grade 9 settings)…");
+            say("Installing the d3d8to9 and ReShade graphics layer…");
             InstallLayer(pack, building);
 
             // 4. The three steps the launcher runs for a Remastery copy at Play; each only says so when it fails (the game still starts, without that touch).
@@ -231,7 +234,7 @@ internal static class Grade7
                 var done = await RunToolAsync([step, building], line => { }, cancel);
                 if (done.Exit != 0) { warnings.Add($"{what} could not be added ({LastLine(done.Output)})"); say($"! {warnings[^1]}"); continue; }
                 if (step == "title-page") File.WriteAllText(Path.Combine(building, TitlePageMarker), done.Output);
-                else if (step == "armor-ethics") armorResult = done.Output;
+                else if (step == "armor-ethics") { armorResult = done.Output; MarkGrade(building); }
             }
             if (armorResult is not null)
                 File.WriteAllText(Path.Combine(building, ArmorEthicsMarker), new JsonObject { ["version"] = ArmorEthicsVersion, ["portal"] = PortalStamp(building), ["result"] = armorResult }
@@ -242,7 +245,7 @@ internal static class Grade7
             await Task.Run(() => ClientArchiveCheck.Verify(building, (percent, detail) => say($"{percent}% {detail}")), cancel);
             cancel.ThrowIfCancellationRequested();
             Directory.Move(building, output);
-            say($"The Grade 9 copy is ready: {output}");
+            say($"The Remastery copy is ready at {output}.");
             return new Outcome(output, false, warnings);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or HttpRequestException or TaskCanceledException or System.ComponentModel.Win32Exception)
@@ -380,7 +383,7 @@ internal static class Grade7
         }
         var manifest = new JsonObject
         {
-            ["installed"] = DateTime.Now.ToString("s"), ["grade"] = Grade, ["wrapper"] = "d3d8to9",
+            ["installed"] = DateTime.Now.ToString("s"), ["grade"] = 7, ["wrapper"] = "d3d8to9",
             ["wrapperSha256"] = Hash(Path.Combine(client, "d3d8.dll")), ["reshade"] = Hash(Path.Combine(client, "d3d9.dll")), ["files"] = new JsonArray(files.ToArray<JsonNode?>())
         };
         File.WriteAllText(Path.Combine(client, LayerManifest), manifest.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
@@ -416,6 +419,39 @@ internal static class Grade7
         lock (output) return (process.ExitCode, output.ToString().Trim());
     }
 
+    // ---------- Remastery off, or a grade chosen ----------
+
+    /// <summary>
+    /// The parts of a Remastery copy that can be switched at Play, set for the grade chosen in the Player (4 December 2026, your "add disable
+    /// remastery and enable remastery grade 1 to 10"): the graphics layer (d3d8to9 and ReShade, from Grade 6) and the far grass (Grade 10, the
+    /// tool's <c>grass-distance</c>); the game's own options follow the same grade at its start (ui\GamePreferences.cs PlayedGrade). The textures,
+    /// models and ground the copy was made with stay in its data, and the game's Options window keeps choosing between its new and its original
+    /// textures. Returns what changed, and a problem to tell (the game starts anyway).
+    /// </summary>
+    public static async Task<(List<string> Changed, string? Problem)> ApplyChoiceAsync(string folder, int grade, CancellationToken cancel)
+    {
+        var changed = new List<string>();
+        try
+        {
+            if (File.Exists(Path.Combine(folder, LayerManifest)))
+            {
+                var on = grade >= 6;
+                foreach (var dll in new[] { "d3d8.dll", "d3d9.dll" })
+                {
+                    var live = Path.Combine(folder, dll); var off = live + ".off";
+                    if (on && !File.Exists(live) && File.Exists(off)) { File.Move(off, live); changed.Add($"the graphics layer's {dll} on"); }
+                    else if (!on && File.Exists(live)) { File.Move(live, off, true); changed.Add($"the graphics layer's {dll} off"); }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return (changed, $"The graphics layer could not be switched ({ex.Message})."); }
+        if (!File.Exists(ToolPath)) return (changed, null);
+        var run = await RunToolAsync(["grass-distance", folder, grade >= 10 ? "on" : "off"], _ => { }, cancel);
+        if (run.Exit != 0) return (changed, $"The grass distance could not be set ({LastLine(run.Output)}).");
+        if (run.Output.Contains(", changed", StringComparison.Ordinal)) changed.Add(grade >= 10 ? "the far grass on" : "the grass at its 2002 distance");
+        return (changed, null);
+    }
+
     // ---------- a copy made by an earlier release ----------
 
     /// <summary>Whether a Remastery copy holds this release's Armor-Ethics records: the launcher's marker, its version, and the portal.dat it was written for.</summary>
@@ -440,7 +476,7 @@ internal static class Grade7
         if (!File.Exists(ToolPath)) return "The remastering tool is not beside the Player, so this copy was not brought up to date (the models stay as in 2002).";
         try
         {
-            say("Bringing this copy up to Remastery Grade 9 (the rounder models, the ground cover and the lit inventory figure; the game's data is written again, a minute or so)…");
+            say("Updating this Remastery copy to Grade 10 with more even grass and wildflowers visible at a distance…");
             var done = await RunToolAsync(["armor-ethics", folder], _ => { }, cancel);
             if (done.Exit != 0) return $"This copy could not be brought up to date ({LastLine(done.Output)}); its headgear and models stay as they were.";
             try { await RunToolAsync(["gun-banner", folder], _ => { }, cancel); } // the line the game says at each start (also set by the launcher's step)
@@ -454,9 +490,10 @@ internal static class Grade7
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return $"This copy could not be brought up to date ({ex.Message})."; }
     }
 
-    /// <summary>A copy brought up to this release holds Grade 9: its layer manifest says so (0.5.6). Nothing else in the manifest changes.</summary>
+    /// <summary>Record the current grade in the installed layer manifest after the archive upgrade succeeds.</summary>
     public static void MarkGrade(string folder)
     {
+        if (Environment.GetEnvironmentVariable("MODAC2_NO_MEADOW") == "1") return;
         var path = Path.Combine(folder, LayerManifest);
         try
         {
@@ -486,7 +523,7 @@ internal static class Grade7
             if (report.Length > 0) File.AppendAllLines(report, [line]);
             return code;
         }
-        if (!Enabled) return Say(Failed, "REFUSED  this edition does not make Grade 9 copies from the site");
+        if (!Enabled) return Say(Failed, "REFUSED  this edition does not make Grade 10 copies from the site");
         var source = Arg("--source");
         var output = Arg("--output").Length > 0 ? Arg("--output") : DefaultFolder;
         var work = Path.Combine(Arg("--data").Length > 0 ? Arg("--data") : PlayerVault.DefaultFolder, "grade7");

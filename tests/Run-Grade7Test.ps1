@@ -12,7 +12,7 @@ param(
 # - Every refusal comes before the long step: a pack or a fetched file with the wrong SHA-256, a pack with a path out of its folder or a file the layer does not use.
 # - A source that is already a Remastery copy, or holds a graphics layer, a destination that is something else, a failing build (nothing left behind), a failing
 #   step (a warning, the copy still made), a finished copy (taken as it is).
-# - The window's Get Grade 7 button (--press-grade7) makes the copy and the Player takes it as its game folder.
+# - The window's Get Grade 10 button (--press-grade7) makes the copy and the Player takes it as its game folder.
 # - The real pack (if given) holds no game file, no shader without a licence, only what the layer uses, and its manifest fetches only from the authors.
 # The real thing (the installed game, the real Remaster.exe, the real GitHub files) is run by hand: see 1.0.00-CHECKLIST.md.
 $ErrorActionPreference = 'Stop'
@@ -243,7 +243,7 @@ try {
     $taken = Join-Path $WorkDir 'out-taken'
     New-Item -ItemType Directory -Path $taken | Out-Null; Set-Content (Join-Path $taken 'mine.txt') 'something else'
     $r = Invoke-Grade7 'taken' $game $taken
-    Check ($r.Code -eq 20 -and $r.Text -match 'not a finished Grade 9 copy' -and (Test-Path (Join-Path $taken 'mine.txt')) -and $r.Calls.Count -eq 0) "a folder that is something else is left alone ($($r.Last))"
+    Check ($r.Code -eq 20 -and $r.Text -match 'not a finished Grade 10 copy' -and (Test-Path (Join-Path $taken 'mine.txt')) -and $r.Calls.Count -eq 0) "a folder that is something else is left alone ($($r.Last))"
 
     # ----- a failing build leaves nothing behind -----
     $out = Join-Path $WorkDir 'out-build-fails'
@@ -260,14 +260,14 @@ try {
     $layerManifest = if (Test-Path (Join-Path $out 'graphics-layer.json')) { Get-Content (Join-Path $out 'graphics-layer.json') -Raw | ConvertFrom-Json } else { $null }
     $listed = @($layerManifest.files | ForEach-Object { $_.path })
     $listedOk = $null -ne $layerManifest -and @($layerManifest.files | Where-Object { (Test-Path (Join-Path $out $_.path)) -and (Sha (Join-Path $out $_.path)) -eq $_.sha256.ToLowerInvariant() }).Count -eq $listed.Count
-    Check ($listedOk -and $layerManifest.grade -eq 9 -and $layerManifest.wrapper -eq 'd3d8to9' -and $layerManifest.wrapperSha256 -eq (Sha (Join-Path $out 'd3d8.dll')).ToUpperInvariant() -and $layerManifest.reshade -eq (Sha (Join-Path $out 'd3d9.dll')).ToUpperInvariant()) 'its graphics-layer.json lists the layer files with the SHA-256 they have (as Install-GraphicsLayer.ps1 writes it)'
+    Check ($listedOk -and $layerManifest.grade -eq 10 -and $layerManifest.wrapper -eq 'd3d8to9' -and $layerManifest.wrapperSha256 -eq (Sha (Join-Path $out 'd3d8.dll')).ToUpperInvariant() -and $layerManifest.reshade -eq (Sha (Join-Path $out 'd3d9.dll')).ToUpperInvariant()) 'its graphics-layer.json lists the layer files with the SHA-256 they have (as Install-GraphicsLayer.ps1 writes it)'
     Check (($listed -contains 'd3d8.dll') -and ($listed -contains 'reshade-shaders\Shaders\qUINT_mxao.fx') -and ($listed -notcontains 'ReShade.ini') -and ($listed -notcontains 'ReShadePreset.ini') -and -not ($listed -match 'licenses')) 'the manifest leaves out ReShade''s settings (it rewrites them as it runs) and the licences, and holds the fetched shaders'
     Check ((Test-Path (Join-Path $out 'ReShade.ini')) -and (Test-Path (Join-Path $out 'ReShadePreset.ini')) -and (Test-Path (Join-Path $out 'graphics-layer-licenses\d3d8to9-LICENSE.txt')) -and (Test-Path (Join-Path $out 'reshade-shaders\Shaders\UIMask.fx'))) 'the settings, the licences (they travel with the DLLs) and the fetched shaders are in the copy'
     $armorMarker = if (Test-Path (Join-Path $out 'kingsland-armor-ethics.json')) { Get-Content (Join-Path $out 'kingsland-armor-ethics.json') -Raw | ConvertFrom-Json } else { $null }
     $portal = Get-Item (Join-Path $out 'portal.dat')
-    Check ((Test-Path (Join-Path $out 'kingsland-title-page.json')) -and $null -ne $armorMarker -and $armorMarker.version -eq 9 -and $armorMarker.portal -eq "$($portal.Length):$($portal.LastWriteTimeUtc.Ticks)") 'the launcher''s two markers are written the way the launcher writes them, so it does not run the steps again'
+    Check ((Test-Path (Join-Path $out 'kingsland-title-page.json')) -and $null -ne $armorMarker -and $armorMarker.version -eq 11 -and $armorMarker.portal -eq "$($portal.Length):$($portal.LastWriteTimeUtc.Ticks)") 'the launcher''s two markers are written the way the launcher writes them, so it does not run the steps again'
     $mainForm = Get-Content (Join-Path $project 'src\MainForm.cs') -Raw
-    Check ($mainForm -match 'private const int ArmorEthicsVersion = (\d+);' -and [int]$Matches[1] -eq 9 -and $mainForm -match 'kingsland-armor-ethics\.json' -and $mainForm -match 'kingsland-title-page\.json') 'the marker version the Player writes is the launcher''s (src\MainForm.cs ArmorEthicsVersion)'
+    Check ($mainForm -match 'private const int ArmorEthicsVersion = (\d+);' -and [int]$Matches[1] -eq 11 -and $mainForm -match 'kingsland-armor-ethics\.json' -and $mainForm -match 'kingsland-title-page\.json') 'the marker version the Player writes is the launcher''s (src\MainForm.cs ArmorEthicsVersion)'
     $leftovers = @(Get-ChildItem -LiteralPath (Join-Path $WorkDir 'data-good\grade7') -ErrorAction SilentlyContinue)
     Check ($leftovers.Count -eq 0) "the downloads are removed once the copy is made ($($leftovers.Count) left)"
 
@@ -296,17 +296,17 @@ try {
         Set-Content (Join-Path $folder 'kingsland-armor-ethics.json') -Encoding ASCII -Value (@{ version = $version; portal = "$($portalFile.Length):$($portalFile.LastWriteTimeUtc.Ticks)"; result = 'old' } | ConvertTo-Json)
     }
     $good = Join-Path $WorkDir 'out-good'
-    Write-OldMarker $good 6
-    # A copy made before 0.5.6 says grade 7 in its layer manifest; brought up to date it says 9 (the Grade 8 models and Grade 9 ground cover are in it).
-    $layerPath = Join-Path $good 'graphics-layer.json'; $layerOld = Get-Content $layerPath -Raw | ConvertFrom-Json; $layerOld.grade = 7
+    Write-OldMarker $good 10
+    # An existing Grade 9 copy migrates on Play and is relabelled only after success.
+    $layerPath = Join-Path $good 'graphics-layer.json'; $layerOld = Get-Content $layerPath -Raw | ConvertFrom-Json; $layerOld.grade = 9
     [IO.File]::WriteAllText($layerPath, ($layerOld | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding($false)))
     $r = Invoke-UpdateCopy $good @{ STUB_FAIL = 'armor' }
     $stale = Get-Content (Join-Path $good 'kingsland-armor-ethics.json') -Raw | ConvertFrom-Json
-    Check ($r.Code -eq 20 -and $r.Text -match 'WARNING' -and $stale.version -eq 6) "a copy of the release before is not marked up to date when the headgear step fails (a warning, and it still starts; marker version $($stale.version))"
+    Check ($r.Code -eq 20 -and $r.Text -match 'WARNING' -and $stale.version -eq 10 -and (Get-Content $layerPath -Raw | ConvertFrom-Json).grade -eq 9) "a copy of the release before is not marked up to date when the headgear step fails (a warning, and it still starts; marker version $($stale.version))"
     $r = Invoke-UpdateCopy $good
     $fresh = Get-Content (Join-Path $good 'kingsland-armor-ethics.json') -Raw | ConvertFrom-Json
     $freshPortal = Get-Item (Join-Path $good 'portal.dat')
-    Check ($r.Code -eq 0 -and ($r.Calls -join ',') -eq 'armor-ethics,gun-banner' -and $fresh.version -eq 9 -and (Get-Content $layerPath -Raw | ConvertFrom-Json).grade -eq 9 -and $fresh.portal -eq "$($freshPortal.Length):$($freshPortal.LastWriteTimeUtc.Ticks)") "a copy of the release before has the headgear step and the banner run and its marker brought to version 8 ($($r.Calls -join ', '))"
+    Check ($r.Code -eq 0 -and ($r.Calls -join ',') -eq 'armor-ethics,gun-banner' -and $fresh.version -eq 11 -and (Get-Content $layerPath -Raw | ConvertFrom-Json).grade -eq 10 -and $fresh.portal -eq "$($freshPortal.Length):$($freshPortal.LastWriteTimeUtc.Ticks)") "a copy of the release before has the headgear step and the banner run and its marker brought to version 11 ($($r.Calls -join ', '))"
     $r = Invoke-UpdateCopy $good
     Check ($r.Code -eq 0 -and $r.Calls.Count -eq 0 -and $r.Text -match 'CURRENT') "a copy that is up to date is left alone: the tool is not asked for anything ($($r.Text))"
     $r = Invoke-UpdateCopy $game
@@ -319,7 +319,7 @@ try {
     Check ($r.Code -eq 0 -and $r.Text -match 'WARNING  .*Armor-Ethics' -and (Test-Path (Join-Path $out 'graphics-layer.json')) -and -not (Test-Path (Join-Path $out 'kingsland-armor-ethics.json'))) "a Kingsland step that fails is a warning and the copy is still made ($($r.Last))"
 
     # ----- through the window -----
-    if ($HeadlessOnly) { Write-Output 'SKIP  the window''s Get Grade 7 button (headless checks only)' }
+    if ($HeadlessOnly) { Write-Output 'SKIP  the window''s Get Grade 10 button (headless checks only)' }
     else {
         Write-Layer 1
         $dataW = Join-Path $WorkDir 'data-window'
@@ -344,7 +344,7 @@ try {
             Start-Sleep -Milliseconds 500
             $saved = try { (Get-Content $profileFile -Raw | ConvertFrom-Json).GameFolder } catch { '' }
         } until ($saved -eq $outW -or (Get-Date) -gt $deadline)
-        Check ((Test-Path (Join-Path $outW 'graphics-layer.json')) -and $saved -eq $outW -and -not $w.HasExited) 'through its Get Grade 7 button the Player makes the copy and takes it as its game folder (saved in its profile)'
+        Check ((Test-Path (Join-Path $outW 'graphics-layer.json')) -and $saved -eq $outW -and -not $w.HasExited) 'through its Get Grade 10 button the Player makes the copy and takes it as its game folder (saved in its profile)'
         Check ((Get-GameHashes $game) -eq $gameBefore) 'the installed game is still unchanged after all of it'
     }
 }

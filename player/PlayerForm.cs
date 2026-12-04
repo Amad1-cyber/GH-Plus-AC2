@@ -38,6 +38,10 @@ internal sealed partial class PlayerForm : Form
     // Playing.
     private readonly Label _who = Value(), _world = Value(), _last = Value();
     private readonly TextBox _playPin = Field(secret: true);
+    // Remastery off, or a grade (4 December 2026, your "add disable remastery and enable remastery grade 1 to 10"): kept in the copy
+    // (ui\GamePreferences.cs ChoiceFile), applied at Play (Grade7.ApplyChoiceAsync).
+    private readonly ComboBox _remastery = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
+    private bool _remasteryFilling;
     private readonly Button _go = Primary("Play");
     private Process? _game;
     // The connection's progress, over the play page inside this window (0.4.44: no separate window).
@@ -60,7 +64,7 @@ internal sealed partial class PlayerForm : Form
     private string UpdateFolder => Path.Combine(_vault.Folder, "updates");
 
     // Remastery Grade 7 (0.4.90, Grade7.cs): the copy is made from the player's own installed game, with the graphics layer pack from the site.
-    private readonly Button _grade7Setup = Plain("Get Grade 9…"), _grade7Play = Plain("Get Grade 9…");
+    private readonly Button _grade7Setup = Plain("Get Grade 10…"), _grade7Play = Plain("Get Grade 10…");
     private bool _building, _closeAfterBuild;
     private CancellationTokenSource? _buildCancel;
     private string _buildNote = "";
@@ -193,7 +197,7 @@ internal sealed partial class PlayerForm : Form
             Shown += async (_, _) =>
             {
                 try { await GetGrade7Async(_pressGrade7, _grade7Output, ask: false); }
-                catch (Exception ex) { Note($"The Grade 9 build stopped: {ex.Message}", true); }
+                catch (Exception ex) { Note($"The Grade 10 build stopped: {ex.Message}", true); }
             };
     }
 
@@ -206,26 +210,25 @@ internal sealed partial class PlayerForm : Form
     /// </summary>
     internal async Task GetGrade7Async(string? sourceFolder = null, string? output = null, bool ask = true)
     {
-        if (!Grade7.Enabled) { Say("This edition does not make Grade 9 copies from the site.", bad: true); return; }
+        if (!Grade7.Enabled) { Say("This edition does not make Grade 10 copies from the site.", bad: true); return; }
         if (_building || _restarting) return;
-        var target = output ?? Grade7.DefaultFolder;
         var current = (sourceFolder ?? (_setup.Visible ? _folder.Text : _vault.Current?.GameFolder ?? "")).Trim();
-        if (Grade7.IsFinished(current)) { Say("This game folder is already a Remastery Grade 9 copy."); return; }
+        var target = output ?? (Grade7.IsFinished(current) ? current : Grade7.DefaultFolder);
         var finished = Grade7.IsFinished(target);
         // The installed game to make it from: the folder shown, else the usual one.
         var source = new[] { current, GameClient.Find() }.FirstOrDefault(candidate => candidate.Length > 0 && Grade7.CheckSource(candidate) is null);
         if (source is null && !finished)
         {
             var why = current.Length > 0 ? Grade7.CheckSource(current) : "Choose the folder Asheron's Call 2 is installed in.";
-            Say($"{why} Use Choose… (or Game folder…) for the game's own folder, then press Get Grade 9 again.", bad: true);
+            Say($"{why} Use Choose… (or Game folder…) for the game's own folder, then press Get Grade 10 again.", bad: true);
             return;
         }
         if (ask && !finished)
         {
             var gb = Grade7.CopyBytes(source!) / (1024.0 * 1024 * 1024);
-            if (MessageBox.Show(this, $"Remastery Grade 9 makes a separate copy of your game at\n{target}\n(about {gb:0.0} GB) with sharper textures, better lighting, rounder models, grass and flowers on the ground and the graphics layer. " +
+            if (MessageBox.Show(this, $"Remastery Grade 10 makes a separate copy of your game at\n{target}\n(about {gb:0.0} GB) with sharper textures, better lighting, rounder models, grass and flowers on the ground and the graphics layer. " +
                     $"Your installed game is not changed.\n\nThe Player downloads a small graphics layer from {TunnelLink.SiteHost} (the game itself is never downloaded). It takes several minutes. Make it now?",
-                    "Get Grade 9", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+                    "Get Grade 10", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
         }
         _building = true; _buildCancel = new CancellationTokenSource();
         _grade7Setup.Enabled = _grade7Play.Enabled = _update.Enabled = false; UseWaitCursor = true;
@@ -241,12 +244,12 @@ internal sealed partial class PlayerForm : Form
             }, _buildCancel.Token);
             _folder.Text = outcome.Folder;
             if (_vault.Current is not null) _vault.SetGameFolder(outcome.Folder);
-            Say((outcome.AlreadyThere ? $"A Remastery Grade 9 copy was already at {outcome.Folder}: the Player now uses it. " : $"Remastery Grade 9 is ready at {outcome.Folder} and is now this Player's game folder. ") +
+            Say((outcome.Warnings.Count == 0 ? $"The Player is using the Remastery Grade 10 copy at {outcome.Folder}. " : $"The Player is using the Remastery copy at {outcome.Folder}. ") +
                 (outcome.Warnings.Count > 0 ? $"Not added: {string.Join("; ", outcome.Warnings)}. " : "") + (_setup.Visible ? "Create your account, then Play." : "Enter your PIN and press Play."),
                 bad: outcome.Warnings.Count > 0);
         }
         catch (Grade7Exception ex) { Say(ex.Message, bad: true); }
-        catch (OperationCanceledException) { Say("The Grade 9 build was stopped; nothing of it was kept."); }
+        catch (OperationCanceledException) { Say("The Grade 10 build was stopped; nothing of it was kept."); }
         finally
         {
             timer.Stop(); _building = false; _buildCancel?.Dispose(); _buildCancel = null;
@@ -548,13 +551,13 @@ internal sealed partial class PlayerForm : Form
         folderButtons.Controls.Add(browse);
         if (Grade7.Enabled)
         {
-            new ToolTip().SetToolTip(_grade7Setup, "Make Remastery Grade 9 (sharper textures, better lighting, rounder models, grass and flowers) from your installed game, on this PC");
+            new ToolTip().SetToolTip(_grade7Setup, "Make Remastery Grade 10 (sharper textures, better lighting, rounder models, grass and flowers) from your installed game, on this PC");
             _grade7Setup.Click += async (_, _) => await GetGrade7Async();
             folderButtons.Controls.Add(_grade7Setup);
         }
         table.Controls.Add(folderButtons, 1, 10);
         table.Controls.Add(_create, 0, 11); table.SetColumnSpan(_create, 2);
-        var note = Hint((Grade7.Enabled ? "Get Grade 9… makes the sharper, better-lit copy of your own game on this PC (your installed game is not changed). " : "") +
+        var note = Hint((Grade7.Enabled ? "Get Grade 10… makes the sharper, better-lit copy of your own game on this PC (your installed game is not changed). " : "") +
                         "A new account name is created on the world at its first sign-in; an existing one signs in with its password. " +
                         "The password never leaves this PC: the world checks a proof made from it. The PIN unlocks the sign-in saved here " +
                         "(sealed for your Windows account). " + (TunnelLink.OpenEdition
@@ -575,6 +578,13 @@ internal sealed partial class PlayerForm : Form
         Pair(table, "World", _world, 2);
         Pair(table, "Last played", _last, 3);
         Row(table, "PIN", _playPin, 4);
+        _remastery.Items.Add("Off: the 2002 game as it was");
+        for (var grade = 1; grade <= 10; grade++) _remastery.Items.Add($"Remastery Grade {grade}");
+        Row(table, "Remastery", _remastery, 5);
+        new ToolTip().SetToolTip(_remastery, "Off plays your installed game itself. A grade plays your Remastery copy with that grade's switchable parts: " +
+            "the graphics layer from Grade 6, the far grass and the Very High landscape at Grade 10. Its textures, models and ground stay as the copy was made " +
+            "(the game's own Options still pick the original textures at their lower settings).");
+        _remastery.SelectedIndexChanged += (_, _) => ChooseRemastery();
         table.Controls.Add(_go, 0, 6); table.SetColumnSpan(_go, 2);
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, BackColor = Color.Transparent, Margin = new Padding(0, 14, 0, 0) };
         var changePin = Plain("Change PIN"); var folder = Plain("Game folder…"); var forget = Plain("Sign out of this PC");
@@ -585,7 +595,7 @@ internal sealed partial class PlayerForm : Form
         if (Grade7.Enabled)
         {
             // Remastery Grade 7 (0.4.90): the same button as on the setup page.
-            new ToolTip().SetToolTip(_grade7Play, "Make Remastery Grade 9 (sharper textures, better lighting, rounder models, grass and flowers) from your installed game, on this PC");
+            new ToolTip().SetToolTip(_grade7Play, "Make Remastery Grade 10 (sharper textures, better lighting, rounder models, grass and flowers) from your installed game, on this PC");
             _grade7Play.Click += async (_, _) => await GetGrade7Async();
             buttons.Controls.Add(_grade7Play);
         }
@@ -641,10 +651,55 @@ internal sealed partial class PlayerForm : Form
             _who.Text = profile.Account;
             UpdateSavedWorldLabel(profile.World);
             _last.Text = profile.LastPlayed is { } when ? when.ToLocalTime().ToString("d MMM yyyy, HH:mm") : "not yet";
+            ShowRemasteryChoice(profile.GameFolder);
             _playPin.Text = ""; ActiveControl = _playPin;
         }
         else if (TunnelLink.OpenEdition) ActiveControl = reseal || _link.Text.Length == 0 ? _link : _account;
         else ActiveControl = reseal ? _password : _account;
+    }
+
+    /// <summary>The list shows the copy's chosen grade (Off for the installed game, or a copy set to Off); without a choice, the grade it was made to.</summary>
+    private void ShowRemasteryChoice(string folder)
+    {
+        _remasteryFilling = true;
+        try
+        {
+            var made = MODAC2.UI.GamePreferences.RemasteryGrade(folder);
+            _remastery.SelectedIndex = made == 0 ? 0 : Math.Clamp(MODAC2.UI.GamePreferences.ChosenGrade(folder) ?? Math.Max(made, GradeLabelOf(folder)), 0, 10);
+        }
+        finally { _remasteryFilling = false; }
+    }
+
+    /// <summary>The copy's own grade as its Options label names it (a Grade 10 copy whose first manifest still says 7).</summary>
+    private static int GradeLabelOf(string folder)
+    {
+        try
+        {
+            var layer = Path.Combine(folder, "graphics-layer.json");
+            return File.Exists(layer) && System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(layer))?["grade"]?.GetValue<int>() is int grade ? grade : 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException or FormatException) { return 0; }
+    }
+
+    private void ChooseRemastery()
+    {
+        if (_remasteryFilling || _vault.Current is not { } profile) return;
+        var grade = _remastery.SelectedIndex;
+        var copy = MODAC2.UI.GamePreferences.RemasteryGrade(profile.GameFolder) > 0 ? profile.GameFolder
+            : Grade7.IsFinished(Grade7.DefaultFolder) ? Grade7.DefaultFolder : null;
+        if (copy is null)
+        {
+            if (grade > 0) Say("There is no Remastery copy yet: Get Grade 10… makes it from your installed game, then choose a grade here.", bad: true);
+            ShowRemasteryChoice(profile.GameFolder);
+            return;
+        }
+        try
+        {
+            MODAC2.UI.GamePreferences.Choose(copy, grade);
+            if (grade > 0 && !copy.Equals(profile.GameFolder, StringComparison.OrdinalIgnoreCase)) _vault.SetGameFolder(copy);
+            Say(grade == 0 ? "Remastery is off: Play starts your installed game itself." : $"Remastery Grade {grade}: it is set at the next Play.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Say($"The choice could not be saved ({ex.Message}).", bad: true); }
     }
 
     // ---------- what the buttons do ----------
@@ -700,14 +755,27 @@ internal sealed partial class PlayerForm : Form
             _connectionProgress.Set("Client files", 1, "Checking native client data");
             // The archive check only looks at a generated Remastery copy, and only warns: it refuses the installed game's own,
             // unchanged files (0.4.39), so it must never stop a player from playing.
-            if (!File.Exists(Path.Combine(profile.GameFolder, "remaster-grade1.json")))
+            // Remastery off (the Player's list): the installed game itself, wherever it is found.
+            var folder = profile.GameFolder;
+            if (MODAC2.UI.GamePreferences.ChosenGrade(folder) == 0 && MODAC2.UI.GamePreferences.RemasteryGrade(folder) > 0)
+            {
+                var installed = GameClient.Find();
+                if (installed.Length == 0)
+                { _connectionProgress.Fail("Remastery is Off, but the installed game was not found."); Say("Remastery is Off, but the installed game was not found in its usual folders. Choose a Remastery grade, or use Game folder… for the installed game.", bad: true); return; }
+                folder = installed;
+            }
+            if (!File.Exists(Path.Combine(folder, "remaster-grade1.json")))
                 _connectionProgress.Set("Client files", 100, "The installed game's own files");
             else
             {
                 // A copy made by an earlier release lacks the newest records (0.4.93: the Grade 8 models): brought up to date first, as the launcher does at its Play.
                 if (await Grade7.EnsureArmorEthicsAsync(profile.GameFolder, text => _connectionProgress.Set("Client files", 1, text), CancellationToken.None) is { } note)
                     Say(note, bad: true);
-                try { await Task.Run(() => ClientArchiveCheck.Verify(profile.GameFolder, (percent, detail) => _connectionProgress.Set("Client files", percent, detail))); }
+                // The grade chosen in the list: the copy's switchable parts set for it (the game's options follow at its start).
+                var (switched, problem) = await Grade7.ApplyChoiceAsync(folder, MODAC2.UI.GamePreferences.PlayedGrade(folder), CancellationToken.None);
+                if (problem is not null) Say(problem, bad: true);
+                else if (switched.Count > 0) Note($"Remastery Grade {MODAC2.UI.GamePreferences.PlayedGrade(folder)}: {string.Join(", ", switched)}.", false);
+                try { await Task.Run(() => ClientArchiveCheck.Verify(folder, (percent, detail) => _connectionProgress.Set("Client files", percent, detail))); }
                 catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
                 {
                     Say($"The Remastery copy's file check found something to look at ({ex.Message}). Starting anyway.", bad: true);
@@ -722,7 +790,7 @@ internal sealed partial class PlayerForm : Form
             _connectionProgress.Set("Encrypted connection", 100, "World bridge ready");
             _connectionProgress.Set("Account authentication", 100, "Sign-in accepted by the world");
             _connectionProgress.Set("Game startup", 1, "Starting the client process");
-            TrackGame(GameClient.Start(profile.GameFolder, _bridge.Port, profile.Account, profile.World), bridged: true);
+            TrackGame(GameClient.Start(folder, _bridge.Port, profile.Account, profile.World), bridged: true);
             _connectionProgress.Set("Game startup", 100, "Game process started");
             _vault.Played();
             Say($"Signed in to Kingsland at {profile.World}. The game is starting and connects to {profile.World} (if it shows its " +
@@ -834,11 +902,11 @@ internal sealed partial class PlayerForm : Form
         // A Grade 7 copy being made: closing stops it (the tool is ended, what was made is removed), and the window closes once that is done.
         if (_building)
         {
-            if (!_closeAfterBuild && MessageBox.Show(this, "The Grade 9 copy is still being made. Stop it and close? (Nothing of it is kept.)", PlayerInfo.Name,
+            if (!_closeAfterBuild && MessageBox.Show(this, "The Grade 10 copy is still being made. Stop it and close? (Nothing of it is kept.)", PlayerInfo.Name,
                     MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) { e.Cancel = true; return; }
             _closeAfterBuild = true; e.Cancel = true;
             try { _buildCancel?.Cancel(); } catch (ObjectDisposedException) { }
-            Say("Stopping the Grade 9 build…");
+            Say("Stopping the Grade 10 build…");
             return;
         }
         if (!_restarting && _game is { HasExited: false } && _gameUsesBridge &&

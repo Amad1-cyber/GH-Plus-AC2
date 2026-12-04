@@ -1017,6 +1017,9 @@ internal sealed partial class GameServer : IDisposable
             if (observer.Visible.Remove(character.Id)) observer.Send(DestroyObject(character.Id));
         }
         if (client.FellowshipName is not null) LeaveFellowship(client);
+        // An open trade ends at once, on the partner's screen too (build 201): the twice-a-second check finds only trades whose asker is
+        // still connected, so one left by an asker who logged off stayed open on the partner's screen until the partner acted.
+        if (client.Trade is not null) CloseTrade(client, TradeLogout, "The trade ended: one of you left.");
         var wasOnline = client.AnnouncedToFriends;
         if (wasOnline) AnnounceToFriends(client, character, false);
         client.AnnouncedToFriends = false;

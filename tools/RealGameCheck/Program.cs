@@ -78,7 +78,7 @@ var foregroundInput = args.Contains("--foreground-input");
 // Every check, in the order they run: the first ones need a new character (level 1), the tour comes after.
 const string AllChecks = "title,start,caption,compass-toggle,levels,armsmongers,amekin-absent,attributes,backpack,shield,lifestone,glow,combat,death,fight,portal,shard," +
     "recall,recall-resurrect,respawn,portal-fight,recall-fight,resurrect-fight,offhand,pursuit,flee,missile,magic,caster," +
-    "dungeon,camps,tp-map,npc,vendor,shopwindow,armour,celebrate,trade,mining,skills,scenery,travel-loop,corpse,courier,escort,journey,group,shards,todo";
+    "dungeon,camps,tp-map,npc,vendor,shopwindow,armour,celebrate,trade,mining,skills,recharge,scenery,travel-loop,corpse,courier,escort,journey,group,shards,todo";
 // Not here: the Teleport window (@tp alone asks the launcher on this PC to open it, which would open over your own desktop), and
 // xp-probe (--only xp-probe: which story hooks float a number; answered 30 November: only a damage hook with a hit result, as a
 // heal "+N" with the game's own "You heal yourself" line), and worldcraft (--only worldcraft, 0.5.6 build 171: World Craft Grade 1's
@@ -1310,16 +1310,22 @@ if (only.Contains("biomes") && Alive())
 {
     EnsureAlive(); As("@calm 900");
     if (foregroundInput) Say($"Biome capture brought the real game's window forward: {FocusCheckWindow(Window())}.");
-    var pictures = new List<string?>();
-    foreach (var spot in Option("--spots", "").Split(';', StringSplitOptions.RemoveEmptyEntries))
+    var pictures = new List<string>();
+    var spots = Option("--spots", "").Split(';', StringSplitOptions.RemoveEmptyEntries);
+    var arrived = 0;
+    foreach (var spot in spots)
     {
         if (!Alive()) break;
         var eq = spot.IndexOf('='); var parts = spot[(eq + 1)..].Split(',');
         if (eq < 1 || parts.Length != 4) { Say($"(spot '{spot}' is not label=0xCELL,x,y,z)"); continue; }
-        var mark = Mark(); Host($"teleport {Name} {parts[0]} {parts[1]} {parts[2]} {parts[3]}"); Arrived(mark); Thread.Sleep(8000);
-        pictures.Add(Shot($"biome-{spot[..eq]}"));
+        var mark = Mark(); Host($"teleport {Name} {parts[0]} {parts[1]} {parts[2]} {parts[3]}");
+        if (!Arrived(mark)) continue;
+        arrived++;
+        Thread.Sleep(8000);
+        if (Shot($"biome-{spot[..eq]}") is { } picture) pictures.Add(picture);
     }
-    Report("biomes", Alive() ? "LOOK" : "FAIL", $"{pictures.Count} places pictured{CrashNote()}", [.. pictures]);
+    var complete = Alive() && pictures.Count > 0 && pictures.Count == spots.Length;
+    Report("biomes", complete ? "LOOK" : "FAIL", $"{arrived}/{spots.Length} places reached and {pictures.Count} pictures captured{CrashNote()}", [.. pictures]);
 }
 
 // ---- the Quest window and what it shows of a quest's title (2 December 2026, your "\"stroy\" to \"Destroy\" quest of vermin"; not in the default tour:
@@ -2352,6 +2358,35 @@ if (only.Contains("skills") && Alive())
         after?.Contains($"{skill} 2 (next rank") == true && beforePicture is not null && afterPicture is not null && Responsive() ? "LOOK" : "FAIL",
         $"Training: {training ?? "no training result"} Before: {before ?? "no skill status"} After {(foregroundInput ? "clicking Raise Skill" : "raising by chat")}: {answer ?? "no rank increase"} {after ?? "no skill status"} Compare the pairs from the native Skills panel.",
         beforePicture, afterPicture, beforeHover, afterHover);
+}
+
+// ---- a skill's recharge on the quickslot bar (build 201, the 1.0.00 list's "native recharge rings, refusal messages, remaining
+// cooldown after relogging"): Lifestone Recall put on slot 6 (@quickslot, as dragging it there does), used, refused while it recharges,
+// and still recharging after the game is closed and started again. The pictures are for looking at slot 6's ring. -------------------
+if (only.Contains("recharge") && Alive())
+{
+    EnsureAlive();
+    var bound = Bind();
+    var placedAt = Mark(); As("@quickslot 6 Lifestone Recall");
+    var onBar = Tells(t => t.Contains("is on quickslot 6"), placedAt, 5);
+    Thread.Sleep(1500);
+    var barBefore = Shot("recharge-before");
+    var asked = Mark(); As("@recall");
+    var recalled = Wait(l => l.Contains($"{Name} recalled to cell"), asked, 20);
+    InWorld(asked, 20); Thread.Sleep(1200);
+    var ring = Shot("recharge-ring"); // Lifestone Recall recharges for about 8 s here: the ring is pictured at once
+    var again = Mark(); As("@recall");
+    var refused = Tells(t => t.StartsWith("This skill is still recharging. Try again in"), again, 5);
+    // A relog takes longer than that recharge; whether a recharge outlasts a relog is the replays' (Grade2Replay, recall-save/resume).
+    var relogged = ReenterChecker();
+    Thread.Sleep(2500);
+    var afterRelog = Shot("recharge-after-relog");
+    var later = Mark(); As("@recall");
+    var afterwards = Tells(t => t.StartsWith("This skill is still recharging") || t.Contains("returned you to your bound lifestone"), later, 8);
+    Report("recharge", bound && onBar is not null && recalled is not null && refused is not null && relogged && ring is not null && Responsive() ? "LOOK" : "FAIL",
+        $"Lifestone Recall on quickslot 6 ({onBar ?? "not placed"}); recalled: {(recalled is not null ? "yes" : "no")}; a second recall at once: " +
+        $"{refused ?? "not refused"}; after closing and starting the game again: {(relogged ? afterwards ?? "no answer" : "the game did not come back")}. " +
+        "The pictures should show slot 6's recharge ring just after the recall", barBefore, ring, afterRelog);
 }
 
 // ---- the world's look and the game's memory, out of doors, in town and in a dungeon (the checklist: "original and Remastery clients

@@ -311,6 +311,10 @@ game is told the size at every login.
   asks; otherwise, for gear, 3 and 2 more for each treasure grade; otherwise 1. Heads, body parts and trophies keep their own
   prices (below). No sale pays more than a vendor asks, so buying to sell back never gains. Attuned gear and quest items are
   not sold.
+- **Trading between players:** the game's own trade window moves exactly what both accepted, once (both accepting at the same
+  moment, or an accept sent again, trades nothing more). A trade ends, with nothing moved, when either player leaves the world, dies or
+  walks off; since 0.9.0 build 201 the partner's window closes at once when the asker logs off (before, it stayed open until the
+  partner acted). Attuned gear cannot be offered.
 
 ## Where retail behaviour is unavailable
 

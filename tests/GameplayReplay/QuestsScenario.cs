@@ -68,34 +68,53 @@ internal static class QuestsScenario
         Use(thorsten);
         Check(c.WaitFor(() => Told("Mandibles for the Mason: 0/4 Cutter Beetle Mandibles collected."), 3), "asked again, he counts the mandibles in the pack (none yet)");
         var picked = 0; var kills = 0; var refused = 0;
-        // The collect quest intentionally uses a 75% drop chance. Allow enough kills for the
-        // replay to validate pickup/turn-in rather than fail because one short run rolled low.
-        for (var attempt = 0; attempt < 48 && picked < 4; attempt++)
+        const string mandible = "Cutter Beetle Mandible";
+        // The six beetles at Arwic can all die before four mandibles drop. Wait for that camp
+        // to respawn if @hunt jumps to a distant creature or matches a longer name.
+        for (var attempt = 0; attempt < 24 && picked < 4; attempt++)
         {
             c.Drain(); Say("@hunt Cutter Beetle");
-            if (!c.WaitFor(() => Told("Hunting grounds: Cutter Beetle"), 4)) continue;
+            c.WaitFor(() => Told("Hunting grounds:") || Told("No living creature named"), 4);
+            var hunt = First("Hunting grounds:");
+            var local = Regex.Match(hunt, @"^Hunting grounds: Cutter Beetle \(.*\) was (?<metres>\d+) metres away");
+            if (!local.Success || !int.TryParse(local.Groups["metres"].Value, out var metres) || metres > 250)
+            {
+                if (GoTo("Thorsten Cragstone") == 0) break;
+                c.Collect(30);
+                continue;
+            }
             var moved = System.Diagnostics.Stopwatch.StartNew(); // world objects can be used 5 s after a server-made move
-            var beetle = ObjectIn(First("Hunting grounds:"));
+            var beetle = ObjectIn(hunt);
             c.Collect(1.0);
-            if (beetle == 0 || !Defeat(beetle, "Cutter Beetle")) continue;
+            if (beetle == 0 || !Defeat(beetle, "Cutter Beetle"))
+            {
+                if (died || GoTo("Thorsten Cragstone") == 0) break;
+                continue;
+            }
             kills++;
-            var dropped = Told("Mandibles for the Mason: a Cutter Beetle Mandible lies on its corpse.");
-            c.Collect(1.0);
-            if (!dropped) continue;
+            if (!Told($"Mandibles for the Mason: a {mandible} lies on its corpse.")) continue;
             if (moved.Elapsed.TotalSeconds < 3.2) c.Collect(3.2 - moved.Elapsed.TotalSeconds); // with Use's 2.1 s: past the 5 s
             c.ApproachLastReport(beetle); // where it fell (it may have fled first)
             Use(beetle); // open the corpse
-            if (!c.WaitFor(() => Wire.Calls(c.Inbox).Any(x => x.Function == Wire.OpenedLootCall), 4)) continue;
-            var window = Wire.Calls(c.Inbox).Where(x => x.Function == Wire.OpenedLootCall).Select(x => Wire.TryReadOpenedLoot(x.Args, out _)).FirstOrDefault(w => w is not null);
-            var took = false;
-            foreach (var item in window?.Items ?? [])
+            ulong item = 0;
+            if (c.WaitFor(() =>
+                {
+                    var window = Wire.Calls(c.Inbox).Where(call => call.Function == Wire.OpenedLootCall)
+                        .Select(call => Wire.TryReadOpenedLoot(call.Args, out _)).FirstOrDefault(w => w?.Container == beetle);
+                    if (window is not { } corpse) return false;
+                    var created = c.Inbox.FirstOrDefault(packet => packet.Length >= 12 && BitConverter.ToUInt32(packet, 0) == Wire.CreateObject &&
+                        corpse.Items.Contains(BitConverter.ToUInt64(packet, 4)) && Wire.ItemName(packet).literalValue == mandible);
+                    if (created is null) return false;
+                    item = BitConverter.ToUInt64(created, 4);
+                    return true;
+                }, 4))
             {
-                Use(item); // double-click: into the pack
-                if (c.WaitFor(() => Told("Loot collected."), 3)) took = true; else refused++;
+                Use(item);
+                if (c.WaitFor(() => Told("Loot collected."), 3)) { picked++; continue; }
             }
-            if (took) picked++;
+            refused++;
         }
-        Check(picked >= 4, $"{kills} Cutter Beetle(s) defeated; a mandible lay on {picked} corpse(s) for the quest and was taken into the pack");
+        Check(picked == 4, $"{kills} Cutter Beetle(s) defeated; {picked} mandibles taken from their corpses, {refused} announced drops could not be collected");
         c.Drain(); Say("@quests");
         Check(c.WaitFor(() => Told("Mandibles for the Mason: 4/4 Cutter Beetle Mandibles collected. Return to Thorsten Cragstone."), 3),
             $"@quests counts the mandibles in the pack and names the giver ({First("Mandibles for the Mason:")})");

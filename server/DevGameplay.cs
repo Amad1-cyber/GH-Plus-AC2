@@ -323,6 +323,43 @@ internal sealed partial class GameServer
             client.Send(Script2002.Chat($"You lose health: {character.Health} left (development aid).", 8));
             return true;
         }
+        // Test aids (--dev, build 201): @vigor N sets one's vigor (up to the cap), @stun N stuns oneself for N seconds, so a skill's
+        // low-vigor and stun refusals can be checked.
+        if (words.Length == 2 && words[0].Equals("@vigor", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!uint.TryParse(words[1], out var amount) || character.Health == 0)
+            { client.Send(Script2002.Chat("Use @vigor followed by a whole number, e.g. @vigor 0, while alive.")); return true; }
+            character.Vigor = Math.Min(amount, character.VigorCap);
+            Script2002.SendVitals(client, character);
+            client.Send(Script2002.Chat($"Your vigor is {character.Vigor} (development aid).", 8));
+            return true;
+        }
+        if (words.Length == 2 && words[0].Equals("@stun", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!float.TryParse(words[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var seconds) ||
+                seconds is <= 0 or > 30 || character.Health == 0)
+            { client.Send(Script2002.Chat("Use @stun followed by seconds from 1 to 30, e.g. @stun 3, while alive.")); return true; }
+            client.StunnedUntil = Elapsed + seconds;
+            client.Send(Script2002.Chat($"You are stunned for {seconds:0.#} seconds (development aid).", 8));
+            return true;
+        }
+        // Test aid (--dev, build 201): @quickslot N SKILL puts a skill (its name or number) on slot N of the bar, as dragging it
+        // there does, so the real-game check can watch a skill's recharge ring (Lifestone Recall's, say) on the bar.
+        if (words.Length >= 3 && words[0].Equals("@quickslot", StringComparison.OrdinalIgnoreCase) && _world is not null)
+        {
+            var wanted = string.Join(' ', words[2..]);
+            var found = uint.TryParse(wanted.Replace("0x", "", StringComparison.OrdinalIgnoreCase), System.Globalization.NumberStyles.HexNumber, null, out var number) &&
+                        _world.Population.Skills.ContainsKey(number) ? number
+                : _world.Population.Skills.Values.Where(k => k.Name.Equals(wanted, StringComparison.OrdinalIgnoreCase)).Select(k => k.Id).FirstOrDefault();
+            if (!uint.TryParse(words[1], out var slotNumber) || slotNumber is < 1 || slotNumber > Script2002.HotbarSlots || found == 0)
+            { client.Send(Script2002.Chat($"Use @quickslot followed by a slot from 1 to {Script2002.HotbarSlots} and a skill's name or number, e.g. @quickslot 6 Lifestone Recall.")); return true; }
+            OwnBar(character);
+            character.Hotbar[slotNumber - 1] = new SavedShortcut { Kind = SavedShortcut.Skill, Value = found };
+            _characters.Save();
+            client.Send(Script2002.Initialize(character));
+            client.Send(Script2002.Chat($"{SkillName(found)} is on quickslot {slotNumber} (development aid).", 8));
+            return true;
+        }
         // @goto NAME: next to the nearest NPC whose name contains NAME (a vendor, a hunt giver; @npcs NAME says where they are).
         if (words.Length >= 2 && words[0].Equals("@goto", StringComparison.OrdinalIgnoreCase))
         {
@@ -459,7 +496,7 @@ internal sealed partial class GameServer
             // A word in place of the number (0.4.67, the real-game check's tour): the hand-held definition named like it, for
             // the hand asked for (@wield bow, @wield staff, @wield dagger off).
             var offHand = words.Length == 3 && words[2].Equals("off", StringComparison.OrdinalIgnoreCase);
-            if (_world is null || ItemDefinition(words[1], offHand ? 0x80u : 0xC0u) is not { } wanted ||
+            if (_world is null || ItemDefinition(words[1], offHand ? 0x80u : 0xC0u, character) is not { } wanted ||
                 !_world.Population.ItemTemplates.TryGetValue(wanted, out var held) || (held.Mask & 0xC0) == 0 ||
                 words.Length == 3 && words[2].ToLowerInvariant() is not ("main" or "off"))
             { client.Send(Script2002.Chat("Use @wield followed by a hand-held item definition (or a word of its name) and main or off, e.g. @wield 47000FFA off, @wield bow.")); return true; }
@@ -708,14 +745,17 @@ internal sealed partial class GameServer
     /// An item definition from a command's word: its number (47000FFA, 0x47000FFA), else the installed definition whose name holds
     /// the word (whole words first, then the shortest name), held in one of <paramref name="hands"/> (0x40 main, 0x80 off; 0: any).
     /// </summary>
-    private uint? ItemDefinition(string word, uint hands)
+    private uint? ItemDefinition(string word, uint hands, SavedCharacter? usableBy = null)
     {
         if (uint.TryParse(word.Replace("0x", "", StringComparison.OrdinalIgnoreCase), System.Globalization.NumberStyles.HexNumber, null, out var number) &&
             _world?.Population.ItemTemplates.ContainsKey(number) == true) return number;
         // Keyed by definition: an armoury piece's (0.4.77) is its own 4F0006xx, not the native base it is drawn as.
         var named = _world?.Population.ItemTemplates
             .Where(t => t.Value.Name.Contains(word, StringComparison.OrdinalIgnoreCase) && (hands == 0 || (t.Value.Mask & hands) != 0))
-            .OrderBy(t => t.Value.Name.Split(' ', '-').Any(w => w.Equals(word, StringComparison.OrdinalIgnoreCase)) ? 0 : 1)
+            // For @wield (build 201): first what the character can hold (its species and body, then its level), so "@wield bow" gives
+            // each species its own kind; the rest as before.
+            .OrderBy(t => usableBy is null ? 0 : !TreasureCatalog.UsableBy(t.Value, usableBy) ? 2 : t.Value.Requirements.Refusal(usableBy) is null ? 0 : 1)
+            .ThenBy(t => t.Value.Name.Split(' ', '-').Any(w => w.Equals(word, StringComparison.OrdinalIgnoreCase)) ? 0 : 1)
             .ThenBy(t => t.Value.Name.Length).ThenBy(t => t.Key).Select(t => (uint?)t.Key).FirstOrDefault();
         return named;
     }

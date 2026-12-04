@@ -52,6 +52,109 @@ internal static class RemasterChecks
         DaylightChecks();
         WeatherChecks();
         ModelGrade8Checks();
+        Grade10Checks();
+        FrillDistanceChecks();
+    }
+
+    /// <summary>The grass distance (FrillDistance.cs) on a made-up program with the 2002 client's sections at the same addresses.</summary>
+    private static void FrillDistanceChecks()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "remaster-frill-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var image = new byte[0x10400];
+            image[0] = (byte)'M'; image[1] = (byte)'Z';
+            const int pe = 0x80;
+            BitConverter.GetBytes(pe).CopyTo(image, 0x3C);
+            BitConverter.GetBytes(0x00004550u).CopyTo(image, pe);
+            BitConverter.GetBytes((ushort)2).CopyTo(image, pe + 6);          // two sections
+            BitConverter.GetBytes((ushort)0xE0).CopyTo(image, pe + 20);      // a PE32 optional header
+            BitConverter.GetBytes(0x400000u).CopyTo(image, pe + 24 + 28);    // the image base
+            BitConverter.GetBytes(0x12345u).CopyTo(image, pe + 24 + 64);     // a checksum to recompute
+            void Section(int index, uint rva, uint size, uint raw)
+            {
+                var at = pe + 24 + 0xE0 + index * 40;
+                BitConverter.GetBytes(size).CopyTo(image, at + 8); BitConverter.GetBytes(rva).CopyTo(image, at + 12);
+                BitConverter.GetBytes(size).CopyTo(image, at + 16); BitConverter.GetBytes(raw).CopyTo(image, at + 20);
+            }
+            Section(0, 0x11B000, 0xF000, 0x400);   // code: 0x51B730, 0x5286FA and 0x529EBC
+            Section(1, 0x556000, 0x1000, 0xF400);  // constants: 0x956964
+            new byte[] { 0xBE, 0x02, 0x00, 0x00, 0x00 }.CopyTo(image, 0xB30);
+            new byte[] { 0x75, 0x0E }.CopyTo(image, 0xDAFA);
+            new byte[] { 0x75, 0x06 }.CopyTo(image, 0xF2BC);
+            BitConverter.GetBytes(0.65f).CopyTo(image, 0xFD64);
+            var exe = Path.Combine(folder, "ac2client.exe");
+            File.WriteAllBytes(exe, image);
+            if (FrillDistance.Of(folder) != FrillDistance.State.Retail || !FrillDistance.Apply(folder) || FrillDistance.Apply(folder) ||
+                FrillDistance.Of(folder) != FrillDistance.State.Extended)
+                throw new InvalidDataException("Grass distance: not changed once and only once.");
+            var after = File.ReadAllBytes(exe);
+            if (after[0xB31] != FrillDistance.HighLevel || after[0xDAFA] != 0x74 || after[0xF2BC] != 0x74 || BitConverter.ToSingle(after, 0xFD64) != FrillDistance.Factor ||
+                BitConverter.ToUInt32(after, pe + 24 + 64) != LargeAddress.Checksum(after, pe + 24 + 64))
+                throw new InvalidDataException("Grass distance: the six bytes or the header checksum are not as they should be.");
+            var changed = 0;
+            for (var i = 0; i < image.Length; i++) if (image[i] != after[i] && (i < pe + 24 + 64 || i >= pe + 24 + 68)) changed++;
+            if (changed != 7) throw new InvalidDataException($"Grass distance: {changed} bytes changed besides the checksum, not 7.");
+            if (!FrillDistance.Restore(folder) || FrillDistance.Of(folder) != FrillDistance.State.Retail || BitConverter.ToSingle(File.ReadAllBytes(exe), 0xFD64) != 0.65f)
+                throw new InvalidDataException("Grass distance: the 2002 radius did not come back.");
+            image[0xF2BC] = 0x90; File.WriteAllBytes(exe, image);
+            if (FrillDistance.Apply(folder) || FrillDistance.Of(folder) != FrillDistance.State.Unknown || !File.ReadAllBytes(exe).SequenceEqual(image))
+                throw new InvalidDataException("Grass distance: a program that is not the 2002 client was changed.");
+            Console.WriteLine($"PASS Grade 10 grass distance: High's level {FrillDistance.HighLevel} and {FrillDistance.Factor:0}x the radius (7 bytes), once, checksum recomputed, restorable, and another program left alone.");
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    private static void Grade10Checks()
+    {
+        const int size = 128;
+        const uint seed = 0x40000241;
+        var grass = new byte[size * size * 4];
+        for (var y = 0; y < size; y++)
+            for (var x = 0; x < size; x++)
+            {
+                var at = (y * size + x) * 4;
+                var shade = x < size / 2 && y < size / 2 ? 26 : 110;
+                grass[at] = (byte)(shade / 3);
+                grass[at + 1] = (byte)(shade + (x + y) % 7);
+                grass[at + 2] = (byte)(shade * 2 / 3);
+                grass[at + 3] = 255;
+            }
+        // A dark quadrant and yellow flower dots in the old texture: the even grass keeps neither (4 December, "green dark spots",
+        // "yellow spots, remove these").
+        for (var dot = 0; dot < 40; dot++)
+        {
+            var at = (((dot * 37) % size) * size + (dot * 53) % size) * 4;
+            grass[at] = 57; grass[at + 1] = 210; grass[at + 2] = 242;
+        }
+        var smooth = Meadow.PaintEvenGrass(Meadow.Ground.Meadow, grass, size, seed);
+        static (int Spread, bool Yellow) Look(byte[] bgra)
+        {
+            int low = 255, high = 0; var yellow = false;
+            for (var at = 0; at < bgra.Length; at += 4)
+            {
+                low = Math.Min(low, bgra[at + 1]); high = Math.Max(high, bgra[at + 1]);
+                yellow |= bgra[at + 2] * 100 > bgra[at + 1] * 85; // red near green: yellow
+            }
+            return (high - low, yellow);
+        }
+        var near = Look(smooth);
+        if (smooth.Where((_, index) => index % 4 == 3).Any(value => value != 255) || near.Yellow || near.Spread > 48 ||
+            !smooth.SequenceEqual(Meadow.PaintEvenGrass(Meadow.Ground.Meadow, grass, size, seed)))
+            throw new InvalidDataException($"Grade 10 grass kept dark or yellow spots (green spread {near.Spread}, yellow {near.Yellow}), changed its alpha, or was not deterministic.");
+
+        const int mipSize = 32;
+        var mip = Meadow.Half(Meadow.Half(smooth, size, size), size / 2, size / 2);
+        var compressed = TextureUpscale.Encode(mip, mipSize, mipSize, PixelFormat.DXT1);
+        var record = new byte[24 + compressed.Length];
+        foreach (var (offset, value) in new[] { (0, 0x41220000u), (8, (uint)mipSize), (12, (uint)mipSize), (16, (uint)PixelFormat.DXT1), (20, (uint)compressed.Length) })
+            BitConverter.GetBytes(value).CopyTo(record, offset);
+        compressed.CopyTo(record, 24);
+        using var input = new AC2Reader(new MemoryStream(record));
+        var far = Look(TextureUpscale.Pixels(new RenderSurface(input)));
+        if (far.Yellow || far.Spread > 32) throw new InvalidDataException($"Grade 10's distant grass (32 px, DXT1) shows spots (green spread {far.Spread}, yellow {far.Yellow}).");
+        Console.WriteLine($"PASS Grade 10: even grass with no dark or yellow spots, near (green spread {near.Spread}) and far in native compression (spread {far.Spread}), alpha kept, deterministic.");
     }
 
     /// <summary>
@@ -327,12 +430,12 @@ internal static class RemasterChecks
         if (payload.Length != size * 2 * size * 2) throw new InvalidDataException("Grade 6: a 1024 px DXT3 relief map has the wrong size.");
         if (TextureGrade4.LargestSource != 256 || TextureGrade4.LargestLandscapeSource != 512)
             throw new InvalidDataException("Grade 6's relief size limits changed (256 px elsewhere, 512 px for the landscape).");
-        foreach (var label in new[] { "Remastery Grade 1", "Remastery Grade 4", "Remastery Grade 5", "Remastery Grade 6", "Remastery Grade 7" })
+        foreach (var label in Enumerable.Range(1, Meadow.Grade).Select(grade => $"Remastery Grade {grade}"))
             if (!RemasterOptions.IsGradeLabel(label) || !RemasterOptions.IsGradeTooltip(label + ": The highest setting uses the new textures."))
                 throw new InvalidDataException($"The selector label '{label}' would not be relabelled by a later grade.");
         if (RemasterOptions.IsGradeLabel("Texture Detail") || RemasterOptions.IsGradeLabel("Remastery Grade") || RemasterOptions.IsGradeLabel("Remastery Grade 12"))
             throw new InvalidDataException("A label that is not a grade's was taken for one.");
-        Console.WriteLine("PASS Grade 6: 512 px relief to 1024 px with unit normals and a 1 MiB DXT3 payload; size limits 256 / 512 px; grade labels 1-9 recognised.");
+        Console.WriteLine($"PASS Grade 6: 512 px relief to 1024 px with unit normals and a 1 MiB DXT3 payload; size limits 256 / 512 px; grade labels 1–{Meadow.Grade} recognised.");
     }
 
     private static void Grade4Checks()

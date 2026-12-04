@@ -11,10 +11,10 @@ namespace GameplayReplay;
 /// </summary>
 internal static class DungeonPortalsScenario
 {
-    private const ulong PortalIds = 0x8140EC;
-    private sealed record Portal(ulong Id, string Name, uint Cell, float X, float Y, float Z);
+    internal const ulong PortalIds = 0x8140EC;
+    internal sealed record Portal(ulong Id, string Name, uint Cell, float X, float Y, float Z);
 
-    private static IEnumerable<Portal> Portals(IEnumerable<byte[]> messages)
+    internal static IEnumerable<Portal> Portals(IEnumerable<byte[]> messages)
     {
         foreach (var m in messages.Where(m => m.Length > 88 && BitConverter.ToUInt32(m, 0) == Wire.CreateObject && BitConverter.ToUInt64(m, 4) >> 40 == PortalIds))
         {

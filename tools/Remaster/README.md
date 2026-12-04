@@ -59,3 +59,28 @@ Run `Remaster build-grade7 "<installed game>" "<new client folder>"`, then `tool
 **No more texture enlargement.** Colour surfaces up to 512 px (the people's, creatures' and equipment's among them) are already enlarged by Grade 4, and the 894 colour
 chains over 512 px (516 MiB at their first level) would need 2048 px surfaces, about 2 GiB more in a `portal.dat` that is already 1.75 GiB, past the 32-bit offsets the
 game reads. `Remaster audit-coverage` lists them.
+
+### Remastery Grade 10
+
+Run `Remaster grade10-landscape "<generated client folder>"` with that copy closed (the Player and the launcher run it at Play, as part of
+`armor-ethics`). Grade 10 is the grade of **the far grass** (4 December 2026, the pictures of the grass ending a few metres away, the dark
+green and the yellow spots, and "adjust draw distance to full"):
+
+- **The grass and flowers drawn far out** (`FrillDistance.cs`). The 2002 game draws its blades of grass and its flowers only within about
+  20 m and shows flat ground beyond; no option, record or switch of the released program moves that edge (its `--frill` and `--farview`
+  switches are accepted and ignored). In the copy's own `ac2client.exe` seven bytes change, each checked first: the Options window's High
+  grass distance gives level 5 (the most the program's own switch allowed) instead of 2, and the radius that level gives is tripled (the
+  0.65 that only Low used becomes 3, applied at Medium and High): 7.5 times the 2002 distance. Seen in the real game at Arwic and in the
+  forest of Old Cragstone, the game's memory unchanged. `Remaster grass-distance CLIENT on|off` switches it; the self-test patches a
+  made-up program with the same sections.
+- **The landscape at Very High**: the game's own Options have a fifth Landscape Draw Distance above High (a view radius of 8 instead of 6),
+  set at Play on a Grade 10 copy (`ui\GamePreferences.cs`). The scenery's top choice is High already.
+- **Even grass grounds** (`MeadowGrade10.cs`): the meadows, the steppe, the dry meadow and the forest floor are one even grass of the blades'
+  own colour (measured in the real game) with fine green blades, at every mip level. Grade 9 had painted shrubs, thorn bushes and vines
+  (the dark green spots) and grain, dead grass and flowers (the yellow ones) into them; the real flowers now stand among the far grass instead.
+  The open grasslands' native vertex tint has a brighter floor (no dark patches); the forest floor keeps its shade.
+- **The Options label** reads "Remastery Grade 10".
+
+The Player's **Remastery** list (Play page) switches a copy between Off (the installed 2002 game itself) and Grades 1 to 10: the graphics
+layer from Grade 6, the far grass and Very High landscape at Grade 10, the game's own distances and filtering from Grades 4 and 6. The
+textures, models and ground a copy was made with stay in its data; the game's Options still pick the original textures at their lower settings.

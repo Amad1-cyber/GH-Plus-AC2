@@ -47,9 +47,10 @@ internal static partial class Meadow
                 string? before = null;
                 foreach (var stale in edits.Where(e => Convert.ToUInt32(e!["id"]!.GetValue<string>(), 16) == id).ToList())
                 { before ??= stale!["beforeSha256"]?.GetValue<string>(); edits.Remove(stale); }
-                var texture = id >> 24 == 0x40;
-                var edit = new JsonObject { ["id"] = $"{id:X8}", ["kind"] = texture ? "meadow-texture" : "meadow-surface" };
-                if (texture) edit["beforeSha256"] = before ?? Convert.ToHexString(SHA256.HashData(source.readFileBytes(new DataId(id))));
+                var kind = id == SurfaceDescription ? "landscape-vertex-colours" : id >> 24 == 0x40 ? "meadow-texture" : "meadow-surface";
+                var edit = new JsonObject { ["id"] = $"{id:X8}", ["kind"] = kind };
+                if (id == SurfaceDescription || id >> 24 == 0x40)
+                    edit["beforeSha256"] = before ?? Convert.ToHexString(SHA256.HashData(source.readFileBytes(new DataId(id))));
                 edit["afterSha256"] = Convert.ToHexString(SHA256.HashData(bytes));
                 edits.Add(edit);
             }

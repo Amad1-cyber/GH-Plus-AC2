@@ -6,6 +6,8 @@ public class CSurfaceDesc {
 
     public class LScapeVertexColorDesc {
 
+        public long RecordOffset { get; }
+
         // LScapeVertexColorDesc
         public RGBAColor farVertexColor; // far_vertex_color
         public RGBAColor vertexColor; // vertex_color
@@ -21,6 +23,7 @@ public class CSurfaceDesc {
         public float frequency; // frequency
 
         public LScapeVertexColorDesc(AC2Reader data) {
+            RecordOffset = data.BaseStream.Position;
             farVertexColor = data.ReadRGBAColor();
             vertexColor = data.ReadRGBAColor();
             minHue = data.ReadSingle();

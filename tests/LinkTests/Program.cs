@@ -320,6 +320,12 @@ Check(TunnelLink.FindQuickTunnelUrl("visit https://example.com/trycloudflare.com
         Check(missing.IndexOf("AnisotropicFiltering=1\r\n") is > 0 and var at1 && missing.IndexOf("LandscapeCloudShadows=1\r\n") is > 0 and var at2 &&
               at1 < missing.IndexOf("[Sound]") && at2 < missing.IndexOf("[Sound]") && missing.StartsWith("[Graphics]\r\n"),
             "an option missing from the file is added to [Graphics]");
+        // Grade 10 (4 December 2026, "adjust draw distance to full"): the landscape at the Options window's Very High, above High; not before Grade 10.
+        var full = new List<string>();
+        var grade10 = MODAC2.UI.GamePreferences.Raise(options, full, 10);
+        Check(grade10.Contains("LandscapeDrawDistance=VeryHigh\r\n") && full.Contains("LandscapeDrawDistance High to VeryHigh") &&
+              MODAC2.UI.GamePreferences.Raise(grade10, new List<string>(), 10) == grade10 && !grade6.Contains("VeryHigh"),
+            $"Grade 10 draws the landscape at Very High (above High), a second pass changes nothing, Grade 6 leaves it at High ({string.Join("; ", full)})");
         var folder = Path.Combine(Path.GetTempPath(), "modac2-prefs6-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         try

@@ -12,23 +12,59 @@ if (args.Length == 2 && args[0] == "hollow-crown")
 // Armor-Ethics (0.4.77): the coifs, hats, hoods and helms worn on every head, and the daylight fill in the skies; safe to run again.
 if (args.Length == 2 && args[0] == "armor-ethics")
 {
-    var result = ArmorEthics.Apply(Path.GetFullPath(args[1]));
+    var directory = Path.GetFullPath(args[1]);
+    GradeLabel.EnsureClosed(directory);
+    var result = ArmorEthics.Apply(directory);
     Console.WriteLine($"Armor-Ethics: headgear records added: {result.Added}; replaced: {result.Replaced}; daylight sky records: {result.Sky}; inventory lighting scenes: {result.Inventory}.");
     // Grade 8 (version 7 of this step): the smooth meshes cut once more (ModelGrade8). After the headgear, so a copy being brought up to date
     // is written once with each; a copy that has it is left alone. Set MODAC2_NO_MODELS=1 to keep the 2002 meshes.
     if (Environment.GetEnvironmentVariable("MODAC2_NO_MODELS") != "1")
     {
-        var models = ModelGrade8.Apply(Path.GetFullPath(args[1]));
+        var models = ModelGrade8.Apply(directory);
         Console.WriteLine(models.Already ? $"Grade 8 models: already in this copy ({models.Cut} meshes)." : $"Grade 8 models: {models.Cut} meshes cut, {models.Left} left as they were, +{models.Added / 1048576.0:0.0} MiB.");
     }
-    // Grade 9 (version 8 of this step): the ground cover (Meadow), the grass and flowers where the game draws none. Set MODAC2_NO_MEADOW=1 to keep the old ground.
     if (Environment.GetEnvironmentVariable("MODAC2_NO_MEADOW") != "1")
+        UpgradeLandscape(directory);
+    return 0;
+}
+if (args.Length == 2 && args[0] == "grade10-landscape")
+{
+    var directory = Path.GetFullPath(args[1]);
+    GradeLabel.EnsureClosed(directory);
+    UpgradeLandscape(directory);
+    return 0;
+}
+
+static void UpgradeLandscape(string directory)
+{
+    var result = Meadow.Apply(directory);
+    Console.WriteLine(result.Already ? $"Grade {Meadow.Grade} landscape: already in this copy."
+        : $"Grade {Meadow.Grade} landscape: {result.Textures} ground textures repainted ({result.Surfaces} new mip surfaces).");
+    // The grass and flowers drawn three times as far (FrillDistance.cs): the program's own six bytes, checked first.
+    var frills = FrillDistance.Apply(directory);
+    Console.WriteLine(FrillDistance.Of(directory) switch
     {
-        var meadow = Meadow.Apply(Path.GetFullPath(args[1]));
-        Console.WriteLine(meadow.Already ? "Grade 9 ground cover: already in this copy." : $"Grade 9 ground cover: {meadow.Textures} ground textures repainted ({meadow.Surfaces} new mip surfaces).");
-        // The game's Options window names Grade 9 too (4 December 2026: a Grade 9 copy still read "Remastery Grade 7").
-        Console.WriteLine(GradeLabel.Apply(Path.GetFullPath(args[1]), 9) ? "Options label: Remastery Grade 9." : "Options label: already Remastery Grade 9.");
-    }
+        FrillDistance.State.Extended => $"Grade {Meadow.Grade} grass distance: High's level {FrillDistance.HighLevel} and {FrillDistance.Factor:0}x the radius, {FrillDistance.HighLevel / 2.0 * FrillDistance.Factor:0.#}x the 2002 distance{(frills ? "" : " (already)")}.",
+        FrillDistance.State.Retail => $"Grade {Meadow.Grade} grass distance: still the 2002 radius.",
+        _ => $"Grade {Meadow.Grade} grass distance: this ac2client.exe is not the 2002 program the change is made for; left as it is.",
+    });
+    GradeLabel.Apply(directory, Meadow.Grade);
+    GradeLabel.MarkGrade(directory, Meadow.Grade);
+    Console.WriteLine($"Options label: Remastery Grade {Meadow.Grade}.");
+}
+// grass-distance CLIENT on|off: Grade 10's far grass in a copy's own program (FrillDistance.cs), switched at Play by the Player's Remastery choice
+// (4 December 2026, your "add disable remastery and enable remastery grade 1 to 10"): on for Grade 10, off (the 2002 distance) below it.
+if (args.Length == 3 && args[0] == "grass-distance" && args[2] is "on" or "off")
+{
+    var copy = Path.GetFullPath(args[1]);
+    GradeLabel.EnsureClosed(copy);
+    var changed = args[2] == "on" ? FrillDistance.Apply(copy) : FrillDistance.Restore(copy);
+    Console.WriteLine(FrillDistance.Of(copy) switch
+    {
+        FrillDistance.State.Extended => $"Grass distance: far (Grade 10){(changed ? ", changed" : "")}.",
+        FrillDistance.State.Retail => $"Grass distance: the 2002 distance{(changed ? ", changed" : "")}.",
+        _ => "Grass distance: this ac2client.exe is not the 2002 program the change is made for; left as it is.",
+    });
     return 0;
 }
 // grade-label CLIENT [GRADE]: the game's Options window names the grade the copy holds (GradeLabel.cs); without GRADE, the copy's own.

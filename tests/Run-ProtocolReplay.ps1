@@ -67,7 +67,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Replay build failed.' }
 & dotnet build (Join-Path $PSScriptRoot 'GameplayReplay\GameplayReplay.csproj') -c Release -o "$evidence\gameplay" --nologo -v quiet
 if ($LASTEXITCODE -ne 0) { throw 'Gameplay replay build failed.' }
 $server = $null
-$phases = @('keep', 'names', 'resume', 'gameplay', 'loot-use', 'skills', 'skills-resume', 'hotbar', 'multiplayer', 'equipment', 'travel', 'species', 'creature', 'aggression', 'casters', 'places', 'npcs', 'npc-life', 'chat-npcs', 'dungeons', 'events', 'movement', 'penalties', 'effects', 'social', 'society', 'kin-loot', 'live', 'quests', 'wiki', 'hovel', 'pvp', 'pvp-resume', 'admin', 'recall-save', 'recall-resume')
+$phases = @('keep', 'names', 'resume', 'gameplay', 'loot-use', 'skills', 'skills-resume', 'hotbar', 'multiplayer', 'equipment', 'travel', 'species', 'visibility', 'creature', 'aggression', 'casters', 'places', 'npcs', 'npc-life', 'chat-npcs', 'dungeons', 'events', 'movement', 'penalties', 'death-corpse', 'effects', 'social', 'chat', 'society', 'kin-loot', 'live', 'quests', 'wiki', 'hovel', 'pvp', 'pvp-resume', 'dupes', 'dupes-resume', 'events-overlap', 'events-resume', 'admin', 'recall-save', 'recall-resume')
 $startIndex = [Array]::IndexOf($phases, $StartPhase)
 if ($startIndex -lt 0) { throw "Unknown starting phase '$StartPhase'." }
 foreach ($requested in $OnlyPhases) { if ($phases -notcontains $requested) { throw "Unknown phase '$requested'." } }
@@ -131,7 +131,7 @@ foreach ($phase in $selectedPhases) {
         $ready = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveUdpListeners().Port -contains ($Port + 1)
     } until ($ready -or [DateTime]::UtcNow -gt $deadline)
     if (-not $ready) { throw 'Test server did not start in time.' }
-    if ($phase -in @('names', 'gameplay', 'loot-use', 'skills', 'skills-resume', 'hotbar', 'multiplayer', 'equipment', 'travel', 'species', 'creature', 'aggression', 'casters', 'places', 'npcs', 'npc-life', 'chat-npcs', 'dungeons', 'events', 'movement', 'penalties', 'effects', 'social', 'society', 'kin-loot', 'live', 'quests', 'wiki', 'hovel', 'pvp', 'pvp-resume', 'admin', 'recall-save', 'recall-resume')) {
+    if ($phase -in @('names', 'gameplay', 'loot-use', 'skills', 'skills-resume', 'hotbar', 'multiplayer', 'equipment', 'travel', 'species', 'visibility', 'creature', 'aggression', 'casters', 'places', 'npcs', 'npc-life', 'chat-npcs', 'dungeons', 'events', 'movement', 'penalties', 'death-corpse', 'effects', 'social', 'chat', 'society', 'kin-loot', 'live', 'quests', 'wiki', 'hovel', 'pvp', 'pvp-resume', 'dupes', 'dupes-resume', 'events-overlap', 'events-resume', 'admin', 'recall-save', 'recall-resume')) {
       # 'names': a character with stale item names must have them repaired on entry.
       # 'gameplay': combat, experience, corpse loot and regeneration against creatures from the packaged world content.
       # 'loot-use': repeat the corpse pickup checks through the real client's double-click/use path.
@@ -141,6 +141,11 @@ foreach ($phase in $selectedPhases) {
       # 'multiplayer': two players on one server.
       # 'equipment': weapon swaps, refusals, bag order, what a second player sees, and persistence.
       # 'travel': lifestones, recall, portals, death and resurrection (the installed data picks the lifestones and portals).
+      # 'death-corpse': a death to a creature's blows; another player refused the corpse; the owner's partial recovery, a full pack,
+      #                 then the rest.
+      # 'chat': four players: rooms in any script, leaving a room, who-lists, the one-second limit, tells, a fellowship joined and
+      #         declined, kingdom talk refused to the unpledged, and a member logging out.
+      # 'visibility': three players; one travels away and back six times while the others watch it leave and return.
       # 'creature': a chase, giving up and the walk home, and a kill followed by the respawn (30 s).
       # 'aggression': creatures that start a fight by themselves: notice radius, leash, the level rule and the "only at home" rule.
       # 'places': towns (2002 NPCs placed from the captures, saying their own text) and dungeons (rooms of one landblock
@@ -166,6 +171,10 @@ foreach ($phase in $selectedPhases) {
       # 'movement': the movement check refuses (walking passes, a self-made 140 m jump is put back, a server-made move passes),
       #             and the world clock (each packet's time follows the real clock's point in the game day).
       # 'recall-save' / 'recall-resume': a binding and a recall's recharge across a server restart (the two phases must stay adjacent).
+      # 'dupes' / 'dupes-resume': no duplicate from both accepting a trade at once, retried accepts, logging off mid-trade or a doubled
+      #             pickup, and each sword once where it was after a server restart (the two phases must stay adjacent).
+      # 'events-overlap' / 'events-resume': a raid, a boss and an incursion at once, a late arrival told of them, then a restart with
+      #             nothing left under way or standing (adjacent too).
       $scenario = switch ($phase) { 'gameplay' { 'combat' } 'multiplayer' { 'multiplayer' } default { $phase } }
       $last = if ($phase -eq 'skills') { $GameDirectory } else { "$evidence\characters.json" }
       # The game directory is also passed as a fifth argument, which only 'travel' reads.

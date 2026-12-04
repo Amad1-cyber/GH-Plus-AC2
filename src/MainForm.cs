@@ -899,7 +899,7 @@ internal sealed class MainForm : Form
             // again when portal.dat was rebuilt since (the World Editor's climate does). The installed game shows bare heads instead.
             if (File.Exists(Path.Combine(game, "remaster-grade1.json")) && !HasArmorEthics(game))
             {
-                _connectionProgress.Set("Client files", 1, "Updating headgear, daylight, inventory lighting and the Grade 8 models (once; a minute or so)");
+                _connectionProgress.Set("Client files", 1, "Updating this copy to Remastery Grade 10");
                 await EnsureArmorEthicsAsync(game);
             }
             // The graphics layer (d3d8to9 and ReShade, graphics-layer.json) of a copy that has one: each file it names must be there and whole.
@@ -1289,24 +1289,7 @@ internal sealed class MainForm : Form
     // 8 (3 December 2026, 0.4.98): Remastery grade 9, the ground cover (Remaster Meadow: the ground textures repainted as meadow, so grass and flowers are seen where the game draws none).
     // 9 (4 December 2026, 0.5.6): the inventory figure lit again: each of its six lights given its place in the scene (OFFSET), without which they lit
     // nothing and the figure was black.
-    private const int ArmorEthicsVersion = 10; // 10 (build 175): the Options window's label says Remastery Grade 9 (Remaster GradeLabel)
-
-    /// <summary>
-    /// A copy that holds this step holds Remastery Grade 9 (0.5.6, your "change the remastery grade to the ninth now also"): the Grade 8 models and the
-    /// Grade 9 ground cover came with it, so its graphics-layer.json says grade 9. Nothing else in it changes; a copy without one is left alone.
-    /// </summary>
-    private static void MarkGradeNine(string game)
-    {
-        var path = Path.Combine(game, "graphics-layer.json");
-        try
-        {
-            if (!File.Exists(path) || System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path)) is not System.Text.Json.Nodes.JsonObject layer ||
-                layer["grade"]?.GetValue<int>() >= 9) return;
-            layer["grade"] = 9;
-            File.WriteAllText(path, layer.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }), new System.Text.UTF8Encoding(false));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException or FormatException) { }
-    }
+    private const int ArmorEthicsVersion = 11; // Grade 10 landscape and Options label.
 
     private static string PortalStamp(string game)
     {
@@ -1379,7 +1362,13 @@ internal sealed class MainForm : Form
             using var process = Process.Start(info)!;
             var output = process.StandardOutput.ReadToEndAsync(); var errors = process.StandardError.ReadToEndAsync();
             await process.WaitForExitAsync();
-            var text = (await output).Trim(); await errors;
+            var text = (await output).Trim();
+            var error = (await errors).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
+            if (process.ExitCode != 0)
+            {
+                Log($"This Remastery copy could not be updated to Grade 10{(error is null ? "." : $" ({error}).")}", LogKind.Bad);
+                return;
+            }
             // The GUN banner (2 December 2026): the line the game says at every start, "Cannot connect to GUN server ...", says what is so (Remaster gun-banner).
             try
             {
@@ -1390,11 +1379,8 @@ internal sealed class MainForm : Form
                 await bannerProcess.WaitForExitAsync(); await bannerOutput; await bannerErrors;
             }
             catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or InvalidOperationException) { }
-            if (process.ExitCode != 0)
-            { Log("The Armor-Ethics headgear, daylight and Grade 8 models could not be added to this Remastery copy; helmets may show as bare heads and the models stay as in 2002.", LogKind.Bad); return; }
             var marker = new System.Text.Json.Nodes.JsonObject { ["version"] = ArmorEthicsVersion, ["portal"] = PortalStamp(game), ["result"] = text };
             File.WriteAllText(Path.Combine(game, ArmorEthicsMarker), marker.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
-            MarkGradeNine(game);
             if (System.Text.RegularExpressions.Regex.IsMatch(text, @": [1-9]"))
                 Log($"This Remastery copy now holds the Armor-Ethics update ({text}).", LogKind.Good);
         }

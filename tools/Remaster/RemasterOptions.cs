@@ -21,7 +21,9 @@ internal static class RemasterOptions
     internal static Dictionary<uint, byte[]> Build(DatReader dat, bool audit, int grade = 4)
     {
         var label = $"Remastery Grade {grade}";
-        var tooltip = grade >= 6
+        var tooltip = grade >= Meadow.Grade
+            ? "The highest setting shows the grass and flowers far out and even green grassland without spots, with the earlier texture and lighting upgrades."
+            : grade >= 6
             ? "The highest setting uses the 2x textures of Grade 5 (mountains, terrain, outdoor scenery, portals) and the full-size relief of the landscape, and the game may use 4 GB of memory. Lower settings use the original texture levels."
             : grade == 5
             ? "The highest setting adds enhanced mountain, terrain, outdoor scenery and portal textures to the 2x colour and relief maps. Lower settings use the original texture levels."
@@ -80,9 +82,9 @@ internal static class RemasterOptions
 
     /// <summary>The selector's label as an earlier grade wrote it ("Remastery Grade 4"): relabelled by every later grade (Grade 6 found
     /// the pattern ending at 4, so a Grade 5 copy would have been left labelled Grade 5).</summary>
-    internal static bool IsGradeLabel(string text) => System.Text.RegularExpressions.Regex.IsMatch(text, @"^Remastery Grade [1-9]$");
+    internal static bool IsGradeLabel(string text) => System.Text.RegularExpressions.Regex.IsMatch(text, @"^Remastery Grade (?:[1-9]|10)$");
 
-    internal static bool IsGradeTooltip(string text) => System.Text.RegularExpressions.Regex.IsMatch(text, @"^Remastery Grade [1-9]: ");
+    internal static bool IsGradeTooltip(string text) => System.Text.RegularExpressions.Regex.IsMatch(text, @"^Remastery Grade (?:[1-9]|10): ");
 
     internal static byte[] ReplaceLiteral(byte[] raw, string original, string replacement)
     {

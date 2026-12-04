@@ -26,6 +26,10 @@ internal static class GamePreferences
     private static readonly string[] Levels = ["Low", "Medium", "High"];
     internal static readonly string[] NatureKeys = ["LandscapeFrillDistance", "SceneryDrawDistance", "LandscapeDrawDistance"];
 
+    /// <summary>From Grade 10 on the landscape is drawn at the Options window's Very High (above High), kept by the game as a valid choice.</summary>
+    internal const int FullLandscapeGrade = 10;
+    internal const string FullLandscape = "VeryHigh";
+
     /// <summary>
     /// The game's Configuration window (2 December 2026, your "fix the loading point of the game and let it successfully load all of the game
     /// faster, no stopping moment"). With <c>RunConfigTool=1</c> in Preferences.ini the 2002 client starts ac2config.exe first and waits for
@@ -40,7 +44,8 @@ internal static class GamePreferences
         {
             if (!File.Exists(file)) return false;
             var text = File.ReadAllText(file);
-            var updated = Regex.Replace(text, @"(?m)^RunConfigTool=1(?)$", "RunConfigTool=0$1");
+            var updated = Regex.Replace(text, @"(?m)^RunConfigTool=1(
+?)$", "RunConfigTool=0$1");
             if (updated == text) return false;
             var backup = file + ".before-no-configuration";
             if (!File.Exists(backup)) File.Copy(file, backup);
@@ -55,6 +60,38 @@ internal static class GamePreferences
     /// <summary>The 2002 game's own options file.</summary>
     internal static string FilePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
         "Microsoft", "Asheron's Call 2", "Preferences.ini");
+
+    /// <summary>
+    /// The grade chosen for a Remastery copy in the Player (4 December 2026, your "add disable remastery and enable remastery grade 1 to 10"),
+    /// kept in the copy as remastery-choice.json: 0 is Remastery off (the Player then starts the installed 2002 game), 1 to 10 a grade.
+    /// Null when nothing was chosen: the copy is played at the grade it was made to.
+    /// </summary>
+    internal const string ChoiceFile = "remastery-choice.json";
+
+    internal static int? ChosenGrade(string gameFolder)
+    {
+        try
+        {
+            var path = Path.Combine(gameFolder, ChoiceFile);
+            if (!File.Exists(path)) return null;
+            using var stream = File.OpenRead(path);
+            using var document = System.Text.Json.JsonDocument.Parse(stream);
+            return document.RootElement.TryGetProperty("grade", out var grade) && grade.TryGetInt32(out var value) && value is >= 0 and <= 10 ? value : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return null; }
+    }
+
+    internal static void Choose(string gameFolder, int grade)
+    {
+        if (grade is < 0 or > 10) throw new ArgumentOutOfRangeException(nameof(grade));
+        var path = Path.Combine(gameFolder, ChoiceFile);
+        File.WriteAllText(path + ".tmp", $"{{ \"grade\": {grade} }}");
+        File.Move(path + ".tmp", path, true);
+    }
+
+    /// <summary>The grade a copy is played at: the chosen one, never above the grade the copy was made to (the installed game: 0).</summary>
+    internal static int PlayedGrade(string gameFolder) =>
+        RemasteryGrade(gameFolder) is var made && ChosenGrade(gameFolder) is { } chosen ? Math.Min(chosen, made) : RemasteryGrade(gameFolder);
 
     /// <summary>The Remastery grade of a game folder (its remaster-grade1.json manifest), 0 for the installed original.</summary>
     internal static int RemasteryGrade(string gameFolder)
@@ -78,7 +115,7 @@ internal static class GamePreferences
     internal static List<string> RaiseNatureDistances(string gameFolder, string? file = null)
     {
         var raised = new List<string>();
-        var grade = RemasteryGrade(gameFolder);
+        var grade = PlayedGrade(gameFolder); // the grade chosen in the Player (remastery-choice.json), at most the copy's own
         if (grade < NatureGrade) return raised;
         file ??= FilePath;
         try
@@ -135,6 +172,15 @@ internal static class GamePreferences
                 text = text.Insert(section.Index + section.Length, $"{key}={Levels[^1]}" + (section.Value.EndsWith("\r\n") ? "\r\n" : "\n"));
                 raised.Add($"{key} set to {Levels[^1]}");
             }
+        }
+        // Grade 10 (4 December 2026, your "adjust draw distance to full"): the landscape at Very High, the fifth choice the game's own Options
+        // window has above High (the program turns it into a view radius of 8 instead of High's 6, ac2client.exe 0x51B6D1); the scenery's and
+        // the grass's top choice is High already (the grass itself reaches farther in the copy's program: Remaster's FrillDistance).
+        if (grade >= FullLandscapeGrade && new Regex(@"(?m)^LandscapeDrawDistance=([^\r\n]*)") is var landscape &&
+            landscape.Match(text) is { Success: true } current && current.Groups[1].Value.Trim() != FullLandscape)
+        {
+            raised.Add($"LandscapeDrawDistance {current.Groups[1].Value.Trim()} to {FullLandscape}");
+            text = landscape.Replace(text, $"LandscapeDrawDistance={FullLandscape}", 1);
         }
         if (grade >= FilteringGrade)
             foreach (var key in FilteringKeys)

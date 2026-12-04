@@ -131,7 +131,20 @@ hero.Items.Add(new SavedItem { Id = 0x818000000000FA01, Entity = ironTemplate.En
 hero.GroundItems.Add(new SavedGroundItem { Item = new SavedItem { Id = 0x818000000000FA02, Entity = ironTemplate.Entity,
     Visual = ironTemplate.Visual, Name = ironTemplate.Name, Mask = 0, Quantity = 2 }, Position = Appearance.Find(hero.Species, hero.Sex)!.Start });
 var helper = Seed("Sorcerer", 2); helper.Skills[0x69] = 1;
-File.WriteAllText(data, JsonSerializer.Serialize(new[] { hero, helper }));
+// Group healing (build 201): the installed catalog's fellowship heals are the Lugian Sage's Bolster Life (0x124) and the Tumerok Healer's
+// Restorative Zone (0x28A), area skills marked not harmful and not an attack (0x200) that restore health at once (Healing Area, 0x1E2, lacks
+// that mark and is used as an attack). A third character, a Lugian Sage, casts Bolster Life. The catalog names no vigor cost for any skill
+// (each record's is 0), so no skill use is refused for low vigor in Kingsland: with no vigor left the heal still works.
+var groupHeal = world.Skills.Values.Where(s => s.AreaRadius > 0 && (s.ActiveFlags & 0x400) == 0 && (s.ActiveFlags & 0x200) != 0 && s.RequiredEffects.Length == 0 &&
+        s.TargetEffects.Select(id => world.Effects.GetValueOrDefault(id)).OfType<SkillEffect>()
+            .Any(e => e.Kind == EffectKind.InstantVital && e.Vital == 1 && !e.Harmful && e.At(1) > 0) &&
+        ProfessionRules.Refusal(2, [], s) is null)
+    .OrderBy(s => s.Id).FirstOrDefault();
+var costly = world.Skills.Values.Count(s => KingslandScale.Vigor(s.Vigor) > 0);
+Check(groupHeal is not null, $"the installed catalog has a fellowship heal a Lugian can train ({groupHeal?.Name} 0x{groupHeal?.Id:X}, {groupHeal?.AreaRadius} m)");
+var sage = Seed("Sagewise", 3); sage.Species = SpeciesType.Lugian;
+if (groupHeal is not null) sage.Skills[groupHeal.Id] = 1;
+File.WriteAllText(data, JsonSerializer.Serialize(new[] { hero, helper, sage }));
 using var server = new Process { StartInfo = new ProcessStartInfo(Path.GetFullPath(args[0])) {
     UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true } };
 foreach (var arg in new[] { "--bind", "127.0.0.1", "--port", port.ToString(), "--dats", args[1], "--data", data, "--dev", "--movecheck", "log", "--live-now", "2026-11-01 12:00" }) server.StartInfo.ArgumentList.Add(arg);
@@ -248,6 +261,36 @@ try
     Check(friend.WaitFor(() => Said(friend, "Alacrity affects Sorcerer"), 3), "the fellowship support skill applies to its caster");
     client.Collect(.5); Say(client, "@effects");
     Check(client.WaitFor(() => Said(client, "Alacrity"), 3), "the same native area skill applies its modifier to the nearby fellow");
+    // The fellowship heal (build 201, the 1.0.00 list's "group healing, interruption and low-vigor refusals"): the Sage joins the fellowship;
+    // stunned, its heal is interrupted (refused, nothing restored, no recharge started); then, with no vigor left, aimed at the hero, it
+    // restores the hero and the Sage.
+    if (groupHeal is not null)
+    {
+        using var sageClient = new ReplayClient(port);
+        Check(sageClient.Connect() is null && sageClient.EnterWorld(new InstanceId(sage.Id)), "a Lugian Sage, a third character, enters the world");
+        sageClient.SceneRenderingComplete(); sageClient.Collect(1.5);
+        if (Read().Position is { } heroAt) sageClient.SendPosition(heroAt.Cell, heroAt.X + 1, heroAt.Y, heroAt.Z, exactCell: true);
+        sageClient.Collect(5.4); client.Collect(0.3);
+        Say(friend, "@invite Sagewise"); friend.Collect(.3); sageClient.Collect(.3); Say(sageClient, "@accept");
+        Check(sageClient.WaitFor(() => Said(sageClient, "You join Continuance"), 3), "the Sage joins the fellowship");
+        bool Restored(ReplayClient c) => Wire.Chats(c.Inbox).Any(t => t.Contains($"{groupHeal.Name} restores"));
+        Say(sageClient, "@stun 3"); sageClient.WaitFor(() => Said(sageClient, "You are stunned for 3"), 2);
+        client.Drain(); sageClient.Drain(); sageClient.Script(Wire.UseSkillRequest, Wire.UseSkill(103, groupHeal.Id, hero.Id));
+        Check(sageClient.WaitFor(() => Said(sageClient, "You are stunned."), 3) && !Restored(sageClient) && !Restored(client),
+            $"stunned, the Sage's {groupHeal.Name} is interrupted: refused, nothing restored");
+        sageClient.Collect(3.2);
+        Say(sageClient, "@vigor 0"); sageClient.WaitFor(() => Said(sageClient, "Your vigor is 0"), 2);
+        Say(client, "@hurt 50"); client.WaitFor(() => Said(client, "You lose health"), 2);
+        Say(sageClient, "@hurt 50"); sageClient.WaitFor(() => Said(sageClient, "You lose health"), 2);
+        client.Drain(); sageClient.Drain(); sageClient.Script(Wire.UseSkillRequest, Wire.UseSkill(104, groupHeal.Id, hero.Id));
+        bool Healed(ReplayClient c, string start) => Wire.Chats(c.Inbox).Any(t => t.StartsWith(start, StringComparison.Ordinal) && !t.Contains("restores 0 "));
+        var both = sageClient.WaitFor(() => Healed(sageClient, $"Your {groupHeal.Name} restores") && Healed(sageClient, $"{groupHeal.Name} restores"), 3) &&
+                   client.WaitFor(() => Healed(client, $"{sage.Name}'s {groupHeal.Name} restores"), 2);
+        Check(both && costly == 0, $"once the stun is over, {groupHeal.Name} aimed at the hero restores the hero and the Sage, no recharge left by the refusal, " +
+            $"with no vigor left ({costly} of {world.Skills.Count} skills name a vigor cost) ({string.Join(" | ", Wire.Chats(sageClient.Inbox).Take(3))})");
+        Say(sageClient, "@vigor 100000"); sageClient.Collect(0.3);
+        sageClient.LeaveWorld(); sageClient.Collect(0.4); sageClient.Logoff();
+    }
 
     // The game's 250 to 600 health, on Kingsland's curve at the creature's level (0.4.59).
     var cluster = world.Actors.Values.Where(a => a.IsCreature && !a.Temporary && OutdoorGrid.IsOutdoor(a.At.Cell) && a.Level <= 15 &&
@@ -277,7 +320,9 @@ try
         }
         // The first target can have moved while the combo/selection completes, even when it is still alive.
         // Refresh our position for either target so Backstab tests its opening rule, not stale range.
-        client.SendPosition(opened.At.Cell, opened.At.X + 1, opened.At.Y, opened.At.Z); client.Collect(1.0);
+        // Beside where it is now (its last position told to the game), not its spawn point: it may be on its way to the character (build 201).
+        var openedNow = Wire.PositionsOf(client.Transcript, opened.Id).Select(p => ((uint, float, float, float)?)p).LastOrDefault() ?? (opened.At.Cell, opened.At.X, opened.At.Y, opened.At.Z);
+        client.SendPosition(openedNow.Item1, openedNow.Item2 + 1, openedNow.Item3, openedNow.Item4); client.Collect(1.0);
         Skill(0xA3, opened.Id);
         Check(client.WaitFor(() => Said(client, "Backstab affects Continuator"), 3), "Backstab installs its own timed user opening, even though the record marks that linker harmful" +
             (Said(client, "Backstab affects Continuator") ? "" : $" (on {opened.Name}, level {opened.Level}{(opened == victim ? ", Begrudge's own target" : "")}; told: {string.Join(" | ", Wire.Chats(client.Inbox).Take(6))})"));

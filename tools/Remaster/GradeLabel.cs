@@ -24,7 +24,31 @@ internal static class GradeLabel
                 if (JsonNode.Parse(File.ReadAllText(Path.Combine(directory, file)))?["grade"]?.GetValue<int>() is int g) grade = Math.Max(grade, g);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException or FormatException) { }
-        return grade == 0 ? 4 : Math.Clamp(grade, 1, 9);
+        return grade == 0 ? 4 : Math.Clamp(grade, 1, Meadow.Grade);
+    }
+
+    internal static void MarkGrade(string directory, int grade)
+    {
+        foreach (var name in new[] { "remaster-grade1.json", "graphics-layer.json" })
+        {
+            var path = Path.Combine(directory, name);
+            if (!File.Exists(path)) continue;
+            var manifest = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+            if (manifest["grade"]?.GetValue<int>() >= grade) continue;
+            manifest["grade"] = grade;
+            var temporary = path + ".grade.tmp";
+            File.WriteAllText(temporary, manifest.ToJsonString(CraftDocument.Json));
+            File.Move(temporary, path, overwrite: true);
+        }
+    }
+
+    internal static void EnsureClosed(string directory)
+    {
+        var folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+        foreach (var process in System.Diagnostics.Process.GetProcessesByName("ac2client"))
+            using (process)
+                if (Path.GetDirectoryName(process.MainModule?.FileName)?.Equals(folder, StringComparison.OrdinalIgnoreCase) == true)
+                    throw new IOException("Close the game of this copy before updating its archives.");
     }
 
     /// <summary>
@@ -35,10 +59,7 @@ internal static class GradeLabel
     {
         var manifestPath = Path.Combine(directory, "remaster-grade1.json");
         if (!File.Exists(manifestPath)) throw new InvalidDataException("Choose a generated Remastery client folder.");
-        foreach (var process in System.Diagnostics.Process.GetProcessesByName("ac2client"))
-            using (process)
-                if (Path.GetDirectoryName(process.MainModule?.FileName)?.Equals(Path.GetFullPath(directory), StringComparison.OrdinalIgnoreCase) == true)
-                    throw new IOException("Close the game of this copy before its Options label is changed.");
+        EnsureClosed(directory);
         var path = Path.Combine(directory, "local_English.dat"); var temporary = path + ".grade-label.tmp";
         Dictionary<uint, byte[]> changed;
         Dictionary<uint, string> before;
@@ -90,7 +111,8 @@ internal static class GradeLabel
         try
         {
             using var reader = new AC2Reader(new MemoryStream(raw));
-            return new StringTable(reader).strings.Values.Any(v => v.strings.Any(s => s.StartsWith($"Remastery Grade {grade}", StringComparison.Ordinal)));
+            var label = $"Remastery Grade {grade}";
+            return new StringTable(reader).strings.Values.Any(v => v.strings.Any(s => s == label || s.StartsWith(label + ": ", StringComparison.Ordinal)));
         }
         catch (Exception e) when (e is InvalidDataException or EndOfStreamException or ArgumentException) { return false; }
     }

@@ -95,7 +95,7 @@ internal sealed class EnvironmentGrade5
         foreach (var root in roots.OrderBy(id => id.id)) Visit(root);
     }
 
-    private static void ReadMaterials(DatReader portal, DataId id, HashSet<DataId> textures, HashSet<DataId>? bumps = null)
+    internal static void ReadMaterials(DatReader portal, DataId id, HashSet<DataId> textures, HashSet<DataId>? bumps = null)
     {
         if (id.id >> 24 == 0x40 && portal.contains(id)) { textures.Add(id); return; }
         if (id.id >> 24 == 0x2B)

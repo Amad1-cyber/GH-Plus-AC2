@@ -17,6 +17,8 @@ internal static partial class Meadow
 {
     /// <summary>The surfaces made here: a reserved range above every identity the other steps use (world textures stop below 0x41100000, the headgear is at 0x4110xxxx).</summary>
     internal const uint FirstId = 0x41200000, LastId = 0x41210000;
+    // Grade 10's even grass (0x4122xxxx; the first version, with flower dots, used 0x4121xxxx and is replaced where it was made).
+    private const uint Grade10FirstId = 0x41220000, Grade10LastId = 0x41230000;
     private const int Slots = 12;
 
     internal enum Ground { Meadow, DryMeadow, Dirt, Steppe, Forest, Gloom, Swamp, Highland, Frost, Anomaly }
@@ -38,12 +40,13 @@ internal static partial class Meadow
     ];
 
     /// <summary>
-    /// The records a copy still lacks: for each ground texture in <see cref="Table"/> not yet repainted, its new mip surfaces and its new level list.
-    /// A texture whose first level is in the reserved range is done (so a second run changes nothing).
+    /// The replacement mip chains and landscape colours this copy still needs. Grade 10 replaces an older chain only for grassland materials.
     /// </summary>
     internal static Dictionary<uint, byte[]> Records(DatReader source)
     {
         var records = new Dictionary<uint, byte[]>();
+        const uint arwicGrass = 0x40000241;
+        var hasArwicGrass = false;
         for (var index = 0; index < Table.Length; index++)
         {
             var (textureId, kind) = Table[index];
@@ -54,7 +57,13 @@ internal static partial class Meadow
                 texture = new RenderTexture(input);
                 if (input.BaseStream.Position != input.BaseStream.Length || texture.textureType != RenderTexture.TextureType.TWO_D || texture.levelSurfaceDids.Count == 0) continue;
             }
-            if (texture.levelSurfaceDids.Any(d => d.id is >= FirstId and < LastId)) continue;
+            var evenGrass = EvenGrass(kind);
+            if (evenGrass ? texture.levelSurfaceDids.All(d => d.id is >= Grade10FirstId and < Grade10LastId && source.contains(d))
+                : texture.levelSurfaceDids.Any(d => d.id is >= FirstId and < LastId))
+            {
+                hasArwicGrass |= textureId == arwicGrass;
+                continue;
+            }
             var levels = texture.levelSurfaceDids.Where(source.contains).ToList();
             if (levels.Count == 0) continue;
             DataId best = levels[0]; var bestSize = 0;
@@ -62,8 +71,10 @@ internal static partial class Meadow
             using var reader = source.getFileReader(best); var surface = new RenderSurface(reader);
             if (!TextureClarity.Supported(surface) || surface.width < 64 || surface.height < 64 || surface.width != surface.height || surface.width > 2048) continue;
             var width = (int)surface.width;
-            var pixels = Paint(kind, TextureUpscale.Pixels(surface), width, width, textureId);
-            var ids = new List<DataId>(); var next = FirstId + (uint)(index * Slots);
+            var original = TextureUpscale.Pixels(surface);
+            var pixels = evenGrass ? PaintEvenGrass(kind, original, width, textureId) : Paint(kind, original, width, width, textureId);
+            var ids = new List<DataId>();
+            var next = (evenGrass ? Grade10FirstId : FirstId) + (uint)(index * Slots);
             while (true)
             {
                 var payload = TextureUpscale.Encode(pixels, width, width, surface.pixelFormat);
@@ -78,7 +89,10 @@ internal static partial class Meadow
             using var stream = new MemoryStream();
             using (var writer = new AC2Writer(stream)) { writer.Write(new DataId(textureId)); writer.Write((uint)texture.textureType); writer.Write(ids, d => writer.Write(d)); }
             records[textureId] = stream.ToArray();
+            hasArwicGrass |= textureId == arwicGrass;
         }
+        if (!hasArwicGrass) throw new InvalidDataException("Arwic's grass texture is missing or uses an unsupported format.");
+        if (GrassVertexColours(source) is { } colours) records[SurfaceDescription] = colours;
         return records;
     }
 

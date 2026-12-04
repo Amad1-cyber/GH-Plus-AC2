@@ -3,6 +3,12 @@
 Every release's note, newest first: the notes the Player shows in its What's new window.
 They name Mod-AC2's own world, Kingsland at www.mod-ac2.net; GH+ AC2 has the same server, tools and Player.
 
+## Version 0.9.0, build 201 (published 2026-12-04)
+
+**Remastery Grade 10: grass to the horizon, no dark or yellow spots; Remastery on or off**
+
+Remastery Grade 10. The game drew its blades of grass and its flowers only about 20 m around you, then flat ground: in a Grade 10 copy they now reach 7.5 times as far (the Options window's High grass distance and the game's own reach for it, in the copy's own program), and the landscape is drawn at Very High, the choice above High. The grass grounds (meadows, steppe, dry meadow, forest floor) are one even grass of the blades' own colour: no more dark green or yellow spots. The Player gets a Remastery list: Off plays your installed 2002 game itself, Grade 1 to 10 your Remastery copy at that grade (the graphics layer from Grade 6, the far grass at 10). A copy is brought to Grade 10 at your next Play. In the world: when the other player logs off with a trade open, your trade window now closes at once, and nothing changes hands.
+
 ## Version 0.8.0, build 200 (published 2026-12-04)
 
 **Quest windows and sounds, all three forts, sturdier loot**

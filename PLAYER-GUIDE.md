@@ -131,7 +131,7 @@ Type these in the game's chat box:
 | `@accept`, `@decline` | Answers a fellowship invitation (within a minute); the game's own Yes / No dialog opens too, and either answers it |
 | `@f MESSAGE` | Speaks to your fellowship; `@f` alone lists its members and leader |
 | `@lead NAME`, `@dismiss NAME` | The leader passes the lead, or dismisses a member |
-| Drag onto a player, or `@tradewith NAME` | Asks a player within 10 m to trade (they answer Yes or No, or `@tradeyes` / `@tradeno`); with Yes the game's own trade window opens for both: drag things into it, and when you both press Confirm Trade they change hands (0.4.74). A stack of materials can be offered in part, and then only that many change hands (0.5.2 build 157) |
+| Drag onto a player, or `@tradewith NAME` | Asks a player within 10 m to trade (they answer Yes or No, or `@tradeyes` / `@tradeno`); with Yes the game's own trade window opens for both: drag things into it, and when you both press Confirm Trade they change hands (0.4.74). A stack of materials can be offered in part, and then only that many change hands (0.5.2 build 157). If either of you logs off, the window closes at once on the other's screen and nothing changes hands (0.9.0 build 201) |
 | `@items`, `@give NAME N`, `@take` | Lists your pack; offers item N to a player within 10 m, who takes it with `@take` |
 | `@pay NAME N` | Gives N gold to a player within 10 m |
 | `@swear NAME`, `@patron NAME`, `@break` | Offers your allegiance to a player; they accept you with `@patron NAME`; `@break` leaves your patron |
@@ -440,6 +440,10 @@ objects, so use the forge's crafting window below for those.
 **Allegiance and connection status (0.4.97)** Select an allegiance member to see their profile, even while they are offline. **XP up** tracks experience passed to the patron since this update. Contributions still count when the patron is offline. The Player shows the world status and online count before you sign in.
 
 **Grass and ground cover (0.4.98):** the game draws its clumps of grass and flowers only near you, so the hills farther off used to show bare dark ground. The ground itself is now painted as the same meadow, with flowers, weeds, dead grass, grain, shrubs, vines and thorn bushes, so the grass runs on to the horizon. Different ground has its own cover: dry steppe (tall pale reeds, copper-orange waves), forest glades (blue-tipped sedge, black moss), highland stone (steel needles, glassy stalks), snow (silver braids), swamps (red-flecked reeds, mats, tangles) and the purple anomalous ground (mirror blades and golden wheat). It changes how the ground looks, nothing else. The Player brings your Remastery copy up to date at the next Play (about ten seconds).
+
+**Remastery Grade 10: grass to the horizon (0.9.0 build 201):** the game's blades of grass and its flowers used to stop about 20 m from you, with flat ground beyond. In a Grade 10 copy they reach 7.5 times as far, the landscape is drawn at Very High (the choice above High in the game's Options), and the grass grounds are one even grass of the blades' own colour, without the dark green or yellow spots. Your copy is brought to Grade 10 at your next Play, and the Options window then reads "Remastery Grade 10".
+
+**Remastery on or off (0.9.0 build 201):** the Player's Play page has a **Remastery** list. *Off* plays your installed 2002 game itself; *Remastery Grade 1* to *10* play your Remastery copy at that grade (the graphics layer from Grade 6, the far grass and Very High landscape at Grade 10). The textures, models and ground the copy was made with stay as they are (the game's own Options still choose the original textures at their lower settings). The choice is kept with the copy.
 
 **Game Master help** Hover over **Messenger** in the MOD-AC2S Player for the instructions. Open Messenger, use **Add friend** to find the account **Muda**, and send your question or report. The message waits if Muda is offline.
 

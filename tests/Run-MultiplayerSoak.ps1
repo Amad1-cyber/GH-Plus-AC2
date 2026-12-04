@@ -18,7 +18,10 @@ $build = Join-Path $EvidenceDirectory 'replay'
 if ($LASTEXITCODE -ne 0) { throw 'Replay build failed.' }
 $candidateExe = Join-Path $ServerDir 'MODAC2.Server.exe'
 $candidateVersion = (Get-Item -LiteralPath $candidateExe).VersionInfo.FileVersion
-$candidateHash = (Get-FileHash -LiteralPath $candidateExe -Algorithm SHA256).Hash
+$candidatePrograms = @{}
+Get-ChildItem -LiteralPath $ServerDir -File | Where-Object Extension -in '.exe', '.dll' | ForEach-Object {
+    $candidatePrograms[$_.Name] = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+}
 # The server writes its World Craft cache beside the executable, even with an isolated character store.
 $scratchServer = Join-Path $EvidenceDirectory 'server'
 $scratchContent = Join-Path $scratchServer 'content'
@@ -28,8 +31,10 @@ Get-ChildItem -LiteralPath $ServerDir -File | Where-Object {
 } | Copy-Item -Destination $scratchServer
 Get-ChildItem -LiteralPath (Join-Path $ServerDir 'content') -Filter '*.json' -File | Copy-Item -Destination $scratchContent
 $scratchExe = Join-Path $scratchServer 'MODAC2.Server.exe'
-if ((Get-FileHash -LiteralPath $scratchExe -Algorithm SHA256).Hash -ne $candidateHash) {
-    throw 'The isolated soak server does not match the candidate.'
+foreach ($program in $candidatePrograms.Keys) {
+    if ((Get-FileHash -LiteralPath (Join-Path $scratchServer $program) -Algorithm SHA256).Hash -ne $candidatePrograms[$program]) {
+        throw "The isolated soak server differs from the candidate: $program"
+    }
 }
 $savedEncoding = [Console]::InputEncoding
 [Console]::InputEncoding = New-Object Text.UTF8Encoding($false)
@@ -49,6 +54,9 @@ $startupLine = $null
 $started = $false
 $stdout = $null
 $stderr = $null
+$serverStoppedCleanly = $false
+$serverLog = Join-Path $EvidenceDirectory 'server.log'
+$soakLog = Join-Path $EvidenceDirectory 'soak.log'
 try {
     $started = $server.Start()
     $stderr = $server.StandardError.ReadToEndAsync()
@@ -67,22 +75,37 @@ try {
     } until ($line.Contains($readyMessage))
     $stdout = $server.StandardOutput.ReadToEndAsync()
     Write-Output "EVIDENCE=$EvidenceDirectory"
-    "CANDIDATE $candidateVersion; server SHA-256 $candidateHash; $PlayerCount simulated clients; $Seconds seconds requested." |
-        Tee-Object -FilePath (Join-Path $EvidenceDirectory 'soak.log')
+    "CANDIDATE $candidateVersion; server SHA-256 $($candidatePrograms['MODAC2.Server.exe']); assembly SHA-256 $($candidatePrograms['MODAC2.Server.dll']); $PlayerCount simulated clients; $Seconds seconds requested." |
+        Tee-Object -FilePath $soakLog
     & dotnet (Join-Path $build 'GameplayReplay.dll') soak $Port (Join-Path $scratchContent 'world.json') $save $Seconds $PlayerCount |
-        Tee-Object -FilePath (Join-Path $EvidenceDirectory 'soak.log') -Append
+        Tee-Object -FilePath $soakLog -Append
     $result = $LASTEXITCODE
 } finally {
     if ($started -and -not $server.HasExited) {
         $server.StandardInput.WriteLine('stop'); $server.StandardInput.Flush()
-        if (-not $server.WaitForExit(15000)) { $server.Kill(); $server.WaitForExit() }
+        if ($server.WaitForExit(15000)) { $serverStoppedCleanly = $server.ExitCode -eq 0 }
+        else { $server.Kill(); $server.WaitForExit() }
     }
     if ($stderr) {
         if ($startupLine -and $null -ne $startupLine.Result) { [void]$startupLog.AppendLine($startupLine.Result) }
         $remainingOutput = if ($stdout) { $stdout.Result } else { $server.StandardOutput.ReadToEnd() }
-        [IO.File]::WriteAllText((Join-Path $EvidenceDirectory 'server.log'), $startupLog.ToString() + $remainingOutput + $stderr.Result)
+        $serverErrors = $stderr.Result
+        [IO.File]::WriteAllText($serverLog, $startupLog.ToString() + $remainingOutput + $serverErrors)
     }
     [Console]::InputEncoding = $savedEncoding
     $server.Dispose()
 }
-exit $result
+if ($result -ne 0) { exit $result }
+if (-not $serverStoppedCleanly -or $serverErrors -or (Select-String -LiteralPath $serverLog -Pattern 'WARNING|Error while serving|Dropped a' -Quiet)) {
+    throw "The soak server reported an error or failed to stop cleanly. See $serverLog"
+}
+foreach ($directory in @($ServerDir, $scratchServer)) {
+    foreach ($program in $candidatePrograms.Keys) {
+        if ((Get-FileHash -LiteralPath (Join-Path $directory $program) -Algorithm SHA256).Hash -ne $candidatePrograms[$program]) {
+            throw "A server program changed during the soak: $(Join-Path $directory $program)"
+        }
+    }
+}
+"PASS all $($candidatePrograms.Count) server programs retained their SHA-256 hashes and the isolated server stopped cleanly." |
+    Tee-Object -FilePath $soakLog -Append
+exit 0
