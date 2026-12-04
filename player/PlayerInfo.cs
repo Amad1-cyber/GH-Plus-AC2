@@ -5,9 +5,9 @@ internal static class PlayerInfo
 {
 #if OPEN_EDITION
     public const string Name = "GH+ AC2 Player";
-    public const string Tagline = "Play on any GH+ AC2 world · encrypted sign-in · no hosting";
+    public const string Tagline = "Play on any GH+ AC2 world\nEncrypted sign-in · no hosting";
 #else
     public const string Name = "MOD-AC2S Player";
-    public const string Tagline = "Play on Kingsland at " + MODAC2.Online.TunnelLink.SiteHost + " · encrypted sign-in";
+    public const string Tagline = "Play on Kingsland at " + MODAC2.Online.TunnelLink.SiteHost + "\nEncrypted sign-in";
 #endif
 }

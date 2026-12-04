@@ -12,7 +12,9 @@ internal sealed partial class GameServer
     private string? CannotTrain(SavedCharacter character, SkillDefinition skill)
     {
         if (character.Skills.ContainsKey(skill.Id)) return "known";
-        if (skill.NotTrainableByPlayer || skill.Hidden) return "not trainable";
+        // The 2002 data's "Monster Skill" is a creatures' template its flags do not mark hidden or untrainable (0.4.67: the real-game
+        // check's @train picked it); no player trains it.
+        if (skill.NotTrainableByPlayer || skill.Hidden || skill.Name.Equals("Monster Skill", StringComparison.OrdinalIgnoreCase)) return "not trainable";
         if (ProfessionRefusal(character, skill) is { } professionError) return professionError;
         if (character.Level < skill.Level) return $"level {skill.Level}";
         foreach (var (parent, rank) in skill.Required)

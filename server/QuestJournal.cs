@@ -21,9 +21,13 @@ internal static class QuestJournalWire
     internal static void Write(AC2Writer w, SavedQuestJournal q)
     {
         var now = DateTimeOffset.UtcNow;
-        w.Write(q.Id); new StringInfo(q.Title).write(w); w.Write(0x41003418u);
+        // The window's list cuts a title that is too wide from its left end ("stroy the Tanglefoot Vermin"): the title is brought within the room and, when it
+        // had to be shortened, the full title is the first line of the text (QuestTitles.cs).
+        var shown = QuestTitles.Display(q.Title);
+        var story = shown == q.Title.Trim() ? q.Text : $"{q.Title.Trim()}\n\n{q.Text}";
+        w.Write(q.Id); new StringInfo(shown).write(w); w.Write(0x41003418u);
         // 6330 native UI compares status exactly (0x59DE50); phase has its own separate word.
-        w.Write(q.Status & 0xF0000000u); w.Write(q.Phase); new StringInfo(q.Text).write(w);
+        w.Write(q.Status & 0xF0000000u); w.Write(q.Phase); new StringInfo(story).write(w);
         w.Write(0d); w.Write(0d);
         w.Write(q.LimitSeconds > 0 ? 1u : 0u);
         w.Write(q.LimitSeconds > 0 ? Math.Max(0, q.LimitSeconds - (now - q.StartedAt).TotalSeconds) : 0d);
@@ -56,12 +60,18 @@ internal sealed partial class GameServer
         c.ActiveHunts.TryGetValue(quest.Id, out var active);
         var completed = kind == 0x30000000;
         var done = active is not null ? Progress(c, quest, active) : completed ? quest.Goal : 0;
-        var giver = _world!.Population.Actors.Values.FirstOrDefault(a => a.IsNpc && WorldPopulation.NpcIdentity(a) == quest.Npc);
+        // Story phases are one-based. Phase 1 is the first step; completing a part
+        // advances to the next phase, capped at the final phase. The previous
+        // active/completed 1-or-2 mapping left every three-part story showing 2/3.
+        var phase = quest.Kind == QuestGoal.Story
+            ? Math.Min(quest.Goal, Math.Max(1u, done + 1))
+            : done >= quest.Goal ? 2u : 1u;
+        var giver = _world!.Population.Actors.Values.FirstOrDefault(quest.From);
         // What to do now comes first, the story after it (0.4.38, your "unclutter the journal").
         var who = giver is null ? "your quest giver" : $"{giver.Name}{(TownOf(giver.At) is { Length: > 0 } town ? $" in {town}" : "")}";
         var entry = new SavedQuestJournal { Id = quest.Id, Title = quest.Title,
             Text = $"{Objective(quest, done)}. {(completed ? "Done." : done >= quest.Goal ? $"Return to {who}." : $"From {who}.")}\n\n{quest.Text}",
-            Status = completed ? 0x30000000u : 0x10000000u, Phase = done >= quest.Goal ? 2u : 1u,
+            Status = completed ? 0x30000000u : 0x10000000u, Phase = phase,
             StartedAt = active?.StartedAt ?? c.QuestJournal.GetValueOrDefault(quest.Id)?.StartedAt ?? DateTimeOffset.UtcNow,
             DoneAt = completed ? DateTimeOffset.UtcNow : default, LimitSeconds = active is not null ? quest.LimitSeconds : 0,
             RepeatSeconds = quest.RepeatSeconds };
@@ -100,7 +110,7 @@ internal sealed partial class GameServer
         foreach (var id in c.ActiveHunts.Keys)
         {
             if (_world?.Population.HuntQuests.FirstOrDefault(q => q.Id == id) is not { } q) continue;
-            var giver = _world.Population.Actors.Values.Where(a => a.IsNpc && WorldPopulation.NpcIdentity(a) == q.Npc)
+            var giver = _world.Population.Actors.Values.Where(q.From)
                 .MinBy(a => WorldPopulation.Distance(Position(c), a.At));
             var remaining = q.LimitSeconds > 0 ? $", {Math.Max(0, Math.Ceiling(q.LimitSeconds / 60d - (DateTimeOffset.UtcNow - c.ActiveHunts[id].StartedAt).TotalMinutes))} min left" : "";
             // One short line each: progress, time left, and who gave it (by town, not by cell and coordinates).

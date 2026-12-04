@@ -45,6 +45,14 @@ internal sealed partial class GameServer
     /// weapons started with, and the Hollow Crown, attuned/bonded"), for characters made before attunement: they then stay with
     /// their owner at death and cannot be given away.
     /// </summary>
+    /// <summary>The weapon a character was made to start with (StartingRoll.Weapon): the native retail starter record for its species.</summary>
+    private SavedItem? StartingWeapon(SavedCharacter character, string kind)
+    {
+        if (_world is null) return null;
+        var own = _world.Population.Weapons.GetValueOrDefault(character.Species) ?? [];
+        return own.FirstOrDefault(w => w.Entity == KitWeapon(character.Species, kind));
+    }
+
     private void AttuneStartingItems(SavedCharacter character)
     {
         var starters = _world?.Population.Weapons.TryGetValue(character.Species, out var weapons) == true
@@ -97,7 +105,7 @@ internal sealed partial class GameServer
             return false;
         }
         var corpse = new SavedDeathCorpse { Id = NewDeathCorpseId(),
-            Position = Position(character), Appearance = MODAC2.Server.Appearance.VisualDesc(character) };
+            Position = Position(character), Appearance = MODAC2.Server.Appearance.VisualDesc(character, crown: false) }; // seen by anyone
         foreach (var item in worn)
         {
             var dropped = JsonSerializer.Deserialize<SavedItem>(JsonSerializer.Serialize(item))!;
@@ -158,7 +166,7 @@ internal sealed partial class GameServer
         if (_world is null) return;
         foreach (var old in _emptyCorpseEnds.Keys.Where(id => _deathCorpses.TryGetValue(id, out var owner) && owner.Id == character.Id).ToArray())
         { _emptyCorpseEnds.Remove(old); FinishDeathCorpse(old); }
-        var corpse = new SavedDeathCorpse { Id = NewDeathCorpseId(), Position = Position(character), Appearance = MODAC2.Server.Appearance.VisualDesc(character) };
+        var corpse = new SavedDeathCorpse { Id = NewDeathCorpseId(), Position = Position(character), Appearance = MODAC2.Server.Appearance.VisualDesc(character, crown: false) };
         PlaceDeathCorpse(character, corpse);
         _emptyCorpseEnds[corpse.Id] = Elapsed + EmptyCorpseSeconds;
         foreach (var peer in _clients.Values.Where(p => p.SceneReady && p != client)) RefreshScene(peer);

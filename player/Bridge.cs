@@ -31,6 +31,10 @@ namespace MODAC2.Player
         public int Port { get; private set; }
         public bool Running => _running is { IsCompleted: false };
 
+        /// <summary>The latency meter's words for the game's caption ("LAN 3 ms" on the host's own network, else "34 ms"); empty until the first answer (Networking grade 3).</summary>
+        public static string LatencyText { get; private set; } = "";
+        static Bridge() => TunnelClient.LatencyChanged += (ms, route) => LatencyText = route == "LAN" ? $"LAN {ms} ms" : $"{ms} ms";
+
         /// <summary>Signs in and opens the bridge; null when connected, else the reason.</summary>
         public async Task<string?> ConnectAsync(PlayerVault.Secret secret, string account, int preferredPort, Action<string, bool> log, CancellationToken cancel)
         {
@@ -68,12 +72,37 @@ namespace MODAC2.Player
             catch { Stop(); throw; }
         }
 
+        /// <summary>
+        /// Changes the account's password on the world (account grade 3): a short visit of its own to the host, which proves the current password and sets the
+        /// new one; no game starts, and a game already in play goes on. Null when changed, else the reason. The password never leaves this PC: the host
+        /// is sent only proofs and a check value (see <see cref="AccountPasswords"/>).
+        /// </summary>
+        public static async Task<string?> ChangePasswordAsync(PlayerVault.Secret secret, string account, string newPassword, CancellationToken cancel)
+        {
+            if (!TunnelLink.TryParse(secret.Link, out var endpoint, out var token)) return "The saved world link is not usable. Set up the sign-in again.";
+            if (!TunnelLink.IsAllowedWorld(endpoint))
+                return TunnelLink.OpenEdition ? "Only encrypted worlds (wss://) can be joined." : $"This program joins only Kingsland at {TunnelLink.SiteHost}. Set up the sign-in again.";
+            return await new TunnelClient(endpoint, token, 0, account, secret.Password).ChangePasswordAsync(newPassword, cancel);
+        }
+
+        /// <summary>
+        /// Opens the account's messenger session on the world (0.4.94, MessengerHost.cs): a connection of its own to the host, signed in with the password as for a game, kept while the
+        /// Messenger window is open; no game starts. The session, or in <c>Problem</c> why not.
+        /// </summary>
+        public static async Task<(MessengerClient? Client, string? Problem)> OpenMessengerAsync(PlayerVault.Secret secret, string account, CancellationToken cancel)
+        {
+            if (!TunnelLink.TryParse(secret.Link, out var endpoint, out var token)) return (null, "The saved world link is not usable. Set up the sign-in again.");
+            if (!TunnelLink.IsAllowedWorld(endpoint))
+                return (null, TunnelLink.OpenEdition ? "Only encrypted worlds (wss://) can be joined." : $"This program joins only Kingsland at {TunnelLink.SiteHost}. Set up the sign-in again.");
+            return await new TunnelClient(endpoint, token, 0, account, secret.Password).OpenMessengerAsync(cancel);
+        }
+
         public void Stop()
         {
             try { _stop?.Cancel(); } catch (ObjectDisposedException) { }
             try { _running?.Wait(TimeSpan.FromSeconds(5)); } catch (AggregateException) { }
             _stop?.Dispose();
-            _stop = null; _running = null;
+            _stop = null; _running = null; LatencyText = "";
             if (_watch is not null) { Log.Written -= _watch; _watch = null; }
         }
 
@@ -89,7 +118,7 @@ namespace MODAC2.Player
         }
     }
 
-    /// <summary>The installed Asheron's Call 2 (2002) and starting it pointed at the bridge.</summary>
+    /// <summary>The installed Asheron's Call 2 (2002) and starting it with the selected game endpoint.</summary>
     internal static class GameClient
     {
         private static readonly string[] Required = ["ac2client.exe", "portal.dat", "cell_1.dat", "local_English.dat"];
@@ -111,15 +140,30 @@ namespace MODAC2.Player
             return missing.Count == 0 ? null : $"That folder has no {string.Join(", ", missing)}.";
         }
 
-        public static Process Start(string folder, int port, string account)
+        /// <param name="server">The world the game connects to through the bridge (www.mod-ac2.net for Kingsland), shown in the
+        /// game window's caption (0.4.55).</param>
+        public static Process Start(string folder, int port, string account, string? server = null)
+            => StartGame(folder, "127.0.0.1", port, account, "Kingsland", server, () => Bridge.LatencyText);
+
+        public static Process StartDirect(DirectServer server) =>
+            StartGame(server.GameFolder, server.Host, server.Port, server.Account,
+                server.Name.Length > 0 ? server.Name : "Direct server", server.Address);
+
+        private static Process StartGame(string folder, string host, int port, string account, string world,
+            string? server, Func<string>? latency = null)
         {
-            var info = new ProcessStartInfo(Path.Combine(folder, "ac2client.exe"), $"--host 127.0.0.1 --port {port} --account {account} --rodat on")
+            // Remastery Grade 4: grass, flowers and scenery seen from afar; Grade 6: anisotropic filtering and cloud shadows on (ui\GamePreferences.cs).
+            MODAC2.UI.GamePreferences.RaiseNatureDistances(folder);
+            MODAC2.UI.GamePreferences.SkipConfigurationWindow(); // no Configuration window waiting for OK at each start (2 December 2026)
+            var info = new ProcessStartInfo(Path.Combine(folder, "ac2client.exe"))
             {
                 WorkingDirectory = folder, UseShellExecute = true
             };
+            foreach (var argument in new[] { "--host", host, "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                "--account", account, "--rodat", "on" }) info.ArgumentList.Add(argument);
             var game = Process.Start(info) ?? throw new InvalidOperationException("The game did not start.");
             var current = Updater.Current;
-            MODAC2.UI.GameWindowTitle.Track(game, current.Version.ToString(), current.Build.ToString(), "Kingsland");
+            MODAC2.UI.GameWindowTitle.Track(game, current.Version.ToString(), current.Build.ToString(), world, server, latency);
             return game;
         }
     }

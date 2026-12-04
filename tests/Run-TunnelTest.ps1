@@ -4,6 +4,7 @@ param(
     [int]$Port = 29240,         # the real server's login port (its play port is +1)
     [int]$TunnelPort = 29500,   # the host bridge's loopback HTTP port
     [int]$JoinPort = 29520,     # where the joining player's bridge listens (its play port is +1)
+    [int]$LanPort = 29560,      # the host bridge's listener for players on its own network (Networking grade 3)
     [string]$TunnelUrl = '',    # a public tunnel address in front of the host bridge (the live test); loopback when empty
     [string]$ProtocolReplayPath = '',
     [string]$GameplayReplayPath = ''
@@ -11,6 +12,9 @@ param(
 # Plays through the online-world bridge: real server <- host bridge <- WebSocket <- join bridge <- replay client, with
 # passwords on. Without -TunnelUrl it runs on loopback, without Cloudflare.
 $ErrorActionPreference = 'Stop'
+# The replays expect the fixed start every character had before characters were rolled (10 health, 25 vigor, a weapon of each kind, no attribute growth).
+$env:MODAC2_CLASSIC_START = '1'
+$env:MODAC2_KINGSLAND_SCALE = '1'; $env:MODAC2_ATTRIBUTES = '1'; $env:MODAC2_START_AREA_OBJECTS = '1' # (the Crafting Hall and the start's forges, left out of the shipped server since 0.4.94) # the replays count on Kingsland's low-point vitals and attributes (the shipped default since 0.4.93 is the 2002 vitals, no attributes)
 $project = Split-Path -Parent $PSScriptRoot
 $exe = Join-Path $ServerDir 'MODAC2.Server.exe'
 $protocolReplay = if ($ProtocolReplayPath) { $ProtocolReplayPath } else { Join-Path $PSScriptRoot 'ProtocolReplay\bin\Release\net10.0\ProtocolReplay.dll' }
@@ -44,6 +48,16 @@ function Start-Proc([string]$arguments, [string]$password = '') {
     $info.RedirectStandardInput = $true; $info.RedirectStandardOutput = $true; $info.RedirectStandardError = $true
     # The joining bridge reads its password from the environment, never from the command line.
     if ($password.Length -gt 0) { $info.EnvironmentVariables['BRIDGE_PASSWORD'] = $password } else { $info.EnvironmentVariables.Remove('BRIDGE_PASSWORD') }
+    $p = New-Object Diagnostics.Process; $p.StartInfo = $info; $p.Start() | Out-Null
+    [pscustomobject]@{ Process = $p; Collector = (New-Object LineCollector $p); Err = $p.StandardError.ReadToEndAsync() }
+}
+
+# A dotnet program (a replay) started the same way, its output collected.
+function Start-Dotnet([string]$arguments) {
+    $info = New-Object Diagnostics.ProcessStartInfo
+    $info.FileName = 'dotnet'; $info.Arguments = $arguments
+    $info.UseShellExecute = $false; $info.CreateNoWindow = $true
+    $info.RedirectStandardInput = $true; $info.RedirectStandardOutput = $true; $info.RedirectStandardError = $true
     $p = New-Object Diagnostics.Process; $p.StartInfo = $info; $p.Start() | Out-Null
     [pscustomobject]@{ Process = $p; Collector = (New-Object LineCollector $p); Err = $p.StandardError.ReadToEndAsync() }
 }
@@ -109,8 +123,9 @@ try {
     $server = Start-Proc "--bind 127.0.0.1 --port $Port --dats `"$GameDirectory`" --data `"$data`" --dev$moveCheck --live-now `"2026-11-01 12:00`""; $procs += $server
     Check (Wait-Until { [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveUdpListeners().Port -contains ($Port + 1) } 20) 'the game server is up'
 
-    $bridgeHost = Start-Proc "--tunnel-host --token $token --port $Port --tunnel-port $TunnelPort --passwords on --data `"$data`""; $procs += $bridgeHost
+    $bridgeHost = Start-Proc "--tunnel-host --token $token --port $Port --tunnel-port $TunnelPort --lan-port $LanPort --passwords on --data `"$data`""; $procs += $bridgeHost
     Check (Wait-Line $bridgeHost 'Tunnel host listening.*Passwords are on' 10) 'the host bridge is listening, with passwords on'
+    Check (Wait-Line $bridgeHost "LAN play: players on this network join directly at TCP $LanPort" 10) 'the host bridge also listens for players on its own network'
 
     # A visitor with the wrong token is turned away.
     $bad = Join-Refused "--join $badLink" '' ($JoinPort + 10)
@@ -152,6 +167,39 @@ try {
     $joinExit = Stop-Proc $good
     Check ($joinExit -eq 0) 'the join bridge stops cleanly'
 
+    # Players on the host's own network join directly (Networking grade 3): the host's LAN listener, the same token and the same
+    # password sign-in, with no trip out to Cloudflare. The latency meter answers there too.
+    $lan = Start-Proc "--join ws://127.0.0.1:$LanPort/b#$token --port $($JoinPort + 90) --account $replayAccount" $password; $procs += $lan
+    Check (Wait-Line $lan 'Connected to the online world' 30) 'a player joins directly through the host''s LAN listener'
+    Check (Wait-Line $bridgeHost "A remote player connected through the tunnel \(LAN\) from 127\.0\.0\.1 as '$replayAccount'" 5) 'the host logs the LAN visit apart from the Cloudflare ones'
+    Check (Wait-Line $lan 'Latency \d+ ms to the world' 10) 'the latency meter answers on the LAN join'
+    if (-not $live) {
+        & dotnet $protocolReplay ($JoinPort + 90)
+        Check ($LASTEXITCODE -eq 0) 'login, character create, enter, leave and delete all work through the LAN listener'
+    }
+    $lanExit = Stop-Proc $lan
+    Check ($lanExit -eq 0) 'the LAN join stops cleanly'
+    Check (Wait-Line $bridgeHost "The remote player from 127\.0\.0\.1 left the tunnel \(LAN\)" 5) 'the host sees the LAN visitor leave'
+    $lanBad = Join-Refused "--join ws://127.0.0.1:$LanPort/b#wrongwrongwrongwrongwrong" '' ($JoinPort + 100)
+    Check ($lanBad.Code -ne 0 -and (Wait-Line $bridgeHost 'Refused a LAN connection' 5)) 'a wrong token is refused on the LAN too'
+
+    # A dropped connection comes back by itself (Networking grade 3): the host cuts every WebSocket ("drop-sessions"), the player's bridge joins
+    # again, and the game, in the world all the while, is answered by the same session with no new login.
+    $keeper = Start-Proc "--join ws://127.0.0.1:$LanPort/b#$token --port $($JoinPort + 110) --account $replayAccount" $password; $procs += $keeper
+    Check (Wait-Line $keeper 'Connected to the online world' 30) 'a player joins, to have the connection cut under a game that is in the world'
+    $resume = Start-Dotnet "`"$gameplayReplay`" resume $($JoinPort + 110) `"$worldJson`" `"$data`""; $procs += $resume
+    Check (Wait-Line $resume 'READY-FOR-DROP' 60) 'the game is in the world and answered'
+    $bridgeHost.Process.StandardInput.WriteLine('drop-sessions'); $bridgeHost.Process.StandardInput.Flush()
+    Check (Wait-Line $bridgeHost 'Dropped [1-9][0-9]* session' 5) 'the host cuts the WebSocket under the game'
+    Check (Wait-Line $keeper 'The connection to the world was lost; joining again' 20) 'the player''s bridge notices it and joins again'
+    Check (Wait-Line $keeper 'Joined the world again; the game goes on' 40) '...and is in again'
+    Check (Wait-Line $bridgeHost "'$replayAccount' came back from .*: the game goes on where it was" 5) 'the host gives it the game''s old connection back'
+    $resumeDone = $resume.Process.WaitForExit(120000)
+    if ($resumeDone) { $resume.Process.WaitForExit() }
+    foreach ($line in (Get-Lines $resume | Where-Object { $_ -match '^(PASS|FAIL)' })) { Write-Output ('      ' + $line) }
+    Check ($resumeDone -and $resume.Process.ExitCode -eq 0) 'the same game session is answered again, with no new login, and stays in touch'
+    $null = Stop-Proc $keeper
+
     # A wrong password is refused, and so is a known account signing in again with it.
     $wrong = Join-Refused "--join $link --account $replayAccount" 'not-the-password' ($JoinPort + 40)
     Check ($wrong.Code -eq 3 -and @($wrong.Lines | Where-Object { $_ -match "Wrong password for account '$replayAccount'" }).Count -gt 0) 'a wrong password is refused'
@@ -185,7 +233,7 @@ try {
     Check ($hostExit -eq 0) 'the host bridge stops cleanly'
     Check (@(Get-Lines $bridgeHost | Where-Object { $_ -match 'A remote player connected through the tunnel' }).Count -ge 1 -and
            @(Get-Lines $bridgeHost | Where-Object { $_ -match 'left the tunnel' }).Count -ge 1) 'the host saw the visitor arrive and leave'
-    Check (@(Get-Lines $bridgeHost | Where-Object { $_ -match 'WARNING' -and $_ -notmatch 'Refused a tunnel connection|Refused a game login' }).Count -eq 0) 'the host bridge logged no other warnings'
+    Check (@(Get-Lines $bridgeHost | Where-Object { $_ -match 'WARNING' -and $_ -notmatch 'Refused a tunnel connection|Refused a game login|Refused a LAN connection' }).Count -eq 0) 'the host bridge logged no other warnings'
     $serverExit = Stop-Proc $server
     Check ($serverExit -eq 0) 'the game server stops cleanly'
     Check (@(Get-Lines $server | Where-Object { $_ -match 'WARNING|Error while serving|Dropped a' }).Count -eq 0) 'the game server logged no warnings'

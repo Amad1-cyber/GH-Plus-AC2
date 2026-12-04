@@ -1,0 +1,7461 @@
+[
+ {
+  "title": "A Calamity of Crones",
+  "region": "Osteth",
+  "group": "Prosper Drudges",
+  "level": 20,
+  "giver": "Jlorryen",
+  "giverAt": [
+   10.1,
+   21.0
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Pain Crone",
+    "count": 6
+   },
+   {
+    "kind": "Torment Crone",
+    "count": 8
+   },
+   {
+    "kind": "Beldam Crone",
+    "count": 9
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "11,000",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": ""
+ },
+ {
+  "title": "A Fell Plot",
+  "region": "Knorr",
+  "group": "The Aerie",
+  "level": 60,
+  "giver": "Shrill Angostara",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 unique Crone"
+  ],
+  "xp": "Percentage XP",
+  "rewards": "Loot chest key",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "A Grievous Threat",
+  "region": "Knorr",
+  "group": "The Aerie",
+  "level": 60,
+  "giver": "Valt Ondar",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 unique Grievver"
+  ],
+  "xp": "Percentage XP",
+  "rewards": "Loot chest key",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "Aerfalle's Generals",
+  "region": "Knorr",
+  "group": "Vothardun",
+  "level": 50,
+  "giver": "Loot Troop Status from Lord Relos",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "3%, capped at 142,874,598 @ 60",
+  "rewards": "",
+  "repeat": "6 days, 4 hours (Note: to repeat this quest just go directly to meeting hall in walkthrough)",
+  "type": ""
+ },
+ {
+  "title": "Aerfalle's Return",
+  "region": "Arramora",
+  "group": "General",
+  "level": 46,
+  "giver": "Aefalle's Antechamber",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "15,000,000",
+  "rewards": "Ehbil's Vengeance cutscene",
+  "repeat": "Not repeatable",
+  "type": "Group"
+ },
+ {
+  "title": "Aldemon's Slaughterfest",
+  "region": "Knorr",
+  "group": "Realaidain Estate",
+  "level": 50,
+  "giver": "Aldemon",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "100 enemies"
+  ],
+  "xp": "2% (Cap: 192,409,110 @ L62)",
+  "rewards": "",
+  "repeat": "2 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Alms Giving",
+  "region": "Arramora",
+  "group": "Orulaan",
+  "level": 50,
+  "giver": "Menaluc",
+  "giverAt": [
+   12.3,
+   -49.3
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "1% (Cap: 47,624,866 @ L60)",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Ancient Amulet",
+  "region": "Omishan",
+  "group": "Hakata and the Vesayen Isles",
+  "level": 25,
+  "giver": "Polauri",
+  "giverAt": [
+   8.3,
+   76.2
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "28,000",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": ""
+ },
+ {
+  "title": "Ancient Crypt Chest",
+  "region": "Osteth",
+  "group": "The Battlefield and Chaos Planes",
+  "level": 45,
+  "giver": "Penultimate Guardian",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "0",
+  "rewards": "Shield of the Sun",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "Annihalate the Swarm",
+  "region": "",
+  "group": "",
+  "level": 0,
+  "giver": "Shield Wall Company Postings",
+  "giverAt": [
+   -53.7,
+   36.8
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "30 Olthoi Swarm of any kind"
+  ],
+  "xp": "3,0% XP",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": ""
+ },
+ {
+  "title": "Annihilate Ivorin Splinterlegs",
+  "region": "Arramora",
+  "group": "Annihilates",
+  "level": 0,
+  "giver": "Portal gem drop from Jangled Shock Reaper",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "0.5% XP, capped at 7,459,504 @ 55",
+  "rewards": "",
+  "repeat": "3 days, 12 hours",
+  "type": ""
+ },
+ {
+  "title": "Annihilate Rumpus the Thornling Harasser",
+  "region": "Arramora",
+  "group": "Annihilates",
+  "level": 0,
+  "giver": "Portal gem drop from Unleashed Deranged Lasher",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "0.5% XP, capped at 7,459,504 @ 55",
+  "rewards": "",
+  "repeat": "3 days, 12 hours",
+  "type": ""
+ },
+ {
+  "title": "Annihilate the Swarm",
+  "region": "Knorr",
+  "group": "",
+  "level": 0,
+  "giver": "Shield Wall Company Postings",
+  "giverAt": [
+   -53.7,
+   36.8
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "30 Olthoi Swarm of any kind"
+  ],
+  "xp": "3,0% XP",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": ""
+ },
+ {
+  "title": "Appeasing the Dead",
+  "region": "Linvak Massif",
+  "group": "Drudgerton",
+  "level": 40,
+  "giver": "Fraidy",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Wind Flayer",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "4,000,000",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Armor of the Ancient Kings",
+  "region": "Osteth",
+  "group": "Lake Artefon",
+  "level": 45,
+  "giver": "Simlan",
+  "giverAt": [
+   19.4,
+   7.5
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "18 Ebon Pyreals"
+  ],
+  "xp": "6,000,000",
+  "rewards": "Armor of the Ancient Kings",
+  "repeat": "7 days",
+  "type": ""
+ },
+ {
+  "title": "Armor of the Ancient Knights",
+  "region": "Osteth",
+  "group": "Lake Artefon",
+  "level": 20,
+  "giver": "Tima Drokh",
+  "giverAt": [
+   14.3,
+   3.3
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "12 Ferrous Pyreals"
+  ],
+  "xp": "50,000",
+  "rewards": "Armor of the Ancient Knights",
+  "repeat": "6 days",
+  "type": ""
+ },
+ {
+  "title": "Armor of the Ancient Lords",
+  "region": "Osteth",
+  "group": "Lake Artefon",
+  "level": 30,
+  "giver": "Minauri",
+  "giverAt": [
+   24.7,
+   7.9
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "16 White Pyreals"
+  ],
+  "xp": "315,000",
+  "rewards": "Armor of the Ancient Lords",
+  "repeat": "7 days",
+  "type": ""
+ },
+ {
+  "title": "Armorcrafting by Dax",
+  "region": "Osteth",
+  "group": "Prosper Drudges",
+  "level": 15,
+  "giver": "Dax",
+  "giverAt": [
+   9.6,
+   22.0
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "1,200",
+  "rewards": "Recipes for Drudge Armor (except Hats)",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Armoredillo Doom",
+  "region": "Osteth",
+  "group": "Other Lower Level",
+  "level": 1,
+  "giver": "Armoredillo Doom Ancestor",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "150",
+  "rewards": "",
+  "repeat": "24 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Arramora Annihilate Quests",
+  "region": "",
+  "group": "",
+  "level": 0,
+  "giver": "Portal gem drop from a specific creature (table bellow)",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "0.5% XP (solo) to 3%XP (Group) both capped",
+  "rewards": "",
+  "repeat": "3 days, 12 hours",
+  "type": ""
+ },
+ {
+  "title": "Arwic Mines and Crafting Quest",
+  "region": "Osteth",
+  "group": "Drudge Insurgence Saga",
+  "level": 1,
+  "giver": "Arwic Mines Overseer",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "150",
+  "rewards": "Arwic Outlands Glyph, Shaper's Guide",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Arwic Obelisk Search",
+  "region": "Osteth",
+  "group": "Drudge Insurgence Saga",
+  "level": 1,
+  "giver": "Arwic Explorer",
+  "giverAt": [
+   45.6,
+   -7.8
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "80",
+  "rewards": "Aunmauri's Speed, Courage, Vengeance and Obelisk Ward buffs",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Asheron's Crypt",
+  "region": "Knorr",
+  "group": "Realaidain Estate",
+  "level": 0,
+  "giver": "Realaidain Chest",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "1% (Cap: 96,204,555 @ L65)",
+  "rewards": "Realaidain Chest",
+  "repeat": "Unrepeatable",
+  "type": "Group"
+ },
+ {
+  "title": "Atlan Weapons",
+  "region": "",
+  "group": "",
+  "level": 50,
+  "giver": "Loot Damaged Golem Heart from Fymras the Inquisitor",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Magma Golems"
+  ],
+  "xp": "9% XP total",
+  "rewards": "Atlan Weapon, 3 Attuned Tesserae",
+  "repeat": "",
+  "type": ""
+ },
+ {
+  "title": "Attack Preparation",
+  "region": "Osteth",
+  "group": "Kanten",
+  "level": 11,
+  "giver": "Kanten",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "1,500",
+  "rewards": "N/A",
+  "repeat": "2 hours",
+  "type": ""
+ },
+ {
+  "title": "Banderling Trounce (1)",
+  "region": "",
+  "group": "",
+  "level": 40,
+  "giver": "Verily",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Banderling Thrasher",
+    "count": 10
+   },
+   {
+    "kind": "Banderling Crasher",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "6,000,000",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Banderling Trounce (2)",
+  "region": "",
+  "group": "",
+  "level": 40,
+  "giver": "Verily",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "8,000,000",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Banderling Trounce (3)",
+  "region": "",
+  "group": "",
+  "level": 42,
+  "giver": "Verily",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 monster with 20",
+   "385 health"
+  ],
+  "xp": "10,000,000",
+  "rewards": "1 Attuned Tessera",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "Battlefield of Dreams",
+  "region": "Knorr",
+  "group": "Fort Strathelar",
+  "level": 65,
+  "giver": "Gear Master",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "5% (Cap: 966,509,024 @ L71)",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Beat the Hearty Practice Dummy",
+  "region": "Omishan",
+  "group": "Higher Content",
+  "level": 46,
+  "giver": "Jorwea",
+  "giverAt": [
+   27.2,
+   55.5
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 of Jorwea's Practice Dummies"
+  ],
+  "xp": "3.5% XP (8,762,856 @ L50)",
+  "rewards": "",
+  "repeat": "5 days, 23 hours",
+  "type": ""
+ },
+ {
+  "title": "Beat the Sturdy Practice Dummy",
+  "region": "Omishan",
+  "group": "Rakani and the Naderu Greenwood",
+  "level": 36,
+  "giver": "Jorwea",
+  "giverAt": [
+   27.2,
+   55.5
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 of Jorwea's Practice Dummies"
+  ],
+  "xp": "1,000,000XP",
+  "rewards": "",
+  "repeat": "5 days, 23 hours",
+  "type": ""
+ },
+ {
+  "title": "Beetle Hunt",
+  "region": "Osteth",
+  "group": "Kanten",
+  "level": 11,
+  "giver": "Kanten",
+  "giverAt": [
+   16.2,
+   28.4
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Poison Scythe Beetle",
+    "count": 1
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "1,500",
+  "rewards": "",
+  "repeat": "2 hours",
+  "type": "Group"
+ },
+ {
+  "title": "Beetle Slayer",
+  "region": "Osteth",
+  "group": "Other Lower Level",
+  "level": 1,
+  "giver": "Beetle Slayer Elixir drop",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": true,
+  "kills": [
+   {
+    "kind": "Edge Beetle",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "100",
+  "rewards": "",
+  "repeat": "24 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Blood Feud",
+  "region": "Knorr",
+  "group": "Jethric's Outpost",
+  "level": 45,
+  "giver": "Old Herrigar;",
+  "giverAt": [
+   -31.5,
+   54.9
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "25,000,000",
+  "rewards": "Herrigar's Key",
+  "repeat": "5 days, 23 hours",
+  "type": ""
+ },
+ {
+  "title": "Blood of Tyrants",
+  "region": "Linvak Massif",
+  "group": "Tyrant Armor and Pet",
+  "level": 48,
+  "giver": "Stone Tyrant Heart",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "20,000,000",
+  "rewards": "Living Tyrant Heart",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "Broken Wheel",
+  "region": "Osteth",
+  "group": "The Wandering Folk and Dereth Tarot",
+  "level": 46,
+  "giver": "Kivun",
+  "giverAt": [
+   42.6,
+   -6.5
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "5% (Cap: 95,249,732 @ L56)",
+  "rewards": "5,000 Coins",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Broth of Tanacha",
+  "region": "Osteth",
+  "group": "Other Lower Level",
+  "level": 8,
+  "giver": "Cauldron of Tanacha",
+  "giverAt": [
+   29.9,
+   20.2
+  ],
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [
+   {
+    "kind": "Shear Beetle",
+    "count": 1
+   },
+   {
+    "kind": "Carrion Shreth",
+    "count": 1
+   },
+   {
+    "kind": "Elder Reedshark",
+    "count": 1
+   },
+   {
+    "kind": "Fierce Sandy Armoredillo",
+    "count": 1
+   },
+   {
+    "kind": "Hamekh Scraven",
+    "count": 1
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "850",
+  "rewards": "Broth of Tanacha",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Burun Despoilment",
+  "region": "Osteth",
+  "group": "Other Lower Level",
+  "level": 15,
+  "giver": "Spectre of Rashan Twoblades",
+  "giverAt": [
+   15.3,
+   23.6
+  ],
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "6,000",
+  "rewards": "Idol Crusher buff (6 hours)",
+  "repeat": "44 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Burun Interdiction",
+  "region": "Omishan",
+  "group": "Hakata and the Vesayen Isles",
+  "level": 25,
+  "giver": "Keranua",
+  "giverAt": [
+   8.6,
+   76.2
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "20 Burun Scouts",
+   "20 Burun Scouts"
+  ],
+  "xp": "180,000",
+  "rewards": "",
+  "repeat": "None",
+  "type": ""
+ },
+ {
+  "title": "Burun Orders",
+  "region": "Omishan",
+  "group": "Hakata and the Vesayen Isles",
+  "level": 25,
+  "giver": "Keranua",
+  "giverAt": [
+   8.3,
+   76.2
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 Burun Scout"
+  ],
+  "xp": "35,000",
+  "rewards": "",
+  "repeat": "None",
+  "type": ""
+ },
+ {
+  "title": "Burun Punishment",
+  "region": "Omishan",
+  "group": "Hakata and the Vesayen Isles",
+  "level": 25,
+  "giver": "Keranua",
+  "giverAt": [
+   8.3,
+   76.2
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "20 Burun Scouts",
+   "20 Burun Scouts"
+  ],
+  "xp": "None",
+  "rewards": "500 gold",
+  "repeat": "1 hour",
+  "type": ""
+ },
+ {
+  "title": "Cacophos",
+  "region": "Osteth",
+  "group": "Other Higher Level",
+  "level": 0,
+  "giver": "Theoter",
+  "giverAt": [
+   38.3,
+   -25.8
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 new portal will open"
+  ],
+  "xp": "6% XP (287M @Lv67)",
+  "rewards": "Guardian of Dereth Robe, 1 random Jewel to imbue in the Robe.",
+  "repeat": "14 days",
+  "type": ""
+ },
+ {
+  "title": "Catacombs of Artefon (Quest)",
+  "region": "",
+  "group": "",
+  "level": 45,
+  "giver": "Simlan",
+  "giverAt": [
+   19.4,
+   7.5
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "0",
+  "rewards": "Recipe for Armor of the Ancient Kings",
+  "repeat": "7 days",
+  "type": ""
+ },
+ {
+  "title": "Central Farali Wastes Portal Beacon Blowout",
+  "region": "Omishan",
+  "group": "Ankoro and the Farali Wastes",
+  "level": 0,
+  "giver": "Myrmidon Burun Recruit",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 rare Myrmidon Burun Recruit",
+   "1 portal beacon"
+  ],
+  "xp": "135,000",
+  "rewards": "Portal Shards, Burun Summoners",
+  "repeat": "24 hours",
+  "type": "Group"
+ },
+ {
+  "title": "Chaos Eidolon",
+  "region": "",
+  "group": "",
+  "level": 46,
+  "giver": "Either speak to Rodan",
+  "giverAt": [
+   53.8,
+   -10.2
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 Shadows"
+  ],
+  "xp": "40,000,000 to L55, then 2% (Cap: 100,000,000 @ L60)",
+  "rewards": "Attuned Chaos Crystal and Focus Vortex Buff",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "Chthonic Darkenfowl Egg Hunt",
+  "region": "Omishan",
+  "group": "Mayoi and the Kydi Delta",
+  "level": 20,
+  "giver": "Akhri the Egg Collector",
+  "giverAt": [
+   6.9,
+   43.9
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "36,000 XP",
+  "rewards": "Chthonic Darkenfowl Egg Potion",
+  "repeat": "",
+  "type": "Group"
+ },
+ {
+  "title": "Cleanse the Burial Mound",
+  "region": "Omishan",
+  "group": "Shinoko and the Lumari Spill",
+  "level": 25,
+  "giver": "Spirit of Hakemi",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Opor Nefane",
+    "count": 1
+   }
+  ],
+  "unmatchedKills": [
+   "1 nefane"
+  ],
+  "xp": "75,000",
+  "rewards": "Unaro magic weapon, 1300 Quest Rating",
+  "repeat": "2 days",
+  "type": ""
+ },
+ {
+  "title": "Cleanse the Chaos Forge",
+  "region": "Osteth",
+  "group": "The Battlefield and Chaos Planes",
+  "level": 50,
+  "giver": "Hammer of Light",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 Uplifted Chaos Golem"
+  ],
+  "xp": "10%, (Cap: 300,000,000 @ L57)",
+  "rewards": "Arramora Recall, Kingdom Armor",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "Clear the Shield Wall",
+  "region": "Knorr",
+  "group": "",
+  "level": 75,
+  "giver": "Company Postings",
+  "giverAt": [
+   -53.7,
+   36.9
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Plated Legionaries",
+   "10 Dramastic Colossi",
+   "10 Derai Takeru These are level 84 group Gearknight"
+  ],
+  "xp": "0.7% (Cap: 373,200,640 @ L80)",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Group"
+ },
+ {
+  "title": "Combat Archeology",
+  "region": "Knorr",
+  "group": "The Aerie",
+  "level": 60,
+  "giver": "Elpeth Arden",
+  "giverAt": [
+   -39.9,
+   45.4
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "4% xp, Capped at 1.6 Billion @Lv 75",
+  "rewards": "Treasure loot from excavation points",
+  "repeat": "Unknown",
+  "type": ""
+ },
+ {
+  "title": "Cragstone Excavation (Quest)",
+  "region": "",
+  "group": "",
+  "level": 7,
+  "giver": "Warder of Cragstone",
+  "giverAt": [
+   32.2,
+   -12.5
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 Sharp Seal Fragment",
+   "1 Small Seal Fragment"
+  ],
+  "xp": "1,000",
+  "rewards": "Flurry (3 hours attack speed buff)",
+  "repeat": "20 hours",
+  "type": "Group"
+ },
+ {
+  "title": "Craven Scraven",
+  "region": "Osteth",
+  "group": "Prosper Drudges",
+  "level": 13,
+  "giver": "Stretch",
+  "giverAt": [
+   9.6,
+   21.8
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Hamekh Scraven",
+    "count": 4
+   },
+   {
+    "kind": "Rukh Scraven",
+    "count": 4
+   },
+   {
+    "kind": "Suzerain Rukh Scraven",
+    "count": 5
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "1,500",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "Crush the Burun Immortals",
+  "region": "Omishan",
+  "group": "Hakata and the Vesayen Isles",
+  "level": 38,
+  "giver": "Cedric at",
+  "giverAt": [
+   9.7,
+   75.5
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Burun Immortal",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "760,000",
+  "rewards": "",
+  "repeat": "??",
+  "type": ""
+ },
+ {
+  "title": "Crush the Cursed Bones",
+  "region": "Knorr",
+  "group": "Jethric's Outpost",
+  "level": 48,
+  "giver": "Brelar Marlage, Jethric's Outpost",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Cursed Bones"
+  ],
+  "xp": "",
+  "rewards": "",
+  "repeat": "7 days",
+  "type": ""
+ },
+ {
+  "title": "Crush the Skeleton Lancers",
+  "region": "Knorr",
+  "group": "Jethric's Outpost",
+  "level": 55,
+  "giver": "Moira Len, Jethric's Outpost",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Skeleton Lancers"
+  ],
+  "xp": "",
+  "rewards": "",
+  "repeat": "7 days",
+  "type": ""
+ },
+ {
+  "title": "Crush the Skeleton Lieutenants",
+  "region": "Knorr",
+  "group": "Jethric's Outpost",
+  "level": 50,
+  "giver": "Illiana Bain, Jethric's Outpost",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Skeleton Lieutenants"
+  ],
+  "xp": "",
+  "rewards": "",
+  "repeat": "7 days",
+  "type": ""
+ },
+ {
+  "title": "Crypt Keys",
+  "region": "Knorr",
+  "group": "Realaidain Estate",
+  "level": 50,
+  "giver": "Zroth",
+  "giverAt": [
+   -58.0,
+   57.9
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "5% (Cap?: 481,022,793 @ L65)",
+  "rewards": "",
+  "repeat": "One time only",
+  "type": "Solo"
+ },
+ {
+  "title": "Crypt Keys II",
+  "region": "Knorr",
+  "group": "Realaidain Estate",
+  "level": 50,
+  "giver": "Aldemon",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "5% (Cap?: 481,022,793 @ L65)",
+  "rewards": "Crypt Door access",
+  "repeat": "One time only",
+  "type": "Solo"
+ },
+ {
+  "title": "Cull the Blighted Mucor",
+  "region": "Omishan",
+  "group": "Ikeras and the Ariaki River Valley",
+  "level": 29,
+  "giver": "Ingara",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [
+   {
+    "kind": "Blighted Mucor",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "55,000",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Cull the Degenerate Mucor",
+  "region": "Omishan",
+  "group": "Hakata and the Vesayen Isles",
+  "level": 32,
+  "giver": "Shimatar at",
+  "giverAt": [
+   9.3,
+   75.1
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Degenerate Mucor",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "140,000",
+  "rewards": "",
+  "repeat": "??",
+  "type": ""
+ },
+ {
+  "title": "Cull the Devolved Mucor",
+  "region": "Omishan",
+  "group": "Hakata and the Vesayen Isles",
+  "level": 34,
+  "giver": "Shimatar at",
+  "giverAt": [
+   9.3,
+   75.1
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Devolved Mucor",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "250,000",
+  "rewards": "",
+  "repeat": "??",
+  "type": ""
+ },
+ {
+  "title": "Curse of the Moarsman",
+  "region": "Omishan",
+  "group": "Hakata and the Vesayen Isles",
+  "level": 25,
+  "giver": "Kill a Moarsman Chief",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Moarsman Chief",
+    "count": 1
+   },
+   {
+    "kind": "Broodu Burun",
+    "count": 5
+   },
+   {
+    "kind": "Ruruk Burun",
+    "count": 5
+   },
+   {
+    "kind": "Browerk Burun",
+    "count": 2
+   },
+   {
+    "kind": "Browerk Burun Chief",
+    "count": 1
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "200,000",
+  "rewards": "+50 health buff for 6 hours",
+  "repeat": "24 hours",
+  "type": ""
+ },
+ {
+  "title": "Dairy Heir",
+  "region": "Linvak Massif",
+  "group": "Stubby",
+  "level": 40,
+  "giver": "Stubby",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "2% (Cap: 5,007,346 @ L50)",
+  "rewards": "Dillobell",
+  "repeat": "No time limit",
+  "type": "Solo"
+ },
+ {
+  "title": "Dank Relics",
+  "region": "",
+  "group": "",
+  "level": 30,
+  "giver": "Giles Beaudry",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "600,000 total",
+  "rewards": "Mimbu Noise Stick",
+  "repeat": "6 Days",
+  "type": ""
+ },
+ {
+  "title": "Deep Darkenfowl Egg Hunt",
+  "region": "Omishan",
+  "group": "Mayoi and the Kydi Delta",
+  "level": 20,
+  "giver": "Akhri the Egg Collector",
+  "giverAt": [
+   6.9,
+   43.9
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "18,000 XP",
+  "rewards": "Deep Darkenfowl Egg Potion",
+  "repeat": "",
+  "type": "Solo"
+ },
+ {
+  "title": "Deep Roots",
+  "region": "Omishan",
+  "group": "Hakata and the Vesayen Isles",
+  "level": 30,
+  "giver": "Polauri",
+  "giverAt": [
+   8.3,
+   76.2
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "180,000",
+  "rewards": "",
+  "repeat": "No time limit",
+  "type": ""
+ },
+ {
+  "title": "Defeat Kogun",
+  "region": "Omishan",
+  "group": "Higher Content",
+  "level": 0,
+  "giver": "Emperor Thoromer, Naokim or Nalica",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 glyph used"
+  ],
+  "xp": "4% (280 Milion @ Lv 66",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": ""
+ },
+ {
+  "title": "Deflate the Listris Niffis",
+  "region": "Omishan",
+  "group": "Ikeras and the Ariaki River Valley",
+  "level": 22,
+  "giver": "Baliga",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [
+   {
+    "kind": "Listris Niffis",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "18,000",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Deflate the Parfal Nefanes",
+  "region": "Omishan",
+  "group": "Ikeras and the Ariaki River Valley",
+  "level": 23,
+  "giver": "Baliga",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [
+   {
+    "kind": "Parfal Nefane",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "13,000",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Delicious Mushroom Stew",
+  "region": "Knorr",
+  "group": "Fort Strathelar",
+  "level": 65,
+  "giver": "Vendor 20",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "2.5% (Cap: 455,000,813 @ L70)",
+  "rewards": "Delicious Mushroom Stew and its recipe",
+  "repeat": "31 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Dereth Rally",
+  "region": "Omishan",
+  "group": "Shinoko and the Lumari Spill",
+  "level": 16,
+  "giver": "Rogol",
+  "giverAt": [
+   4.5,
+   64.7
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "0.5% per race (Cap: 23,812,433 @ L60)",
+  "rewards": "1,000-50,000 Coins; Golden Saddle for winning 7 consecutive races",
+  "repeat": "",
+  "type": "Solo"
+ },
+ {
+  "title": "Desolation Mushroom Hunt",
+  "region": "Knorr",
+  "group": "",
+  "level": 75,
+  "giver": "Vendor 21",
+  "giverAt": [
+   -53.6,
+   36.9
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "1.5% (Cap: 799,715,614 @ L80)",
+  "rewards": "Mushroom Delight and its recipe",
+  "repeat": "31 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Destroy Black Ferah's Shadow",
+  "region": "Omishan",
+  "group": "Higher Content",
+  "level": 50,
+  "giver": "Leken - Master at Arms",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 will have the fourth key",
+   "1 will immediately spawn the next one"
+  ],
+  "xp": "3% XP, 165,305,910 @ 61",
+  "rewards": "Shadow Blade Ort or Shadow Wing Ort",
+  "repeat": "4 days, 12 hours",
+  "type": ""
+ },
+ {
+  "title": "Destroy Enslaved Olthoi",
+  "region": "Knorr",
+  "group": "",
+  "level": 0,
+  "giver": "Shield Wall Postings",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "20 Enslaved Soldier",
+   "10 Enslaved Eviscerators of any kind"
+  ],
+  "xp": "0.5% XP - 115,274,269 @ Lv72",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": ""
+ },
+ {
+  "title": "Destroy Hahnain the Chaos Archon",
+  "region": "Linvak Massif",
+  "group": "General",
+  "level": 40,
+  "giver": "Master Linvak Gem",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "3 Portal Gleams"
+  ],
+  "xp": "11,000,000",
+  "rewards": "Hahnain's Eye, Crystallized Vitae of Linvak",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "Destroy Swarm Adults",
+  "region": "Knorr",
+  "group": "",
+  "level": 0,
+  "giver": "Shield Wall Postings",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "30 Swarm Adults Solo Olthoi of any kind"
+  ],
+  "xp": "0.5% XP - 115,274,269 @ Lv72",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": ""
+ },
+ {
+  "title": "Destroy Swarm Grubs",
+  "region": "Knorr",
+  "group": "",
+  "level": 0,
+  "giver": "Shield Wall Postings",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "30 Swarm Grubs of any kind"
+  ],
+  "xp": "0.5% XP - 115,274,269 @ Lv72",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": ""
+ },
+ {
+  "title": "Destroy Swarm Nymphs",
+  "region": "Knorr",
+  "group": "",
+  "level": 0,
+  "giver": "Shield Wall Postings",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "30 Swarm Nymphs of any kind"
+  ],
+  "xp": "0.5% XP - 115,274,269 @ Lv72",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": ""
+ },
+ {
+  "title": "Destroy Swarm Olthoi",
+  "region": "Knorr",
+  "group": "",
+  "level": 0,
+  "giver": "Shield Wall Postings",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "30 Swarm Olthoi of any kind"
+  ],
+  "xp": "0.5% XP - 115,274,269 @ Lv72",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": ""
+ },
+ {
+  "title": "Destroy the Anguish Felsisters",
+  "region": "Knorr",
+  "group": "Fort Strathelar",
+  "level": 65,
+  "giver": "Sia Jorlon",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "20 Anguish Felsisters",
+   "20 Anguish Felsisters"
+  ],
+  "xp": "2% XP, capped at 284,311,083 @ 68",
+  "rewards": "",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "Destroy the Cahi Takeru",
+  "region": "Knorr",
+  "group": "Fort Strathelar",
+  "level": 65,
+  "giver": "Onakhe",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "20 Cahi Takeru",
+   "20 Cahi Takeru"
+  ],
+  "xp": "2% XP, capped at 322,124,465 @ 69",
+  "rewards": "",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "Destroy the Cunning Kallikan",
+  "region": "Knorr",
+  "group": "Caerlin Skyport",
+  "level": 0,
+  "giver": "Gordon Merin",
+  "giverAt": [
+   -30.7,
+   33.7
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Cunning Kallikan"
+  ],
+  "xp": "250,000",
+  "rewards": "",
+  "repeat": "7 days",
+  "type": ""
+ },
+ {
+  "title": "Destroy the Moarsman Sentries",
+  "region": "Knorr",
+  "group": "Greenstone",
+  "level": 55,
+  "giver": "Brenden Dale",
+  "giverAt": [
+   -49.6,
+   49.9
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "15 Moarsman Sentries These are level 57 solo Moarsman"
+  ],
+  "xp": "From 3.5% (52,216,230 @ L55) to 2.5% (Cap: 74,815,716 @ L57)",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Destroy the Ravenous Lashers",
+  "region": "Knorr",
+  "group": "Jethric's Outpost",
+  "level": 50,
+  "giver": "Shurakhe, Jethric's Outpost",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Ravenous Lashers"
+  ],
+  "xp": "",
+  "rewards": "",
+  "repeat": "7 days",
+  "type": ""
+ },
+ {
+  "title": "Destroy the Ruthless Waraths",
+  "region": "Knorr",
+  "group": "Jethric's Outpost",
+  "level": 50,
+  "giver": "Urlin Furst, Jethric's Outpost",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Ruthless Waraths"
+  ],
+  "xp": "",
+  "rewards": "",
+  "repeat": "7 days",
+  "type": ""
+ },
+ {
+  "title": "Destroy the Sorrow Thralls",
+  "region": "Knorr",
+  "group": "The Aerie",
+  "level": 60,
+  "giver": "Argen Jenis",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "20 Sorrow Thralls",
+   "20 Sorrow Thralls"
+  ],
+  "xp": "2% XP, capped at 168,042,895 @ 64",
+  "rewards": "",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "Destroy the Tanglefoot Vermin",
+  "region": "Osteth",
+  "group": "Other Lower Level",
+  "level": 1,
+  "giver": "Grey Ondaros",
+  "giverAt": [
+   44.0,
+   -6.6
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Tanglefoot Vermin",
+    "count": 5
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "150",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Destroy the Toxic Grievvers",
+  "region": "Knorr",
+  "group": "Fort Strathelar",
+  "level": 70,
+  "giver": "Brela Shon",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "20 Toxic Grievvers",
+   "20 Toxic Grievvers"
+  ],
+  "xp": "2% XP, capped at 461,097,078 @ 72",
+  "rewards": "",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "Dillo Rancher",
+  "region": "Linvak Massif",
+  "group": "Olvidan Family Farm",
+  "level": 40,
+  "giver": "Odaba Olvidan",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "10% (Cap: 6,352,899 @ L45)",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Dillo Rustlers",
+  "region": "Linvak Massif",
+  "group": "General",
+  "level": 30,
+  "giver": "Eli Spinekeeper",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Banderlings",
+   "5 Ravers",
+   "5 Thrashers"
+  ],
+  "xp": "300,000",
+  "rewards": "Steppe Armoredillo Egg",
+  "repeat": "44 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Dispatch the Anguish Crones",
+  "region": "Arramora",
+  "group": "Linvak Tukal",
+  "level": 50,
+  "giver": "Brother Groli Vontag",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Anguish Crones",
+   "10 Anguish Crones"
+  ],
+  "xp": "3% XP, capped at 15,455,108 @ 52",
+  "rewards": "",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "Dispatch the Shock Reapers",
+  "region": "Arramora",
+  "group": "Linvak Tukal",
+  "level": 50,
+  "giver": "Brother Groli Vontag",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Shock Reapers",
+   "10 Shock Reapers"
+  ],
+  "xp": "3% XP, capped at 31,480,235 @ 54",
+  "rewards": "",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "Dispatch the Thornling Plunderers",
+  "region": "Arramora",
+  "group": "Linvak Tukal",
+  "level": 50,
+  "giver": "Brother Groli Vontag",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Thornling Plunderers",
+   "10 Thornling Plunderers"
+  ],
+  "xp": "3% XP, capped at 15,455,108 @ 52",
+  "rewards": "",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "Dora's Deadly Duffle",
+  "region": "Knorr",
+  "group": "",
+  "level": 60,
+  "giver": "Felsister Dora",
+  "giverAt": [
+   -41.1,
+   22.2
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Moderately Evil Bags (level 55",
+   "1 Bag"
+  ],
+  "xp": "4% (Cap: 384,818,220 @ L65)",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Dreams of Orulaan",
+  "region": "Arramora",
+  "group": "Orulaan",
+  "level": 50,
+  "giver": "Disciple of Orulaan",
+  "giverAt": [
+   13.9,
+   -48.5
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Ivory Gromnaroc",
+   "10 Amethyst Gromnaroc",
+   "10 of each"
+  ],
+  "xp": "10% (Cap: 476,248,680 @ L60)",
+  "rewards": "Ring of Orulaan",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "Drive out the Kachem Mimbu",
+  "region": "Omishan",
+  "group": "Ikeras and the Ariaki River Valley",
+  "level": 21,
+  "giver": "Pim Donar",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [
+   {
+    "kind": "Kachem Mimbu",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "8,000",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Drudge Manifesto Delivery",
+  "region": "Osteth",
+  "group": "Prosper Drudges",
+  "level": 18,
+  "giver": "Scritch",
+  "giverAt": [
+   9.7,
+   21.9
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "1,500",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Drudge Outcast Camp Quest",
+  "region": "Osteth",
+  "group": "Drudge Insurgence Saga",
+  "level": 1,
+  "giver": "Esper Warder",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "320",
+  "rewards": "Esper Glyph, Max Health Buff",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Drudge Potion Raid",
+  "region": "Osteth",
+  "group": "Drudge Insurgence Saga",
+  "level": 10,
+  "giver": "Warder Captain",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [
+   "1 guard"
+  ],
+  "xp": "1,500",
+  "rewards": "Drudge Citadel Glyph, Purified Drudge Potion",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Drudgermancy",
+  "region": "Linvak Massif",
+  "group": "Drudgerton",
+  "level": 40,
+  "giver": "Elder Jrick",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "4,500,000",
+  "rewards": "5 Drudgenip",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Dye Another Day",
+  "region": "Osteth",
+  "group": "Kanten",
+  "level": 11,
+  "giver": "Kanten",
+  "giverAt": [
+   10.6,
+   5.7
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "500",
+  "rewards": "400 Gold",
+  "repeat": "2 hours",
+  "type": ""
+ },
+ {
+  "title": "Editing Eradicate Gear Legionnaires",
+  "region": "",
+  "group": "",
+  "level": 75,
+  "giver": "Company Postings",
+  "giverAt": [
+   -53.7,
+   36.9
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "30 Plated Legionaries These are level 84 group Gearknight with 141"
+  ],
+  "xp": "0.6% (Cap: 319,886,255 @ L80)",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Group"
+ },
+ {
+  "title": "Eep Treats",
+  "region": "Osteth",
+  "group": "Other Lower Level",
+  "level": 15,
+  "giver": "Chief Mudlurk",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "",
+  "rewards": "Marshmallow Eep Miniatures (temporary buff items)",
+  "repeat": "",
+  "type": ""
+ },
+ {
+  "title": "Eeruk's Loot",
+  "region": "Omishan",
+  "group": "Zu and the Tou-Tou Penninsula",
+  "level": 20,
+  "giver": "Amulet of Seeking, dropped by Seeker Faisi Sclavus",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "??",
+  "rewards": "Ghostfire Gauntlets",
+  "repeat": "3 days",
+  "type": ""
+ },
+ {
+  "title": "Eliminate Colossi",
+  "region": "Knorr",
+  "group": "",
+  "level": 0,
+  "giver": "Shield Wall Postings",
+  "giverAt": [
+   -53.7,
+   36.8
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "30 Colossi of any kind"
+  ],
+  "xp": "0,5% XP - 115,274,269 @72",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": ""
+ },
+ {
+  "title": "Eliminate Gear Legionnaire",
+  "region": "Knorr",
+  "group": "",
+  "level": 0,
+  "giver": "Shield Wall Postings",
+  "giverAt": [
+   -53.7,
+   36.8
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "30 Gear Legionnaire of any kind"
+  ],
+  "xp": "0,5% XP - 115,274,269 @72",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": ""
+ },
+ {
+  "title": "Eliminate Takeru",
+  "region": "Knorr",
+  "group": "",
+  "level": 0,
+  "giver": "Shield Wall Postings",
+  "giverAt": [
+   -53.7,
+   36.8
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "30 Takeru of any kind"
+  ],
+  "xp": "0,5% XP - 115,274,269 @72",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": ""
+ },
+ {
+  "title": "Eliminate the Faisi Sclavus",
+  "region": "Omishan",
+  "group": "Ikeras and the Ariaki River Valley",
+  "level": 23,
+  "giver": "Sister Nell Palnos",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [
+   {
+    "kind": "Faisi Sclavus",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "30,000",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Eliminate the Linthes Divinators",
+  "region": "Knorr",
+  "group": "Fort Strathelar",
+  "level": 70,
+  "giver": "Alainn Russmad",
+  "giverAt": [
+   -51.2,
+   40.0
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "20 Linthes Divinators These are level 73 group Empyrean",
+   "20 Linthes Divinators"
+  ],
+  "xp": "3% (Cap: 775,334,738 @ L73)",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Group"
+ },
+ {
+  "title": "Eliminate the Sishalti Spawn",
+  "region": "Knorr",
+  "group": "Greenstone",
+  "level": 55,
+  "giver": "Jaina Larin",
+  "giverAt": [
+   -49.8,
+   50.5
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "15 Sishalti Spawn These are level 58 solo Spawn"
+  ],
+  "xp": "From 3% (44,757,025 @ L55) to 2% (Cap: 88,254,343 @ L58)",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Eliminate the Slithis Eyestalks",
+  "region": "Knorr",
+  "group": "Greenstone",
+  "level": 60,
+  "giver": "Norekhe",
+  "giverAt": [
+   -49.2,
+   50.1
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "15 Slithis Eye Stalks These are level 60 solo Slithis"
+  ],
+  "xp": "2% (Cap: 95,249,732 @ L60)",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Solo (if ranged)"
+ },
+ {
+  "title": "Eliminate the Swarm Drone Nymphs",
+  "region": "Knorr",
+  "group": "The Aerie",
+  "level": 65,
+  "giver": "Temakhe",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "20 Swarm Drone Nymphs",
+   "20 Swarm Drone Nymphs"
+  ],
+  "xp": "2% XP, capped at 219,731,203 @ 66",
+  "rewards": "",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "Eliminate the Ulu Sclavus",
+  "region": "Omishan",
+  "group": "Ikeras and the Ariaki River Valley",
+  "level": 23,
+  "giver": "Sister Nell Palnos",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [
+   {
+    "kind": "Ulu Sclavus",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "22,000",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Emerald Mines of Ulkas (Quest)",
+  "region": "",
+  "group": "",
+  "level": 45,
+  "giver": "Sontar Risoya",
+  "giverAt": [
+   -24.2,
+   -31.8
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "12 times"
+  ],
+  "xp": "0",
+  "rewards": "13 Emeralds",
+  "repeat": "None",
+  "type": ""
+ },
+ {
+  "title": "Empyrean Research",
+  "region": "Arramora",
+  "group": "General",
+  "level": 70,
+  "giver": "Balthazar",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "1,000,000,000",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Eradicate Colossi",
+  "region": "Knorr",
+  "group": "",
+  "level": 75,
+  "giver": "Company Postings",
+  "giverAt": [
+   -53.7,
+   36.9
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "30 Dramastic Colossi These are level 84 group Golem with 141"
+  ],
+  "xp": "0.6% (Cap: 319,886,255 @ L80)",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Group"
+ },
+ {
+  "title": "Eradicate Gear Legionnaires",
+  "region": "Knorr",
+  "group": "",
+  "level": 75,
+  "giver": "Company Postings",
+  "giverAt": [
+   -53.7,
+   36.9
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "30 Plated Legionaries These are level 84 group Gearknight with 141"
+  ],
+  "xp": "0.6% (Cap: 319,886,255 @ L80)",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Group"
+ },
+ {
+  "title": "Eradicate Takeru",
+  "region": "Knorr",
+  "group": "",
+  "level": 75,
+  "giver": "Company Postings",
+  "giverAt": [
+   -53.7,
+   36.9
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "30 Derai Takeru These are level 84 group Takeru with 141"
+  ],
+  "xp": "0.6% (Cap: 319,886,255 @ L80)",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Group"
+ },
+ {
+  "title": "Eradicate the Skyport Controllers",
+  "region": "Knorr",
+  "group": "Yaosenji",
+  "level": 46,
+  "giver": "Maera Torvaeya",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Skyport Controllers",
+   "10 Skyport Controllers"
+  ],
+  "xp": "Percentage XP",
+  "rewards": "",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "Ero-Bal Purification",
+  "region": "Omishan",
+  "group": "Mayoi and the Kydi Delta",
+  "level": 24,
+  "giver": "Valentaua",
+  "giverAt": [
+   -4.5,
+   44.7
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "140,000",
+  "rewards": "3 Purified Spirit Eggs",
+  "repeat": "20 hours",
+  "type": "Group"
+ },
+ {
+  "title": "Ero-Bal Remains",
+  "region": "Omishan",
+  "group": "Zu and the Tou-Tou Penninsula",
+  "level": 22,
+  "giver": "Shi Andauri",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "15,000",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": ""
+ },
+ {
+  "title": "Erradicate Colossi",
+  "region": "",
+  "group": "",
+  "level": 75,
+  "giver": "Company Postings",
+  "giverAt": [
+   -53.7,
+   36.9
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "30 Dramastic Colossi These are level 84 group Golem with 141"
+  ],
+  "xp": "0.6% (Cap: 319,886,255 @ L80)",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Group"
+ },
+ {
+  "title": "Erradicate Takeru",
+  "region": "",
+  "group": "",
+  "level": 75,
+  "giver": "Company Postings",
+  "giverAt": [
+   -53.7,
+   36.9
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "30 Derai Takeru These are level 84 group Takeru with 141"
+  ],
+  "xp": "0.6% (Cap: 319,886,255 @ L80)",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Group"
+ },
+ {
+  "title": "Esper Obelisk Search",
+  "region": "Osteth",
+  "group": "Drudge Insurgence Saga",
+  "level": 1,
+  "giver": "Esper Explorer",
+  "giverAt": [
+   45.5,
+   -14.6
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "80",
+  "rewards": "Aunmauri's Speed, Courage, Vengeance and Obelisk Ward buffs",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Exterminate the Green Phyntos Wasps",
+  "region": "Osteth",
+  "group": "Other Lower Level",
+  "level": 2,
+  "giver": "Krestovmik",
+  "giverAt": [
+   43.3,
+   -6.2
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Green Phyntos Wasp",
+    "count": 5
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "200",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Exterminate the Iridescent Piercers",
+  "region": "Knorr",
+  "group": "Yaosenji",
+  "level": 45,
+  "giver": "Ivor Strongbow",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Iridescent Piercers",
+   "10 Iridescent Piercers"
+  ],
+  "xp": "3,900,000",
+  "rewards": "",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "Exterminate the Olthoi Drones",
+  "region": "Arramora",
+  "group": "Linvak Tukal",
+  "level": 55,
+  "giver": "Gregor Adulen",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Olthoi Drones",
+   "10 Olthoi Drones"
+  ],
+  "xp": "2% XP, capped at 82,111,840 @ 59",
+  "rewards": "",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "Exterminate the Olthoi Harvesters",
+  "region": "Arramora",
+  "group": "Linvak Tukal",
+  "level": 50,
+  "giver": "Gregor Adulen",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Olthoi Harvesters",
+   "10 Olthoi Harvesters"
+  ],
+  "xp": "3% XP, capped at 10,787,851 @ 51",
+  "rewards": "",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "Exterminate the Olthoi Worker Nymphs",
+  "region": "Arramora",
+  "group": "Linvak Tukal",
+  "level": 55,
+  "giver": "Gregor Adulen",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Olthoi Worker Nymphs",
+   "10 Olthoi Worker Nymphs"
+  ],
+  "xp": "2.5% XP, capped at 74,815,717 @ 57",
+  "rewards": "",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "Exterminate the Swarm Harvesters",
+  "region": "Knorr",
+  "group": "The Aerie",
+  "level": 65,
+  "giver": "Bertrand Jas",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "20 Swarm Harvesters",
+   "20 Swarm Harvesters"
+  ],
+  "xp": "2% XP, capped at 250,273,847 @ 67",
+  "rewards": "",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "Fast Food",
+  "region": "Omishan",
+  "group": "Shinoko and the Lumari Spill",
+  "level": 20,
+  "giver": "Huavala",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "1,000",
+  "rewards": "",
+  "repeat": "24 hours",
+  "type": ""
+ },
+ {
+  "title": "Fate of the Scholars",
+  "region": "Osteth",
+  "group": "Other Higher Level",
+  "level": 0,
+  "giver": "Theoter",
+  "giverAt": [
+   38.3,
+   -25.8
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 new portal will open"
+  ],
+  "xp": "6% XP (287M @Lv67)",
+  "rewards": "Guardian of Dereth Robe, 1 random Jewel to imbue in the Robe.",
+  "repeat": "14 days",
+  "type": ""
+ },
+ {
+  "title": "Festival of Lights",
+  "region": "Omishan",
+  "group": "Shinoko and the Lumari Spill",
+  "level": 20,
+  "giver": "Dansova",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "720",
+  "rewards": "75 gold",
+  "repeat": "Immediate",
+  "type": ""
+ },
+ {
+  "title": "Fetch Dried Flowers",
+  "region": "Omishan",
+  "group": "Rakani and the Naderu Greenwood",
+  "level": 25,
+  "giver": "Komeua",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "43,000",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": ""
+ },
+ {
+  "title": "Find My Idiot Son",
+  "region": "Linvak Massif",
+  "group": "Stubby",
+  "level": 40,
+  "giver": "Lord Stubbington III",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "1% (1,457,487 @ L48)",
+  "rewards": "",
+  "repeat": "No time limit",
+  "type": "Solo"
+ },
+ {
+  "title": "Find a Warder in Cragstone",
+  "region": "Osteth",
+  "group": "Drudge Insurgence Saga",
+  "level": 3,
+  "giver": "Esper Warder",
+  "giverAt": [
+   37.5,
+   -19.9
+  ],
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "0",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Find the Arwic Mines Overseer",
+  "region": "Osteth",
+  "group": "Drudge Insurgence Saga",
+  "level": 1,
+  "giver": "Arwic Explorer, Esper Explorer or Lost Wish Explorer",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "0",
+  "rewards": "",
+  "repeat": "24 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Find the Esper Reaches Warder",
+  "region": "Osteth",
+  "group": "Drudge Insurgence Saga",
+  "level": 1,
+  "giver": "Miller of Kehan",
+  "giverAt": [
+   42.5,
+   11.2
+  ],
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "0",
+  "rewards": "",
+  "repeat": "None",
+  "type": "Solo"
+ },
+ {
+  "title": "Find the Miller of Kehan",
+  "region": "Osteth",
+  "group": "Drudge Insurgence Saga",
+  "level": 1,
+  "giver": "Arwic Mines Overseer",
+  "giverAt": [
+   44.0,
+   -6.1
+  ],
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "30",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Find the Warder Corporal",
+  "region": "Osteth",
+  "group": "Drudge Insurgence Saga",
+  "level": 1,
+  "giver": "Warder of Cragstone",
+  "giverAt": [
+   32.8,
+   -12.7
+  ],
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "0",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Find the Warder Scout",
+  "region": "Osteth",
+  "group": "Drudge Insurgence Saga",
+  "level": 1,
+  "giver": "Warder Corporal",
+  "giverAt": [
+   23.9,
+   4.3
+  ],
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "30",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Follow the Bouncing Ball",
+  "region": "Linvak Massif",
+  "group": "Olvidan Family Farm",
+  "level": 40,
+  "giver": "Wimbul Olvidan",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "10% (Cap: 6,352,899 @ L45)",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Foundry Gates",
+  "region": "Knorr",
+  "group": "Vothardun",
+  "level": 50,
+  "giver": "Foundry Gates",
+  "giverAt": [
+   -33.4,
+   59.3
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "2%, capped at 29,838,016 @ 55",
+  "rewards": "",
+  "repeat": "6 days, 3 hours",
+  "type": ""
+ },
+ {
+  "title": "Foundry Mushroom Hunt",
+  "region": "Knorr",
+  "group": "Jethric's Outpost",
+  "level": 50,
+  "giver": "Vendor 18",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "6% XP, capped at 89,514,050 @ 55",
+  "rewards": "Cream of Mushroom Stew and recipe",
+  "repeat": "31 days",
+  "type": ""
+ },
+ {
+  "title": "Fracture the Bone Golems",
+  "region": "Arramora",
+  "group": "Linvak Tukal",
+  "level": 55,
+  "giver": "Vreema",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Bone Golems",
+   "10 Bone Golems"
+  ],
+  "xp": "4% XP, capped at 59,676,035 @ 55",
+  "rewards": "",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "Fracture the Rime Golems",
+  "region": "Arramora",
+  "group": "Linvak Tukal",
+  "level": 55,
+  "giver": "Vreema",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Rime Golems",
+   "10 Rime Golems"
+  ],
+  "xp": "4% XP, capped at 84,627,779 @ 56",
+  "rewards": "",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "Fracture the Uncharneled Golems",
+  "region": "Arramora",
+  "group": "Linvak Tukal",
+  "level": 55,
+  "giver": "Vreema",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Uncharneled Golems",
+   "10 Uncharneled Golems"
+  ],
+  "xp": "4% XP, capped at 119,705,147 @ 57",
+  "rewards": "",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "Gambling Debt",
+  "region": "Osteth",
+  "group": "Kanten",
+  "level": 11,
+  "giver": "Kanten",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "1,000",
+  "rewards": "",
+  "repeat": "2 hours",
+  "type": ""
+ },
+ {
+  "title": "Gardens Mushroom Hunt",
+  "region": "Knorr",
+  "group": "Greenstone",
+  "level": 55,
+  "giver": "Vendor 19",
+  "giverAt": [
+   -49.3,
+   50.9
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "5% (Cap: 481,022,793 @ L65)",
+  "rewards": "Bitter Mushroom Stew and its recipe",
+  "repeat": "31 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Gear Badges",
+  "region": "Knorr",
+  "group": "Fort Strathelar",
+  "level": 60,
+  "giver": "N/A",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "0.05% per badge (Cap: 16,108,484 @ L75)",
+  "rewards": "1,000 Coins per badge",
+  "repeat": "No",
+  "type": "Solo"
+ },
+ {
+  "title": "Gearknight Rumble",
+  "region": "Knorr",
+  "group": "Fort Strathelar",
+  "level": 59,
+  "giver": "Gear Master inside Fort Strathelar",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": ""
+ },
+ {
+  "title": "Gem Quest",
+  "region": "Osteth",
+  "group": "Other Higher Level",
+  "level": 0,
+  "giver": "Ryvenna Orxon",
+  "giverAt": [
+   16.0,
+   28.7
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "1% (Cap: 47,624,866 @ L60)",
+  "rewards": "Bonus gold based on gem values, Gem Cutter upon full completion",
+  "repeat": "Not repeatable",
+  "type": "Solo"
+ },
+ {
+  "title": "Glyph Swap",
+  "region": "Osteth",
+  "group": "Kanten",
+  "level": 11,
+  "giver": "Kanten",
+  "giverAt": [
+   16.2,
+   28.4
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "1,000",
+  "rewards": "Prosper Marches Glyph",
+  "repeat": "2 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Golden Bean",
+  "region": "Osteth",
+  "group": "The Wandering Folk and Dereth Tarot",
+  "level": 46,
+  "giver": "Elenura",
+  "giverAt": [
+   42.6,
+   -6.6
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "5% (Cap: 95,249,732 @ L56)",
+  "rewards": "5,000 Coins",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Green Thumb",
+  "region": "Linvak Massif",
+  "group": "Olvidan Family Farm",
+  "level": 40,
+  "giver": "Matto Olvidan",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "10% (Cap: 6,352,899 @ L45)",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Grievver Folly",
+  "region": "Knorr",
+  "group": "Fort Strathelar",
+  "level": 65,
+  "giver": "''book'' in Fort Strat, in Gear Master s room",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "182 million XP",
+  "rewards": "Grievver Egg",
+  "repeat": "6 days",
+  "type": ""
+ },
+ {
+  "title": "Guimas Quest Layout",
+  "region": "",
+  "group": "",
+  "level": 0,
+  "giver": "Name (XX.XN , XX.XW)",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "",
+  "rewards": "",
+  "repeat": "",
+  "type": ""
+ },
+ {
+  "title": "Gurog Civil War",
+  "region": "Linvak Massif",
+  "group": "Higher Content",
+  "level": 50,
+  "giver": "Gurog Supreme Warlord, Gurog High Shaman",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "12 Gurog Ancients",
+   "12 Blood Lords"
+  ],
+  "xp": "20% (Cap: 423,138,900 @ L56)",
+  "rewards": "Two loot chests, 30,000 gold",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "Helmsmithing by Chex",
+  "region": "Osteth",
+  "group": "Prosper Drudges",
+  "level": 15,
+  "giver": "Chex",
+  "giverAt": [
+   9.6,
+   21.4
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "2,400",
+  "rewards": "Recipes for Drudge Hats",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Herd Rescue",
+  "region": "Linvak Massif",
+  "group": "Olvidan Family Farm",
+  "level": 40,
+  "giver": "Ulafa Olvidan",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "10% (Cap: 6,352,899 @ L45)",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Hero Initiation",
+  "region": "Linvak Massif",
+  "group": "Higher Content",
+  "level": 45,
+  "giver": "Holding Portal Gem",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 bloodstone"
+  ],
+  "xp": "100,000,000 XP",
+  "rewards": "Hero Status",
+  "repeat": "not repeatable",
+  "type": ""
+ },
+ {
+  "title": "Hoard of the Wild Carenzi",
+  "region": "Arramora",
+  "group": "General",
+  "level": 55,
+  "giver": "Fidget",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "3% XP, capped at 4,757,025 @ 55",
+  "rewards": "Recipe for Mining Carenzi panpipes, and 20x Peanuts",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "Holy Skyterror",
+  "region": "Osteth",
+  "group": "Prosper Drudges",
+  "level": 14,
+  "giver": "Stretch",
+  "giverAt": [
+   9.6,
+   21.8
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 Scraven named Skyterror"
+  ],
+  "xp": "2,500",
+  "rewards": "Adamantine Helm",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "I Got A Customer",
+  "region": "Osteth",
+  "group": "Kanten",
+  "level": 11,
+  "giver": "Kanten",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "500",
+  "rewards": "500 Gold",
+  "repeat": "2 hours",
+  "type": ""
+ },
+ {
+  "title": "Icefire",
+  "region": "Linvak Massif",
+  "group": "Relics of the Past Saga",
+  "level": 40,
+  "giver": "Frostbound One, 37.9W",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": true,
+  "kills": [
+   {
+    "kind": "Behemorn Gigurath",
+    "count": 1
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "15,000,000",
+  "rewards": "Weapon of the Ancients upgraded to Weapon of the Sun's Blaze",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "Improve the Honey Crop",
+  "region": "Omishan",
+  "group": "Rakani and the Naderu Greenwood",
+  "level": 25,
+  "giver": "Komeua",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Sclavus raiding the hives"
+  ],
+  "xp": "43,000",
+  "rewards": "Mild Honey Potion",
+  "repeat": "6 days",
+  "type": ""
+ },
+ {
+  "title": "In the Name of Science",
+  "region": "Knorr",
+  "group": "Jethric's Outpost",
+  "level": 50,
+  "giver": "Adora Fellar, Jethric's Outpost",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "",
+  "rewards": "",
+  "repeat": "7 days",
+  "type": ""
+ },
+ {
+  "title": "Incursion  Bloodfeast Shreth",
+  "region": "",
+  "group": "",
+  "level": 15,
+  "giver": "Bloodfeast Shreth",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Blood Shreth",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "7,500 XP",
+  "rewards": "",
+  "repeat": "6 Days",
+  "type": ""
+ },
+ {
+  "title": "Incursion  Bound Fetich Spawn",
+  "region": "",
+  "group": "",
+  "level": 24,
+  "giver": "Bound Fetich Spawn",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Fetich Spawn",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "63,000 XP",
+  "rewards": "",
+  "repeat": "6 Days",
+  "type": ""
+ },
+ {
+  "title": "Incursion  Cobalt Drudge Prowler Spymaster",
+  "region": "",
+  "group": "",
+  "level": 14,
+  "giver": "Cobalt Drudge Prowler Spymaster",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Cobalt Drudge Prowler",
+    "count": 5
+   },
+   {
+    "kind": "Cobalt Drudge Slinker",
+    "count": 5
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "525 XP",
+  "rewards": "",
+  "repeat": "5 minutes",
+  "type": ""
+ },
+ {
+  "title": "Incursion  Darkenfowl Stray",
+  "region": "",
+  "group": "",
+  "level": 17,
+  "giver": "Darkenfowl Stray Scavenger",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Darkenfowl Stray Scavenger",
+    "count": 1
+   },
+   {
+    "kind": "Darkenfowl Stray",
+    "count": 5
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "405",
+  "rewards": "400 Quest Rating",
+  "repeat": "5 minutes",
+  "type": ""
+ },
+ {
+  "title": "Incursion  Drudge Mystic",
+  "region": "",
+  "group": "",
+  "level": 14,
+  "giver": "Drudge Mystic Mentor",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Drudge Mystic",
+    "count": 5
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "765 XP",
+  "rewards": "",
+  "repeat": "5 Minutes",
+  "type": ""
+ },
+ {
+  "title": "Incursion  Green Phyntos Wasp",
+  "region": "",
+  "group": "",
+  "level": 2,
+  "giver": "Green Wasp Striker",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "",
+  "rewards": "",
+  "repeat": "5 minutes",
+  "type": ""
+ },
+ {
+  "title": "Incursion  Kiree Burun",
+  "region": "",
+  "group": "",
+  "level": 0,
+  "giver": "Wicked Kiree Burun",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Kiree Burun",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "14,152 XP",
+  "rewards": "",
+  "repeat": "5 Minutes",
+  "type": ""
+ },
+ {
+  "title": "Incursion  Polluted Mucor",
+  "region": "",
+  "group": "",
+  "level": 0,
+  "giver": "Polluted Mucor Broodwarrior",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Polluted Mucor",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "?? XP",
+  "rewards": "",
+  "repeat": "5 Minutes",
+  "type": ""
+ },
+ {
+  "title": "Incursion  Red Soldier Wasp",
+  "region": "",
+  "group": "",
+  "level": 1,
+  "giver": "Red Wasp Striker",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "",
+  "rewards": "",
+  "repeat": "5 minutes",
+  "type": ""
+ },
+ {
+  "title": "Incursion  Savage Lasher",
+  "region": "",
+  "group": "",
+  "level": 13,
+  "giver": "Terrible Lasher",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Savage Lasher",
+    "count": 5
+   }
+  ],
+  "unmatchedKills": [
+   "1 Terrible Lasher"
+  ],
+  "xp": "330",
+  "rewards": "200 Quest Rating",
+  "repeat": "5 minutes",
+  "type": ""
+ },
+ {
+  "title": "Incursion  Scythe Beetle",
+  "region": "",
+  "group": "",
+  "level": 17,
+  "giver": "Reaper Beetle",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Scythe Beetle",
+    "count": 5
+   }
+  ],
+  "unmatchedKills": [
+   "1 Reaper Beetle"
+  ],
+  "xp": "585",
+  "rewards": "200 Quest Rating",
+  "repeat": "5 minutes",
+  "type": ""
+ },
+ {
+  "title": "Infiltrate the Nursery",
+  "region": "",
+  "group": "",
+  "level": 0,
+  "giver": "Shi Kelinua",
+  "giverAt": [
+   -53.6,
+   36.7
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "1.5% XP",
+  "rewards": "2 Tessera",
+  "repeat": "",
+  "type": ""
+ },
+ {
+  "title": "Into the Depths",
+  "region": "Omishan",
+  "group": "Hakata and the Vesayen Isles",
+  "level": 25,
+  "giver": "Polauri",
+  "giverAt": [
+   8.3,
+   76.2
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "140,000",
+  "rewards": "",
+  "repeat": "None",
+  "type": ""
+ },
+ {
+  "title": "Investigate Vothardun",
+  "region": "Knorr",
+  "group": "Jethric's Outpost",
+  "level": 45,
+  "giver": "Jethric, Jethric's Outpost",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 of any type of undead here"
+  ],
+  "xp": "",
+  "rewards": "",
+  "repeat": "Cannot be repeated",
+  "type": ""
+ },
+ {
+  "title": "Isle of Tears Quest",
+  "region": "Osteth",
+  "group": "Drudge Insurgence Saga",
+  "level": 1,
+  "giver": "Warder Corporal",
+  "giverAt": [
+   22.6,
+   1.4
+  ],
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "1,700",
+  "rewards": "Cobalt Glyph",
+  "repeat": "20 hours",
+  "type": "Group"
+ },
+ {
+  "title": "Job Offer",
+  "region": "Linvak Massif",
+  "group": "Follows Banderling Trounce",
+  "level": 44,
+  "giver": "Thribble",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Journey to Fort Strathelar",
+  "region": "Knorr",
+  "group": "The Aerie",
+  "level": 0,
+  "giver": "Elite Legionary Otonku",
+  "giverAt": [
+   -38.7,
+   45.4
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "1% XP",
+  "rewards": "",
+  "repeat": "6 days 23hours",
+  "type": ""
+ },
+ {
+  "title": "Journey to Greenstone",
+  "region": "Knorr",
+  "group": "Jethric's Outpost",
+  "level": 50,
+  "giver": "Leftenant Dell",
+  "giverAt": [
+   -32.8,
+   52.3
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "1% XP, cap: 2,503,673 @ Lv50",
+  "rewards": "Lore about Greenstone",
+  "repeat": "7 days",
+  "type": ""
+ },
+ {
+  "title": "Journey to Linvak",
+  "region": "Omishan",
+  "group": "Zu and the Tou-Tou Penninsula",
+  "level": 30,
+  "giver": "Akkilea",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "25,000",
+  "rewards": "",
+  "repeat": "2 hours",
+  "type": ""
+ },
+ {
+  "title": "Journey to the Aerie",
+  "region": "Knorr",
+  "group": "Greenstone",
+  "level": 60,
+  "giver": "Captain Trammel",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "1% XP, 47,624,866 @ 60",
+  "rewards": "",
+  "repeat": "None",
+  "type": ""
+ },
+ {
+  "title": "Kallikan of the Corn",
+  "region": "Knorr",
+  "group": "Greenstone",
+  "level": 52,
+  "giver": "Urln Bestaad",
+  "giverAt": [
+   -50.2,
+   51.1
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "90,000,000",
+  "rewards": "Key to Urln's Chest",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Kehan Windmill Quest",
+  "region": "Osteth",
+  "group": "Drudge Insurgence Saga",
+  "level": 1,
+  "giver": "Miller of Kehan",
+  "giverAt": [
+   42.5,
+   11.2
+  ],
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "200",
+  "rewards": "Lost Wish Glyph, Renewed Focus +10 Vigor Buff",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Kill Captain Sneer",
+  "region": "",
+  "group": "",
+  "level": 21,
+  "giver": "Drudge Soldier",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 rare spawn Drudge Soldier"
+  ],
+  "xp": "24,000 XP",
+  "rewards": "",
+  "repeat": "2 hours",
+  "type": ""
+ },
+ {
+  "title": "Kill Chief Benamu",
+  "region": "",
+  "group": "",
+  "level": 18,
+  "giver": "Feyen Mimbu Swamprunner",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Feyen Mimbu",
+    "count": 1
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "",
+  "rewards": "200 Quest Rating",
+  "repeat": "5 minutes",
+  "type": ""
+ },
+ {
+  "title": "Kill the Beetle Queen",
+  "region": "",
+  "group": "",
+  "level": 4,
+  "giver": "Edge Beetle Scout",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Edge Beetle",
+    "count": 1
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "150 XP",
+  "rewards": "",
+  "repeat": "24 Hours",
+  "type": ""
+ },
+ {
+  "title": "Kill the Chromu Sclavus",
+  "region": "Knorr",
+  "group": "Greenstone",
+  "level": 55,
+  "giver": "Yorikhe",
+  "giverAt": [
+   -50.0,
+   49.9
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "15 Chromu Sclavus These are level 59 solo Sclavus"
+  ],
+  "xp": "From 3% (44,757,025 @ L55) to 2% (Cap: 102,639,801 @ L59)",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Kill the Drudge Taskmaster",
+  "region": "",
+  "group": "",
+  "level": 7,
+  "giver": "Downtrodden Drudge",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "320 XP",
+  "rewards": "",
+  "repeat": "24 Hours",
+  "type": ""
+ },
+ {
+  "title": "Kill the Fleshfeast Lasher",
+  "region": "",
+  "group": "",
+  "level": 16,
+  "giver": "Ceaseless Lasher",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 rare spawn Ceaseless Lasher"
+  ],
+  "xp": "20,000 XP",
+  "rewards": "200 Quest Rating",
+  "repeat": "20 hours",
+  "type": ""
+ },
+ {
+  "title": "Kill the Hive Queen",
+  "region": "",
+  "group": "",
+  "level": 8,
+  "giver": "Green Wasp Scout",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Green Wasp Scout",
+    "count": 1
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "440 XP",
+  "rewards": "",
+  "repeat": "24 Hours",
+  "type": ""
+ },
+ {
+  "title": "Kill the Keerik",
+  "region": "Omishan",
+  "group": "Zu and the Tou-Tou Penninsula",
+  "level": 20,
+  "giver": "Akkilea",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Burun Keerik",
+    "count": 1
+   }
+  ],
+  "unmatchedKills": [
+   "1 monster",
+   "1 strong Burun"
+  ],
+  "xp": "20,000",
+  "rewards": "",
+  "repeat": "2 hours",
+  "type": ""
+ },
+ {
+  "title": "Kill the Mimbu Foultamer",
+  "region": "",
+  "group": "",
+  "level": 19,
+  "giver": "Kill the Escaped Darkenfowl",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "??",
+  "rewards": "",
+  "repeat": "??",
+  "type": ""
+ },
+ {
+  "title": "Kill the Vermin Excavator",
+  "region": "",
+  "group": "",
+  "level": 8,
+  "giver": "Clutter Vermin",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "320 XP",
+  "rewards": "",
+  "repeat": "24 Hours",
+  "type": ""
+ },
+ {
+  "title": "Knorr Mushroom Hunt",
+  "region": "Knorr",
+  "group": "",
+  "level": 75,
+  "giver": "Vendor 17, Vendor 18, Vendor 19, Vendor 20 or Vendor 21",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "1,066,287,486",
+  "rewards": "",
+  "repeat": "Not repeatable",
+  "type": "Solo"
+ },
+ {
+  "title": "Land Claim",
+  "region": "Linvak Massif",
+  "group": "Olvidan Family Farm",
+  "level": 40,
+  "giver": "Almahra Olvidan",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "10% (Cap: 6,352,899 @ L45)",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Legion of Doom",
+  "region": "Knorr",
+  "group": "Fort Strathelar",
+  "level": 55,
+  "giver": "Malatwa",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "4% XP - 568,622,166 @Lv68",
+  "rewards": "2x Lodestones",
+  "repeat": "6 days",
+  "type": ""
+ },
+ {
+  "title": "Linvak Soulbound Weapons",
+  "region": "Linvak Massif",
+  "group": "General",
+  "level": 40,
+  "giver": "Malga Dresovan",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "750,000",
+  "rewards": "Linvak Soulbound Weapon",
+  "repeat": "3 days",
+  "type": "Group"
+ },
+ {
+  "title": "Lodrog the Forsaken",
+  "region": "Linvak Massif",
+  "group": "Relics of the Past Saga",
+  "level": 39,
+  "giver": "Lodrog the Forsaken, South of Ondekodo at",
+  "giverAt": [
+   -22.3,
+   -32.0
+  ],
+  "giverInWorld": false,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "35% (Cap: 5,000,000 @ L40)",
+  "rewards": "6 Rattles of Blind Death",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Lost Company",
+  "region": "Linvak Massif",
+  "group": "General",
+  "level": 35,
+  "giver": "Gallus",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "20% (2,271,917 @ L39)",
+  "rewards": "Emblem of the Irregulars",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "Lost Homestead",
+  "region": "Knorr",
+  "group": "Greenstone",
+  "level": 51,
+  "giver": "Fiona Dyask",
+  "giverAt": [
+   -49.7,
+   50.8
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "80,000,000",
+  "rewards": "Key to Fiona's Chest",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Lost Ithkanda",
+  "region": "Knorr",
+  "group": "The Aerie",
+  "level": 60,
+  "giver": "Telemanua",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 unique Takeru"
+  ],
+  "xp": "Percentage XP",
+  "rewards": "Loot chest key",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "Lost Wish Curse of the Undead",
+  "region": "Osteth",
+  "group": "Other Lower Level",
+  "level": 1,
+  "giver": "Kill an undead in the area",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 combination of 25 Empowered Drudge Outcasts",
+   "1 Teal Leather Hide will appear"
+  ],
+  "xp": "500",
+  "rewards": "Ley Ataur mount recipes",
+  "repeat": "20 hours",
+  "type": "Group"
+ },
+ {
+  "title": "Lost Wish Obelisk Search",
+  "region": "Osteth",
+  "group": "Drudge Insurgence Saga",
+  "level": 1,
+  "giver": "Lost Wish Explorer",
+  "giverAt": [
+   43.9,
+   11.2
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "80",
+  "rewards": "Aunmauri's Speed, Courage, Vengeance and Obelisk Ward buffs",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Ludward's Dream",
+  "region": "Linvak Massif",
+  "group": "Higher Content",
+  "level": 50,
+  "giver": "Ludward",
+  "giverAt": [
+   -22.8,
+   -54.2
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "",
+  "rewards": "10,000 Craft XP",
+  "repeat": "No time limit",
+  "type": "Solo"
+ },
+ {
+  "title": "Ludward's Nightmare",
+  "region": "Linvak Massif",
+  "group": "Higher Content",
+  "level": 50,
+  "giver": "Gear Knight Artificer",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "5% (Cap: 105,784,725)",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "Lumari Curse of the Undead",
+  "region": "Omishan",
+  "group": "Shinoko and the Lumari Spill",
+  "level": 22,
+  "giver": "Kill one group undead in the area",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 combination of 25 Empowered Kiree Burun",
+   "1 Teal Leather Hide will appear"
+  ],
+  "xp": "21,600",
+  "rewards": "Pela Ataur mounts (190% speed)",
+  "repeat": "24 hours",
+  "type": ""
+ },
+ {
+  "title": "Magma Golem Madness",
+  "region": "Knorr",
+  "group": "Jethric's Outpost",
+  "level": 50,
+  "giver": "Adrienne Starael, Jethric's Outpost",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "",
+  "rewards": "",
+  "repeat": "7 days",
+  "type": ""
+ },
+ {
+  "title": "Map Quest",
+  "region": "Knorr",
+  "group": "Caerlin Skyport",
+  "level": 45,
+  "giver": "Latara Locke",
+  "giverAt": [
+   -30.9,
+   33.8
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "5% (Cap: 12,518,366 @ L50)",
+  "rewards": "Map of Knorr",
+  "repeat": "59 days, 18 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Master Vault of Omishan",
+  "region": "",
+  "group": "",
+  "level": 35,
+  "giver": "Master Omishan Gem",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "3 Portal Glimmers"
+  ],
+  "xp": "500,000 XP",
+  "rewards": "Renselm's Hand, Crystallized Vitae of Omishan",
+  "repeat": "7 days",
+  "type": ""
+ },
+ {
+  "title": "Miller of Kehan Quest",
+  "region": "",
+  "group": "",
+  "level": 1,
+  "giver": "Arwic Mines Overseer",
+  "giverAt": [
+   44.0,
+   -6.1
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "0",
+  "rewards": "None",
+  "repeat": "24 hours",
+  "type": ""
+ },
+ {
+  "title": "Mimbu Negotiations",
+  "region": "Omishan",
+  "group": "Zu and the Tou-Tou Penninsula",
+  "level": 20,
+  "giver": "Akkilea",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 will fail the quest"
+  ],
+  "xp": "25,000",
+  "rewards": "",
+  "repeat": "2 hours",
+  "type": ""
+ },
+ {
+  "title": "Mirra Relic",
+  "region": "",
+  "group": "",
+  "level": 45,
+  "giver": "Give any Mirra to the Font of Eaulith",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "0",
+  "rewards": "Permanent armor, shield or weapon buff",
+  "repeat": "24 hours",
+  "type": ""
+ },
+ {
+  "title": "Mirras",
+  "region": "",
+  "group": "",
+  "level": 45,
+  "giver": "Give any Mirra to the Font of Eaulith",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "0",
+  "rewards": "Permanent armor, shield or weapon buff",
+  "repeat": "24 hours",
+  "type": ""
+ },
+ {
+  "title": "Mist Opal",
+  "region": "Osteth",
+  "group": "Other Lower Level",
+  "level": 9,
+  "giver": "Mist Shrine at",
+  "giverAt": [
+   14.1,
+   0.5
+  ],
+  "giverInWorld": false,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "1,400",
+  "rewards": "Opal Boots",
+  "repeat": "24 hours",
+  "type": "Group"
+ },
+ {
+  "title": "Moarsman Fin Soup (Quest)",
+  "region": "",
+  "group": "",
+  "level": 30,
+  "giver": "Lupe",
+  "giverAt": [
+   8.3,
+   76.2
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "60,000",
+  "rewards": "Banderling Tooth",
+  "repeat": "None",
+  "type": ""
+ },
+ {
+  "title": "Moarsman Mania",
+  "region": "Omishan",
+  "group": "Hakata and the Vesayen Isles",
+  "level": 25,
+  "giver": "Polauri",
+  "giverAt": [
+   8.3,
+   76.2
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 Moarsman"
+  ],
+  "xp": "100,000",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": ""
+ },
+ {
+  "title": "Moonshiner's Hitch",
+  "region": "Osteth",
+  "group": "Prosper Drudges",
+  "level": 16,
+  "giver": "King Corn Jr",
+  "giverAt": [
+   10.6,
+   5.6
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 unique lasher called the Fleshfeast Lasher",
+   "1 rare spawn outside the dungeon"
+  ],
+  "xp": "1,000",
+  "rewards": "3 Jugs of King Corn Moonshine",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "Mucor Mushroom Hunt",
+  "region": "Omishan",
+  "group": "Ankoro and the Farali Wastes",
+  "level": 26,
+  "giver": "Adesar the Mushroom Collector",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "150,000",
+  "rewards": "Recipe for Mucor Mushroom potions",
+  "repeat": "46 hours",
+  "type": ""
+ },
+ {
+  "title": "Mysteries of the Skyport",
+  "region": "Knorr",
+  "group": "Caerlin Skyport",
+  "level": 30,
+  "giver": "Scully Vinco",
+  "giverAt": [
+   -30.6,
+   34.7
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "25% (Cap: 3,786,528 @ L40)",
+  "rewards": "Access to Knorr Portals, inner Skyport Lifestone and Skyport Defenses won't attack you anymore",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "Mystic Rituals (1)",
+  "region": "",
+  "group": "",
+  "level": 20,
+  "giver": "Daggle",
+  "giverAt": [
+   10.2,
+   21.5
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "10,000",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Mystic Rituals (2)",
+  "region": "",
+  "group": "",
+  "level": 20,
+  "giver": "Daggle",
+  "giverAt": [
+   10.2,
+   21.5
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "16,000",
+  "rewards": "10 Drudge Rebound Potions",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "Nature's Ally",
+  "region": "",
+  "group": "",
+  "level": 30,
+  "giver": "Great Deru Shrine atop the Deru Tree (starts and ends)",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "100,000",
+  "rewards": "- Deru Heartwood Talisman , - Nature's Ally Drum",
+  "repeat": "7 days",
+  "type": ""
+ },
+ {
+  "title": "Nevril's Revenge",
+  "region": "Knorr",
+  "group": "Caerlin Skyport",
+  "level": 30,
+  "giver": "Nevril Stulteen",
+  "giverAt": [
+   -30.8,
+   34.4
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "",
+  "rewards": "",
+  "repeat": "7 days",
+  "type": ""
+ },
+ {
+  "title": "New Burun Threat",
+  "region": "Omishan",
+  "group": "Higher Content",
+  "level": 48,
+  "giver": "Tuamoa",
+  "giverAt": [
+   -8.1,
+   87.2
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "2% XP up to 98,000,000 XP",
+  "rewards": "- Lycaeana Staff and give the effect Olthoi Slayer to any weapon of choise.",
+  "repeat": "6 days",
+  "type": ""
+ },
+ {
+  "title": "New Drudge Republic Gauntlet",
+  "region": "Linvak Massif",
+  "group": "Drudgerton",
+  "level": 40,
+  "giver": "Drillmaster Kriech",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "12 Gurog Collaborators",
+   "12 Gurog Elders",
+   "12 Gurog Infiltrators"
+  ],
+  "xp": "6,000,000",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "Old Cragstone Excavation",
+  "region": "Osteth",
+  "group": "Drudge Insurgence Saga",
+  "level": 7,
+  "giver": "Warder of Cragstone",
+  "giverAt": [
+   32.2,
+   -12.5
+  ],
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [
+   "1 Sharp Seal Fragment",
+   "1 Small Seal Fragment"
+  ],
+  "xp": "1,000",
+  "rewards": "Flurry (3 hours attack speed buff)",
+  "repeat": "20 hours",
+  "type": "Group"
+ },
+ {
+  "title": "Olthoi Grub Soldier Raid",
+  "region": "Arramora",
+  "group": "Raids",
+  "level": 46,
+  "giver": "Bulging Olthoi Grub Mound",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Olthoi Soldier",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [
+   "1 Seething Olthoi Soldier Grub will appear along with four others"
+  ],
+  "xp": "??",
+  "rewards": "",
+  "repeat": "2 hours",
+  "type": ""
+ },
+ {
+  "title": "Omishan Soulbound Weapons",
+  "region": "Omishan",
+  "group": "Shinoko and the Lumari Spill",
+  "level": 30,
+  "giver": "Shi Sumakno",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "75,000",
+  "rewards": "Omishan Soulbound Weapon",
+  "repeat": "1 days",
+  "type": ""
+ },
+ {
+  "title": "Oriad Curse of the Undead",
+  "region": "Linvak Massif",
+  "group": "General",
+  "level": 41,
+  "giver": "Kill a group undead in the area",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 combination of 25 Empowered Gurog Henchmen",
+   "1 Teal Leather Hide will appear"
+  ],
+  "xp": "4,000,000",
+  "rewards": "Mara Ataur mounts",
+  "repeat": "20 hours",
+  "type": "Group"
+ },
+ {
+  "title": "Osteth Soulbound Weapons",
+  "region": "Osteth",
+  "group": "Other Lower Level",
+  "level": 15,
+  "giver": "Tamar",
+  "giverAt": [
+   6.0,
+   6.2
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "7,500",
+  "rewards": "Osteth Soulbound Weapon of your choice",
+  "repeat": "3 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Perforate the Puppet Spawn",
+  "region": "Omishan",
+  "group": "Ikeras and the Ariaki River Valley",
+  "level": 20,
+  "giver": "Sumalar",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [
+   {
+    "kind": "Puppet Spawn",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "7,500",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Perforate the Servitor Spawn",
+  "region": "Omishan",
+  "group": "Ikeras and the Ariaki River Valley",
+  "level": 18,
+  "giver": "Sumalar",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [
+   {
+    "kind": "Servitor Spawn",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "4,300",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Perforate the Spawn",
+  "region": "Arramora",
+  "group": "Linvak Tukal",
+  "level": 50,
+  "giver": "Audalon",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Vigilant Spawn",
+   "10 Vigilant Spawn"
+  ],
+  "xp": "3% XP, capped at 22,085,504 @ 53",
+  "rewards": "",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "Perforate the Surrogate Spawn",
+  "region": "Omishan",
+  "group": "Ikeras and the Ariaki River Valley",
+  "level": 22,
+  "giver": "Sumalar",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [
+   {
+    "kind": "Surrogate Spawn",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "12,000",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Piercing the Shield Wall",
+  "region": "Knorr",
+  "group": "",
+  "level": 65,
+  "giver": "Gear Sentinel",
+  "giverAt": [
+   -53.4,
+   36.8
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Gear Knight",
+    "count": 1
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "10% (2,051,143,666 @ 71, unknown cap)",
+  "rewards": "Access to Knorr Desolation",
+  "repeat": "Not repeatable",
+  "type": "Group"
+ },
+ {
+  "title": "Placate the Moarsmen",
+  "region": "Omishan",
+  "group": "Hakata and the Vesayen Isles",
+  "level": 30,
+  "giver": "Keranua",
+  "giverAt": [
+   8.6,
+   76.2
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "20 Burun Marauders"
+  ],
+  "xp": "200,000",
+  "rewards": "",
+  "repeat": "None",
+  "type": ""
+ },
+ {
+  "title": "Pluck the Stray Darkenfowl",
+  "region": "",
+  "group": "",
+  "level": 17,
+  "giver": "Karin Dirae",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [
+   {
+    "kind": "Darkenfowl Stray",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "3,000",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Prosper Marches Curse of the Undead",
+  "region": "Osteth",
+  "group": "Other Lower Level",
+  "level": 11,
+  "giver": "Kill an undead in the area",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 combination of 25 Empowered Scowl Drudges",
+   "1 Teal Leather Hide will appear"
+  ],
+  "xp": "3,000",
+  "rewards": "Veldt Ataur mount recipes",
+  "repeat": "20 hours",
+  "type": "Group"
+ },
+ {
+  "title": "Protect the Outpost",
+  "region": "Knorr",
+  "group": "",
+  "level": 0,
+  "giver": "Shield Wall Company Postings",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "no XP",
+  "rewards": "Opens Postings Quests",
+  "repeat": "no repeat",
+  "type": ""
+ },
+ {
+  "title": "Protect the Swordbearer",
+  "region": "Arramora",
+  "group": "General",
+  "level": 50,
+  "giver": "Vargil Darkener",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 group"
+  ],
+  "xp": "5,000,000 XP",
+  "rewards": "Hero's Sword",
+  "repeat": "2 days",
+  "type": ""
+ },
+ {
+  "title": "Pumping Iron",
+  "region": "Linvak Massif",
+  "group": "Olvidan Family Farm",
+  "level": 40,
+  "giver": "Jomer Olvidan",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "10% (Cap: 6,352,899 @ L45)",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Puncture the Lumna Niffis",
+  "region": "Arramora",
+  "group": "Linvak Tukal",
+  "level": 55,
+  "giver": "Eliza Dumach",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Lumna Niffis",
+   "10 Lumna Niffis"
+  ],
+  "xp": "4% XP, capped at 59,676,033 @ 55",
+  "rewards": "",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "Puncture the Opor Nefanes",
+  "region": "Omishan",
+  "group": "Ikeras and the Ariaki River Valley",
+  "level": 28,
+  "giver": "Lauriche",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": true,
+  "kills": [
+   {
+    "kind": "Opor Nefane",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "82,000",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Puncture the Opor Niffis",
+  "region": "Omishan",
+  "group": "Ikeras and the Ariaki River Valley",
+  "level": 28,
+  "giver": "Laurikhe",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [
+   {
+    "kind": "Opor Niffis",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "45,000",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Puncture the Veinu Niffis",
+  "region": "Arramora",
+  "group": "Linvak Tukal",
+  "level": 55,
+  "giver": "Eliza Dumach",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Veinu Niffis",
+   "10 Veinu Niffis"
+  ],
+  "xp": "4% XP, capped at 141,206,944 @ 58",
+  "rewards": "",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "Punish the Glissna Nefane",
+  "region": "Omishan",
+  "group": "Rakani and the Naderu Greenwood",
+  "level": 27,
+  "giver": "Sanduto",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Glissna Nefane",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "44,000",
+  "rewards": "",
+  "repeat": "6 days, 12 hours",
+  "type": ""
+ },
+ {
+  "title": "Purification",
+  "region": "Omishan",
+  "group": "Zu and the Tou-Tou Penninsula",
+  "level": 24,
+  "giver": "Akkilea",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "25,000",
+  "rewards": "",
+  "repeat": "2 hours",
+  "type": ""
+ },
+ {
+  "title": "Purple Plague Cure",
+  "region": "Knorr",
+  "group": "",
+  "level": 65,
+  "giver": "Morningthaw Magnan",
+  "giverAt": [
+   -42.3,
+   33.2
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "3% (Cap: 546,000,955 @ L70)",
+  "rewards": "3 Purple Plague Cures",
+  "repeat": "26 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Put Down the Carrion Shreth",
+  "region": "Osteth",
+  "group": "Other Lower Level",
+  "level": 2,
+  "giver": "Oriona",
+  "giverAt": [
+   43.3,
+   -6.1
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Carrion Shreth",
+    "count": 5
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "315",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Group"
+ },
+ {
+  "title": "Ramparts Mushroom Hunt",
+  "region": "",
+  "group": "",
+  "level": 65,
+  "giver": "Vendor 20",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "2.5% (Cap: 455,000,813 @ L70)",
+  "rewards": "Delicious Mushroom Stew and its recipe",
+  "repeat": "31 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Ranger's Best Friend - Lasher Treats",
+  "region": "Omishan",
+  "group": "Ankoro and the Farali Wastes",
+  "level": 30,
+  "giver": "Bartholis",
+  "giverAt": [
+   28.6,
+   72.4
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "200,000",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Ranger's Best Friend - Lasher's Collar",
+  "region": "Omishan",
+  "group": "Ankoro and the Farali Wastes",
+  "level": 30,
+  "giver": "Bartholis",
+  "giverAt": [
+   28.6,
+   72.4
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Devolved Mucor",
+    "count": 15
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "200,000",
+  "rewards": "Lasher Collar",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Ranger's Best Friend - Missing",
+  "region": "Omishan",
+  "group": "Ankoro and the Farali Wastes",
+  "level": 30,
+  "giver": "Bartholis",
+  "giverAt": [
+   28.6,
+   72.4
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "200,000",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Rashan's Last Word",
+  "region": "Osteth",
+  "group": "Other Higher Level",
+  "level": 50,
+  "giver": "Spectre of Rashan Twoblades",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "1% of level (35,301,736 @ 58)",
+  "rewards": "Rashan's Dramastic Sword",
+  "repeat": "6 days",
+  "type": ""
+ },
+ {
+  "title": "Rashan's Revenge",
+  "region": "Osteth",
+  "group": "Other Lower Level",
+  "level": 11,
+  "giver": "Spectre of Rashan Twoblades",
+  "giverAt": [
+   15.3,
+   23.6
+  ],
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "10,000",
+  "rewards": "Drudgebane Sword",
+  "repeat": "3 days",
+  "type": "Group"
+ },
+ {
+  "title": "Ray's Elements",
+  "region": "Linvak Massif",
+  "group": "Drudgerton",
+  "level": 40,
+  "giver": "Ray",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "750,000",
+  "rewards": "Ray's Blue Rocket Recipe and Ray's White Rocket Recipe",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Reaper Madness",
+  "region": "Osteth",
+  "group": "Prosper Drudges",
+  "level": 18,
+  "giver": "Gormery",
+  "giverAt": [
+   9.5,
+   22.2
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "4,200",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Recover the Arcanum's Library",
+  "region": "Osteth",
+  "group": "Other Higher Level",
+  "level": 15,
+  "giver": "Eshivon Ugim",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "4% (Cap: 59,676,032 @ L55)",
+  "rewards": "",
+  "repeat": "6 days, 12 hours",
+  "type": ""
+ },
+ {
+  "title": "Release Uncle Finiel",
+  "region": "Knorr",
+  "group": "Jethric's Outpost",
+  "level": 45,
+  "giver": "Gerald Maquail",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "14,000,000",
+  "rewards": "Gerald's Key",
+  "repeat": "5 days, 23 hours",
+  "type": ""
+ },
+ {
+  "title": "Release the Awaro-bal",
+  "region": "Omishan",
+  "group": "Hakata and the Vesayen Isles",
+  "level": 31,
+  "giver": "Xamita at",
+  "giverAt": [
+   8.5,
+   76.3
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Awaro-bal",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "100,000",
+  "rewards": "",
+  "repeat": "6 days, 17 hours",
+  "type": ""
+ },
+ {
+  "title": "Release the Ryai Takeru",
+  "region": "Knorr",
+  "group": "Greenstone",
+  "level": 60,
+  "giver": "Kyrin Sorelar",
+  "giverAt": [
+   -49.8,
+   50.1
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "15 Ryai Takeru These are level 63 group Takeru"
+  ],
+  "xp": "2% (Cap: 146,378,824 @ L63)",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Group"
+ },
+ {
+  "title": "Releasing the Cloudburst",
+  "region": "Linvak Massif",
+  "group": "Drudgerton",
+  "level": 42,
+  "giver": "Fraidy",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 monster with 21",
+   "600 health"
+  ],
+  "xp": "10,000,000",
+  "rewards": "1 Attuned Tessera",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "Relics of the Golden Age",
+  "region": "Linvak Massif",
+  "group": "Relics of the Past Saga",
+  "level": 30,
+  "giver": "Loot a Broken Obsidian Medallion from a Gurog Marauder",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "50% (Cap: 4,000,000 @ L38)",
+  "rewards": "Golden Age Weapon of choice",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "Rescue the Folk",
+  "region": "Osteth",
+  "group": "The Wandering Folk and Dereth Tarot",
+  "level": 46,
+  "giver": "Araton",
+  "giverAt": [
+   42.6,
+   -6.5
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "5% (Cap: 95,249,732 @ L56)",
+  "rewards": "10,000 Coins, access to Ivriya's lesser trump cards for 15,000 Coins each",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Rescue the Shelter Hold",
+  "region": "Osteth",
+  "group": "Drudge Insurgence Saga",
+  "level": 1,
+  "giver": "Shelter Guard",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "105",
+  "rewards": "3 Potions: Reflect Damage, Health Over Time, Movement Speed",
+  "repeat": "No",
+  "type": "Solo"
+ },
+ {
+  "title": "Retracing the Path",
+  "region": "Omishan",
+  "group": "Higher Content",
+  "level": 46,
+  "giver": "Lataua",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "3% XP",
+  "rewards": "",
+  "repeat": "4 days, 23 hours",
+  "type": ""
+ },
+ {
+  "title": "Revoke the Rea-Bal",
+  "region": "Omishan",
+  "group": "Zu and the Tou-Tou Penninsula",
+  "level": 23,
+  "giver": "Shi Jepauri",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Rea-bal",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "15,000",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": ""
+ },
+ {
+  "title": "Rout the Deranged Lashers",
+  "region": "Arramora",
+  "group": "Linvak Tukal",
+  "level": 50,
+  "giver": "Nola Vontag",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Deranged Lashers",
+   "10 Deranged Lashers"
+  ],
+  "xp": "3% XP, capped at 22,085,504 @ 53",
+  "rewards": "",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "Rout the Serene Moarsmen",
+  "region": "Omishan",
+  "group": "Hakata and the Vesayen Isles",
+  "level": 33,
+  "giver": "Emil Stiles",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Serene Moarsman",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "450,000",
+  "rewards": "",
+  "repeat": "19 hours, 59 minutes",
+  "type": ""
+ },
+ {
+  "title": "Ruby Mines of Ulkas (Quest)",
+  "region": "",
+  "group": "",
+  "level": 20,
+  "giver": "Ilia Grayton",
+  "giverAt": [
+   16.6,
+   -4.6
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "8 times"
+  ],
+  "xp": "0",
+  "rewards": "8 Rubies",
+  "repeat": "None",
+  "type": ""
+ },
+ {
+  "title": "Rytheran's Bane",
+  "region": "Linvak Massif",
+  "group": "Relics of the Past Saga",
+  "level": 41,
+  "giver": "Ancestor",
+  "giverAt": [
+   -40.8,
+   -49.7
+  ],
+  "giverInWorld": false,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [
+   "6 Revenant Rhetors"
+  ],
+  "xp": "25,000,000",
+  "rewards": "Darkfoe Breastplate",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "SHRETH Base Ultra",
+  "region": "Linvak Massif",
+  "group": "Higher Content",
+  "level": 46,
+  "giver": "Justiciar Maronak",
+  "giverAt": [
+   -10.3,
+   -31.6
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "4% (3,296,185,479 @ L85)",
+  "rewards": "Ultra Chest",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "Salvation of Artefon",
+  "region": "Osteth",
+  "group": "Lake Artefon",
+  "level": 45,
+  "giver": "Hoshino Kei inside the Catacombs of Artefon",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 Sanguine Bloodstones"
+  ],
+  "xp": "1,000,000",
+  "rewards": "Random ring/necklace from the \"Reward Jewels\" section below",
+  "repeat": "6 days",
+  "type": ""
+ },
+ {
+  "title": "Sanguine Fang",
+  "region": "Omishan",
+  "group": "Mayoi and the Kydi Delta",
+  "level": 17,
+  "giver": "Sanguine Fang Unguent",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Aste",
+   "5 Essa Sclavi",
+   "22 creatures respectively"
+  ],
+  "xp": "10,000",
+  "rewards": "Mark of the Fang",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Sapphire Mines of Ulkas (Quest)",
+  "region": "",
+  "group": "",
+  "level": 30,
+  "giver": "Ihipona",
+  "giverAt": [
+   6.1,
+   46.5
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "12 times"
+  ],
+  "xp": "0",
+  "rewards": "12 Sapphires",
+  "repeat": "None",
+  "type": ""
+ },
+ {
+  "title": "Save the Farm",
+  "region": "Knorr",
+  "group": "Jethric's Outpost",
+  "level": 45,
+  "giver": "Derrigos Elan",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "28,000,000",
+  "rewards": "Derrigos' Key",
+  "repeat": "5 days, 23 hours.",
+  "type": ""
+ },
+ {
+  "title": "Seek Out Dantry the Warder",
+  "region": "Osteth",
+  "group": "Drudge Insurgence Saga",
+  "level": 10,
+  "giver": "Warder Captain",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "600",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Seek the Drudge Counselors",
+  "region": "Osteth",
+  "group": "Drudge Insurgence Saga",
+  "level": 13,
+  "giver": "Dantry the First Warder",
+  "giverAt": [
+   7.4,
+   15.4
+  ],
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "5,000",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Seek the Warder Captain",
+  "region": "Osteth",
+  "group": "Drudge Insurgence Saga",
+  "level": 10,
+  "giver": "Warder Scout",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "2,500",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Sentience Lost",
+  "region": "Arramora",
+  "group": "Orulaan",
+  "level": 50,
+  "giver": "Disciple of Orulaan",
+  "giverAt": [
+   13.9,
+   -48.5
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Ivory Gromnie Nestlings",
+   "10 Amethyst Gromnie Nestlings",
+   "10 of each"
+  ],
+  "xp": "5% (Cap: 238,124,130 @ L60)",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Sepulchurs of Artefon",
+  "region": "Osteth",
+  "group": "Lake Artefon",
+  "level": 30,
+  "giver": "Minauri",
+  "giverAt": [
+   24.7,
+   7.9
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "0",
+  "rewards": "Recipe for Armor of the Ancient Lords",
+  "repeat": "7 days",
+  "type": ""
+ },
+ {
+  "title": "Shades of the Lost Heroes",
+  "region": "Linvak Massif",
+  "group": "General",
+  "level": 40,
+  "giver": "Elder Scholar",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "15,000,000",
+  "rewards": "Boots of the Lost Heroes of your race",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "Shaper's Hoard Keys",
+  "region": "",
+  "group": "",
+  "level": 1,
+  "giver": "Prospector's Corpse",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "none",
+  "rewards": "Mined trait, possible lodestones and tesserae",
+  "repeat": "6 days, 20 hours",
+  "type": ""
+ },
+ {
+  "title": "Shenua the Cunning",
+  "region": "Omishan",
+  "group": "Rakani and the Naderu Greenwood",
+  "level": 28,
+  "giver": "Komluk",
+  "giverAt": [
+   27.2,
+   55.4
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "50,000",
+  "rewards": "Shenua's Left Claw, Shenua's Right Claw",
+  "repeat": "6 days, 12 hours",
+  "type": ""
+ },
+ {
+  "title": "Shield Wall Tent Quests",
+  "region": "",
+  "group": "",
+  "level": 0,
+  "giver": "",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "",
+  "rewards": "",
+  "repeat": "",
+  "type": ""
+ },
+ {
+  "title": "Shoyanen's Solutions",
+  "region": "Osteth",
+  "group": "Lake Artefon",
+  "level": 20,
+  "giver": "Orlen Jarlns",
+  "giverAt": [
+   -5.7,
+   49.2
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "0",
+  "rewards": "Recipe for Imbued Emerald, Imbued Ruby or Imbued Sapphire",
+  "repeat": "Instant",
+  "type": ""
+ },
+ {
+  "title": "Shred the Mu-miyah Warriors",
+  "region": "Knorr",
+  "group": "Jethric's Outpost",
+  "level": 50,
+  "giver": "Furakhe, Jethric's Outpost",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Mu-miyah Warriors"
+  ],
+  "xp": "",
+  "rewards": "",
+  "repeat": "7 days",
+  "type": ""
+ },
+ {
+  "title": "Siege Stores",
+  "region": "Knorr",
+  "group": "Caerlin Skyport",
+  "level": 30,
+  "giver": "Torgara",
+  "giverAt": [
+   -30.5,
+   34.2
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "25% (Cap: 12,518,366 @ L45)",
+  "rewards": "30,000 XP for each extra bread",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "Skeleton Totem",
+  "region": "Linvak Massif",
+  "group": "Drudgerton",
+  "level": 40,
+  "giver": "Mikaci",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "8,000,000",
+  "rewards": "3 Gris Gris",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "Skull Totem",
+  "region": "Linvak Massif",
+  "group": "Drudgerton",
+  "level": 40,
+  "giver": "Mikaci",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "4,500,000",
+  "rewards": "3 Drudge Lucky Coins",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "Skyport Maintenance",
+  "region": "Knorr",
+  "group": "Caerlin Skyport",
+  "level": 36,
+  "giver": "Aua Netaona",
+  "giverAt": [
+   -30.5,
+   33.5
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "25% (Cap: 3,786,528 @ L40)",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "Slay Rymeras",
+  "region": "Arramora",
+  "group": "Slays",
+  "level": 46,
+  "giver": "Voice of the Singularity",
+  "giverAt": [
+   11.8,
+   -49.1
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "4,000,000",
+  "rewards": "",
+  "repeat": "24 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Slay Servants of the Falatacot",
+  "region": "Knorr",
+  "group": "",
+  "level": 0,
+  "giver": "Shield Wall Company Postings",
+  "giverAt": [
+   -53.7,
+   36.8
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "30 Servants of the Falacot of any kind"
+  ],
+  "xp": "3,0% XP",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": ""
+ },
+ {
+  "title": "Slay Thanos",
+  "region": "Osteth",
+  "group": "Other Higher Level",
+  "level": 46,
+  "giver": "Vorgas",
+  "giverAt": [
+   38.1,
+   -19.4
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 renegade Shadow with 4",
+   "1 renegade Shadow"
+  ],
+  "xp": "3,000,000",
+  "rewards": "",
+  "repeat": "24 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Slay Uran the Black",
+  "region": "Arramora",
+  "group": "Slays",
+  "level": 46,
+  "giver": "Venedeta's Servant",
+  "giverAt": [
+   12.1,
+   -49.4
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 renegade Shadow who has stolen ancient arcana"
+  ],
+  "xp": "3,000,000",
+  "rewards": "",
+  "repeat": "24 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Slay Veran",
+  "region": "Arramora",
+  "group": "Slays",
+  "level": 46,
+  "giver": "Mara Sereda",
+  "giverAt": [
+   11.6,
+   -49.5
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 renegade Virindi"
+  ],
+  "xp": "3,000,000",
+  "rewards": "",
+  "repeat": "24 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Slay Vuldor",
+  "region": "Linvak Massif",
+  "group": "Higher Content",
+  "level": 46,
+  "giver": "Iridar Vel'Kaid",
+  "giverAt": [
+   -10.2,
+   -30.1
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "5,000,000",
+  "rewards": "",
+  "repeat": "24 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Slay the Banderling Berserkers",
+  "region": "Knorr",
+  "group": "Yaosenji",
+  "level": 48,
+  "giver": "Gwynna Stronghand",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Banderling Berserker",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "7,287,438",
+  "rewards": "",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "Slay the Banderling Maulers",
+  "region": "Knorr",
+  "group": "Yaosenji",
+  "level": 40,
+  "giver": "Savorlin Gahntar",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Banderling Maulers",
+   "10 Banderling Maulers"
+  ],
+  "xp": "2,800,000 (4,500,000 at level 42)",
+  "rewards": "",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "Slay the Demented Warath",
+  "region": "Arramora",
+  "group": "Slays",
+  "level": 46,
+  "giver": "Vere Anthor",
+  "giverAt": [
+   23.0,
+   -48.3
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 Warath with 25",
+   "500 health points"
+  ],
+  "xp": "7,000,000",
+  "rewards": "",
+  "repeat": "24 hours",
+  "type": "Group"
+ },
+ {
+  "title": "Slay the Falacot",
+  "region": "",
+  "group": "",
+  "level": 0,
+  "giver": "Shield Wall Company Postings",
+  "giverAt": [
+   -53.7,
+   36.8
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "30 Falacot of any kind"
+  ],
+  "xp": "3,0% XP",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": ""
+ },
+ {
+  "title": "Slay the Falatacot",
+  "region": "Knorr",
+  "group": "",
+  "level": 0,
+  "giver": "Shield Wall Company Postings",
+  "giverAt": [
+   -53.7,
+   36.8
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "30 Falacot of any kind"
+  ],
+  "xp": "3,0% XP",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": ""
+ },
+ {
+  "title": "Slay the Gray Flayer",
+  "region": "Linvak Massif",
+  "group": "Higher Content",
+  "level": 46,
+  "giver": "Portus",
+  "giverAt": [
+   -10.1,
+   -30.2
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 Flayer with 4"
+  ],
+  "xp": "3,000,000",
+  "rewards": "",
+  "repeat": "24 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Slay the Grey Flayer",
+  "region": "",
+  "group": "",
+  "level": 46,
+  "giver": "Portus",
+  "giverAt": [
+   -10.1,
+   -30.2
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 Flayer with 4"
+  ],
+  "xp": "3,000,000",
+  "rewards": "",
+  "repeat": "24 hrs",
+  "type": "Solo"
+ },
+ {
+  "title": "Slay the Servants of the Falacot",
+  "region": "",
+  "group": "",
+  "level": 0,
+  "giver": "Shield Wall Company Postings",
+  "giverAt": [
+   -53.7,
+   36.8
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "30 Servants of the Falacot of any kind"
+  ],
+  "xp": "3,0% XP",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": ""
+ },
+ {
+  "title": "Slay the Shattered Golem",
+  "region": "Arramora",
+  "group": "Slays",
+  "level": 46,
+  "giver": "Randon Fordes",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 monster with 3",
+   "850 health"
+  ],
+  "xp": "5,000,000",
+  "rewards": "",
+  "repeat": "24 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Slay the Shrethwarden",
+  "region": "Omishan",
+  "group": "Rakani and the Naderu Greenwood",
+  "level": 30,
+  "giver": "Kiral",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "40,000",
+  "rewards": "Shrethbane Coating weapon upgrade, 3,000 Quest Rating",
+  "repeat": "2 days",
+  "type": ""
+ },
+ {
+  "title": "Slay the White Rabbit",
+  "region": "Osteth",
+  "group": "Other Lower Level",
+  "level": 30,
+  "giver": "N/A",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "0",
+  "rewards": "Staff or Drum of Bunny Booty",
+  "repeat": "N/A",
+  "type": "Solo"
+ },
+ {
+  "title": "Slithis Hunt",
+  "region": "Omishan",
+  "group": "Higher Content",
+  "level": 50,
+  "giver": "Shi Kenarea - Master of the Hunt",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "2% of Level - caps at ~95 million",
+  "rewards": "Random either Shadow Wing Ort or Shadow Blade Ort",
+  "repeat": "48 hours",
+  "type": ""
+ },
+ {
+  "title": "Smash the Coral Golems",
+  "region": "Knorr",
+  "group": "Jethric's Outpost",
+  "level": 55,
+  "giver": "Endaren Brightstar, Jethric's Outpost",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Coral Golems"
+  ],
+  "xp": "",
+  "rewards": "",
+  "repeat": "7 days",
+  "type": ""
+ },
+ {
+  "title": "Smash the Sandstone Colossi",
+  "region": "Knorr",
+  "group": "The Aerie",
+  "level": 60,
+  "giver": "Jasper Urleg",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "20 Sandstone Colossi",
+   "20 Sandstone Colossi"
+  ],
+  "xp": "2% XP",
+  "rewards": "",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "Soul Eater",
+  "region": "",
+  "group": "",
+  "level": 0,
+  "giver": "Eater of Souls",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "0",
+  "rewards": "Untrain up to 5 skills",
+  "repeat": "5 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Soulslayer Weapon",
+  "region": "Osteth",
+  "group": "The Battlefield and Chaos Planes",
+  "level": 55,
+  "giver": "Athraes",
+  "giverAt": [
+   52.3,
+   -11.5
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "none",
+  "rewards": "Soulslayer Weapons",
+  "repeat": "unknown",
+  "type": ""
+ },
+ {
+  "title": "Spark's Elements",
+  "region": "Osteth",
+  "group": "Prosper Drudges",
+  "level": 15,
+  "giver": "Sparks",
+  "giverAt": [
+   9.1,
+   21.3
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "700",
+  "rewards": "Spark's Green/Red Rocket Recipes",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Spellbinding by Clackety",
+  "region": "Osteth",
+  "group": "Prosper Drudges",
+  "level": 15,
+  "giver": "Clackety",
+  "giverAt": [
+   10.1,
+   21.9
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "1,200",
+  "rewards": "Recipes for Drudge Spellbinding",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Spirit Guide",
+  "region": "Omishan",
+  "group": "Rakani and the Naderu Greenwood",
+  "level": 36,
+  "giver": "Amano-Bal",
+  "giverAt": [
+   28.1,
+   55.1
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "2,300,000",
+  "rewards": "Red Fire Cesta",
+  "repeat": "3 days",
+  "type": "Group"
+ },
+ {
+  "title": "Stealth and Speed",
+  "region": "Osteth",
+  "group": "Kanten",
+  "level": 10,
+  "giver": "Kanten",
+  "giverAt": [
+   16.2,
+   28.4
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "3,000",
+  "rewards": "",
+  "repeat": "2 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Stolen Siraluun Cargo",
+  "region": "Linvak Massif",
+  "group": "Drudgerton",
+  "level": 42,
+  "giver": "Elder Jrim",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "8,000,000",
+  "rewards": "5 Drudge Rockets",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "Stop Aun Tanua",
+  "region": "Knorr",
+  "group": "Broken or Discontinued Quests",
+  "level": 0,
+  "giver": "Emperor Thoromer",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 glyph used"
+  ],
+  "xp": "9% (630 Milion @ Lv 66",
+  "rewards": "",
+  "repeat": "non repeatable",
+  "type": ""
+ },
+ {
+  "title": "Strike Up the Band",
+  "region": "Osteth",
+  "group": "Kanten",
+  "level": 10,
+  "giver": "Kanten",
+  "giverAt": [
+   16.2,
+   28.4
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "750",
+  "rewards": "500 Coins",
+  "repeat": "2 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Stubby Quests",
+  "region": "",
+  "group": "",
+  "level": 40,
+  "giver": "Stubby",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "2% (Cap: 5,007,346 @ L50)",
+  "rewards": "",
+  "repeat": "No time limit",
+  "type": "Solo"
+ },
+ {
+  "title": "Sulthis Scare",
+  "region": "Knorr",
+  "group": "Greenstone",
+  "level": 53,
+  "giver": "Giranua",
+  "giverAt": [
+   -49.5,
+   50.5
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "100,000,000",
+  "rewards": "Key to Giranua's Chest",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Swarm Onslaught",
+  "region": "Knorr",
+  "group": "Annihilate the Swarm",
+  "level": 0,
+  "giver": "Shield Wall Company Postings",
+  "giverAt": [
+   -53.7,
+   36.8
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "30 Olthoi Swarm of any kind"
+  ],
+  "xp": "3,0% XP",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": ""
+ },
+ {
+  "title": "Sword of the Doomed Hero",
+  "region": "Arramora",
+  "group": "General",
+  "level": 50,
+  "giver": "Vargil Darkener",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 group"
+  ],
+  "xp": "10,000,000 XP",
+  "rewards": "Hero's Sword",
+  "repeat": "2 days",
+  "type": ""
+ },
+ {
+  "title": "Tarot Quest  Significator",
+  "region": "Osteth",
+  "group": "The Wandering Folk and Dereth Tarot",
+  "level": 46,
+  "giver": "The Fortune Teller",
+  "giverAt": [
+   16.1,
+   28.1
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "1% (205,114,358 @ L71; unknown cap, possibly level 75)",
+  "rewards": "Significator, Book of Destiny, Tarot Card Meld Recipes",
+  "repeat": "No time limit",
+  "type": "Solo"
+ },
+ {
+  "title": "Temple Chromast",
+  "region": "Knorr",
+  "group": "Greenstone",
+  "level": 54,
+  "giver": "Elion Magnaron",
+  "giverAt": [
+   -49.5,
+   50.1
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "104,000,000",
+  "rewards": "Key to Elion's Chest",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Temple Exploration",
+  "region": "Omishan",
+  "group": "Hakata and the Vesayen Isles",
+  "level": 25,
+  "giver": "Ariatah",
+  "giverAt": [
+   8.6,
+   75.8
+  ],
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "140,000",
+  "rewards": "",
+  "repeat": "None",
+  "type": ""
+ },
+ {
+  "title": "Temple Search",
+  "region": "Omishan",
+  "group": "Hakata and the Vesayen Isles",
+  "level": 25,
+  "giver": "Ariatah",
+  "giverAt": [
+   8.6,
+   75.8
+  ],
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "50,000",
+  "rewards": "",
+  "repeat": "None",
+  "type": ""
+ },
+ {
+  "title": "Terminate the Swarm",
+  "region": "Knorr",
+  "group": "The Aerie",
+  "level": 60,
+  "giver": "Daranua",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 unique Olthoi"
+  ],
+  "xp": "Percentage XP",
+  "rewards": "Loot chest key",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "The Ancient Periapt",
+  "region": "Linvak Massif",
+  "group": "Relics of the Past Saga",
+  "level": 35,
+  "giver": "Altar of the Ancients east of Linvak Tukal at 25.7W",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "1,000,000",
+  "rewards": "Golden Age Weapon upgrade to Weapon of the Ancients",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "The Bootlegger",
+  "region": "Osteth",
+  "group": "Prosper Drudges",
+  "level": 18,
+  "giver": "King Corn",
+  "giverAt": [
+   10.6,
+   5.6
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "15,000",
+  "rewards": "5 Jugs of King Corn Moonshine",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "The Exultant Sting",
+  "region": "Omishan",
+  "group": "Rakani and the Naderu Greenwood",
+  "level": 26,
+  "giver": "Rekemeua",
+  "giverAt": [
+   29.0,
+   54.9
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 monster"
+  ],
+  "xp": "60,000",
+  "rewards": "The Exultant Sting",
+  "repeat": "6 days",
+  "type": ""
+ },
+ {
+  "title": "The First Hivekeeper's Journal",
+  "region": "Omishan",
+  "group": "Rakani and the Naderu Greenwood",
+  "level": 26,
+  "giver": "Rekemeua",
+  "giverAt": [
+   29.0,
+   54.9
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "60,000",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": ""
+ },
+ {
+  "title": "The Gauntlet",
+  "region": "",
+  "group": "",
+  "level": 20,
+  "giver": "Master of the Gauntlet",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "2% XP, 95,249,732 @ 60",
+  "rewards": "Frenzy Potion and 25k Coins",
+  "repeat": "22 hours",
+  "type": ""
+ },
+ {
+  "title": "The Great Tree",
+  "region": "Omishan",
+  "group": "Rakani and the Naderu Greenwood",
+  "level": 25,
+  "giver": "Great Deru Shrine atop the Great Deru Tree",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "60,000",
+  "rewards": "Deruwood Talisman",
+  "repeat": "44 hours",
+  "type": ""
+ },
+ {
+  "title": "The Illuminated Manuscript",
+  "region": "Osteth",
+  "group": "Drudge Insurgence Saga",
+  "level": 10,
+  "giver": "Dantry the First Warder",
+  "giverAt": [
+   7.4,
+   15.4
+  ],
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "4,000",
+  "rewards": "Asheron's Sigil",
+  "repeat": "20 hours",
+  "type": "Group"
+ },
+ {
+  "title": "The Mistress of Madness",
+  "region": "Osteth",
+  "group": "Prosper Drudges",
+  "level": 20,
+  "giver": "Captain Corn",
+  "giverAt": [
+   9.6,
+   21.0
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "18,000",
+  "rewards": "Ceremonial Board with Nail",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "The Mysterious Egg",
+  "region": "Arramora",
+  "group": "General",
+  "level": 51,
+  "giver": "Hand Unusual Tyrant Egg to Akhri the Egg Collector in Mayoi",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "7,500,000",
+  "rewards": "Crystalline Tyrant Egg (Hero Mount)",
+  "repeat": "7 days",
+  "type": ""
+ },
+ {
+  "title": "The Path into Darkness",
+  "region": "Omishan",
+  "group": "Higher Content",
+  "level": 46,
+  "giver": "Dark Agent",
+  "giverAt": [
+   36.0,
+   70.6
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "7% XP",
+  "rewards": "",
+  "repeat": "None",
+  "type": ""
+ },
+ {
+  "title": "The Path into Light",
+  "region": "Omishan",
+  "group": "Higher Content",
+  "level": 46,
+  "giver": "Lataua",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "5% XP",
+  "rewards": "",
+  "repeat": "None. (Retracing the Path is the repeatable version.)",
+  "type": ""
+ },
+ {
+  "title": "The Revered One",
+  "region": "Knorr",
+  "group": "Greenstone",
+  "level": 55,
+  "giver": "Shelara Volsaerion",
+  "giverAt": [
+   -49.1,
+   50.0
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "104,000,000 from L55-57, 2.9% @ L59 (Cap: 119,062,170)",
+  "rewards": "Key to Shelara's Chest",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "The Ruins of Baishi",
+  "region": "Omishan",
+  "group": "Zu and the Tou-Tou Penninsula",
+  "level": 30,
+  "giver": "Shi Lezawa",
+  "giverAt": [
+   16.1,
+   73.5
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "100,000",
+  "rewards": "",
+  "repeat": "5 days, 23 hours",
+  "type": ""
+ },
+ {
+  "title": "The Ruins of Hebian-To",
+  "region": "Omishan",
+  "group": "Zu and the Tou-Tou Penninsula",
+  "level": 23,
+  "giver": "Shi Seunawa",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "43,000",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": ""
+ },
+ {
+  "title": "The Ruins of Lin",
+  "region": "Omishan",
+  "group": "Zu and the Tou-Tou Penninsula",
+  "level": 23,
+  "giver": "Shi Burigawa",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Listris Nefane",
+    "count": 4
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "43,000",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": ""
+ },
+ {
+  "title": "The Ruins of Yanshi",
+  "region": "Omishan",
+  "group": "Zu and the Tou-Tou Penninsula",
+  "level": 30,
+  "giver": "Shi Ehrietawa",
+  "giverAt": [
+   16.5,
+   73.9
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 Burun"
+  ],
+  "xp": "100,000 - 215,000",
+  "rewards": "",
+  "repeat": "5 days, 23 hours",
+  "type": ""
+ },
+ {
+  "title": "The Sclavus Hierophant's Cabals",
+  "region": "Omishan",
+  "group": "Ikeras and the Ariaki River Valley",
+  "level": 22,
+  "giver": "Seskri the Sclavus Scholar",
+  "giverAt": [
+   10.3,
+   62.2
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "115,000",
+  "rewards": "Sclavus Cabals Talisman",
+  "repeat": "3 days",
+  "type": "Group"
+ },
+ {
+  "title": "The Sieve of Asshmak",
+  "region": "Omishan",
+  "group": "Rakani and the Naderu Greenwood",
+  "level": 28,
+  "giver": "Subchieftain Gruu",
+  "giverAt": [
+   34.7,
+   47.8
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "38,000",
+  "rewards": "Asshmak Spittle",
+  "repeat": "6 days, 12 hours",
+  "type": ""
+ },
+ {
+  "title": "The Slavetaker's Head",
+  "region": "Osteth",
+  "group": "Drudge Insurgence Saga",
+  "level": 1,
+  "giver": "Counselor of the New Drudge Republic",
+  "giverAt": [
+   0.5,
+   18.9
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Burun Slavetaker",
+    "count": 1
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "13,000",
+  "rewards": "Toadfang Earring",
+  "repeat": "3 days",
+  "type": "Group"
+ },
+ {
+  "title": "The Temple of Elemental Light",
+  "region": "Linvak Massif",
+  "group": "Higher Content",
+  "level": 54,
+  "giver": "Empyrean Scholar Kathyr",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "10% (353,017,375 @ L58)",
+  "rewards": "Light Lattice",
+  "repeat": "13 days",
+  "type": "Group"
+ },
+ {
+  "title": "The Warder Scout's Notebook",
+  "region": "Osteth",
+  "group": "Drudge Insurgence Saga",
+  "level": 10,
+  "giver": "Warder Scout",
+  "giverAt": [
+   25.0,
+   3.8
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "800",
+  "rewards": "Emblem of Order, Mad Crone Glyph, Prosper Glyph",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "There's Something About Lahry",
+  "region": "Osteth",
+  "group": "Other Lower Level",
+  "level": 30,
+  "giver": "Lahry",
+  "giverAt": [
+   29.6,
+   -7.8
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "800,000",
+  "rewards": "Mighty Rabbit Helm",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "Thin the Felsister Ranks",
+  "region": "Knorr",
+  "group": "",
+  "level": 0,
+  "giver": "Shield Wall Postings",
+  "giverAt": [
+   -53.7,
+   36.8
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "30 Felsister of any kind",
+   "30 Felsisters"
+  ],
+  "xp": "0,5% XP 115,274,269 @ 72",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": ""
+ },
+ {
+  "title": "Thin the Grievver Ranks",
+  "region": "Knorr",
+  "group": "",
+  "level": 0,
+  "giver": "Shield Wall Postings",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "30 Grievver Ranks of any kind"
+  ],
+  "xp": "0.5% XP - 115,274,269 @ Lv72",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": ""
+ },
+ {
+  "title": "Thin the Marsh Armoredillos",
+  "region": "Omishan",
+  "group": "Ikeras and the Ariaki River Valley",
+  "level": 27,
+  "giver": "Baltor Vultu",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [
+   {
+    "kind": "Marsh Armoredillo",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "44,000",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Thin the Shade Matrons",
+  "region": "Knorr",
+  "group": "Greenstone",
+  "level": 60,
+  "giver": "Andar Morlean",
+  "giverAt": [
+   -49.8,
+   51.1
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "15 Shade Matrons These are level 60 group Levannath"
+  ],
+  "xp": "2% (Cap: 95,249,732 @ L60)",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": "Group"
+ },
+ {
+  "title": "Thin the Thrall Ranks",
+  "region": "Knorr",
+  "group": "",
+  "level": 0,
+  "giver": "Shield Wall Postings",
+  "giverAt": [
+   -53.7,
+   36.8
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "30 Colossi of any kind"
+  ],
+  "xp": "0,5% XP - 115,274,269 @72",
+  "rewards": "",
+  "repeat": "20 hours",
+  "type": ""
+ },
+ {
+  "title": "Thornling Punisher Raid",
+  "region": "Arramora",
+  "group": "Raids",
+  "level": 46,
+  "giver": "Diabolical Thornling Punisher",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 Diabolical Thornling Punisher",
+   "10 Thornling Punishers"
+  ],
+  "xp": "??",
+  "rewards": "",
+  "repeat": "2 hours",
+  "type": ""
+ },
+ {
+  "title": "Thornling Rumble",
+  "region": "Osteth",
+  "group": "Prosper Drudges",
+  "level": 16,
+  "giver": "Deago",
+  "giverAt": [
+   9.0,
+   22.2
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "5 Worriers",
+   "7 Harrowers",
+   "7 Rankle"
+  ],
+  "xp": "3,000",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Three Doctrines",
+  "region": "Osteth",
+  "group": "Other Lower Level",
+  "level": 11,
+  "giver": "Spirit of Artefun",
+  "giverAt": [
+   12.3,
+   12.2
+  ],
+  "giverInWorld": true,
+  "existing": true,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "2,500",
+  "rewards": "Permanent +50 to Maximum Vigor",
+  "repeat": "One time only",
+  "type": "Solo"
+ },
+ {
+  "title": "Tibri Outpost",
+  "region": "Knorr",
+  "group": "",
+  "level": 0,
+  "giver": "Leftenant Jassel (Shield Wall Gates)",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "no XP",
+  "rewards": "Permanent use of Shield Wall Gates for direct access to Knorr Desolation",
+  "repeat": "no",
+  "type": ""
+ },
+ {
+  "title": "To Drudgerton",
+  "region": "Linvak Massif",
+  "group": "Drudgerton",
+  "level": 40,
+  "giver": "Jrent at",
+  "giverAt": [
+   -10.3,
+   -31.2
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "750,000",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Tombs of Artefon",
+  "region": "Osteth",
+  "group": "Lake Artefon",
+  "level": 20,
+  "giver": "Tima Drokh",
+  "giverAt": [
+   14.3,
+   3.3
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "0",
+  "rewards": "Recipe for Armor of the Ancient Knights",
+  "repeat": "7 days",
+  "type": ""
+ },
+ {
+  "title": "Top Secret Drudge Reconnaissance",
+  "region": "Osteth",
+  "group": "Prosper Drudges",
+  "level": 16,
+  "giver": "Top Secret Agent Rivet",
+  "giverAt": [
+   8.5,
+   22.6
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "6,500",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Torment",
+  "region": "Arramora",
+  "group": "Orulaan",
+  "level": 50,
+  "giver": "Disciple of Orulaan",
+  "giverAt": [
+   13.9,
+   -48.5
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "10% (Cap: 476,248,680 @ L60)",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Trace the Bounds",
+  "region": "Knorr",
+  "group": "Realaidain Estate",
+  "level": 50,
+  "giver": "Mallenos",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "4% (Cap: 546,000,955 @ L68)",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Tribi Outpost",
+  "region": "",
+  "group": "",
+  "level": 0,
+  "giver": "Leftenant Jassel (Shield Wall Gates)",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "no XP",
+  "rewards": "Permanent use of Shield Wall Gates for direct access to Knorr Desolation",
+  "repeat": "no",
+  "type": ""
+ },
+ {
+  "title": "Trumped",
+  "region": "Osteth",
+  "group": "The Wandering Folk and Dereth Tarot",
+  "level": 46,
+  "giver": "Jayna",
+  "giverAt": [
+   42.6,
+   -6.5
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "5% (Cap: 95,249,732 @ L56)",
+  "rewards": "5,000 Coins",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Tyrant Armor",
+  "region": "Omishan",
+  "group": "Higher Content",
+  "level": 0,
+  "giver": "",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "",
+  "rewards": "",
+  "repeat": "",
+  "type": ""
+ },
+ {
+  "title": "Uncover the Past",
+  "region": "Linvak Massif",
+  "group": "Higher Content",
+  "level": 51,
+  "giver": "Lodrog",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "5% (74,595,044 @ L55)",
+  "rewards": "Vial of Paper Flesh",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "Unravel the Dark Dread Mu-miyah",
+  "region": "Arramora",
+  "group": "Linvak Tukal",
+  "level": 55,
+  "giver": "Red Bellows",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Dark Dread Mu-miyahs",
+   "10 Dark Dread Mu-miyah"
+  ],
+  "xp": "2.5% XP, capped at 52,892,362 @ 56",
+  "rewards": "",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "Vaporize the Frost Wisps",
+  "region": "Arramora",
+  "group": "Linvak Tukal",
+  "level": 55,
+  "giver": "Tankaru",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "10 Frost Wisps",
+   "10 Frost Wisps"
+  ],
+  "xp": "2.5% XP, capped at 88,254,343 @ 58",
+  "rewards": "",
+  "repeat": "6 days, 18 hours",
+  "type": ""
+ },
+ {
+  "title": "Vengeance for Unaro",
+  "region": "Omishan",
+  "group": "Zu and the Tou-Tou Penninsula",
+  "level": 26,
+  "giver": "Akkilea",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "15,000",
+  "rewards": "Burun Slayer upgrade to Unaro weapon",
+  "repeat": "2 hours",
+  "type": ""
+ },
+ {
+  "title": "Vesayen Curse of the Undead",
+  "region": "Omishan",
+  "group": "Hakata and the Vesayen Isles",
+  "level": 31,
+  "giver": "Kill one undead in the area",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [
+   "1 combination of 25 Empowered Burun Immortals",
+   "1 Purple Leather Hide will appear"
+  ],
+  "xp": "150,000",
+  "rewards": "Sera Ataur mounts, 1,000 Quest Rating",
+  "repeat": "3 days",
+  "type": ""
+ },
+ {
+  "title": "Virindi Training",
+  "region": "",
+  "group": "",
+  "level": 15,
+  "giver": "Virindi Emissary",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "1% (Cap: 47,624,866 @ L60)",
+  "rewards": "8 hour Maximum Vigor buff",
+  "repeat": "20 hours",
+  "type": "Solo"
+ },
+ {
+  "title": "Warding off Evil",
+  "region": "Linvak Massif",
+  "group": "Drudgerton",
+  "level": 40,
+  "giver": "Fraidy",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "6,000,000",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Wasp Bane",
+  "region": "Osteth",
+  "group": "Other Lower Level",
+  "level": 6,
+  "giver": "Green Wasp Slayer Elixir drop from Brave Crawlspace Vermin",
+  "giverAt": null,
+  "giverInWorld": false,
+  "existing": true,
+  "kills": [
+   {
+    "kind": "Green Phyntos Wasp",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [],
+  "xp": "190",
+  "rewards": "",
+  "repeat": "24 hours",
+  "type": ""
+ },
+ {
+  "title": "Weaponsmithing by Click",
+  "region": "Osteth",
+  "group": "Prosper Drudges",
+  "level": 15,
+  "giver": "Click",
+  "giverAt": [
+   10.4,
+   21.2
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "1,200",
+  "rewards": "Recipes for Drudge Weapons",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "White Wedding",
+  "region": "Linvak Massif",
+  "group": "Olvidan Family Farm",
+  "level": 40,
+  "giver": "Silia Olvidan",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "10% (Cap: 6,352,899 @ L45)",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Who's the Bravest Warrior 3F",
+  "region": "",
+  "group": "",
+  "level": 28,
+  "giver": "Shi Kahuawa",
+  "giverAt": [
+   27.5,
+   55.4
+  ],
+  "giverInWorld": false,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Marsh Armoredillo",
+    "count": 10
+   }
+  ],
+  "unmatchedKills": [
+   "1 monster"
+  ],
+  "xp": "37,500",
+  "rewards": "Bag of Fang Dust",
+  "repeat": "6 days, 12 hours",
+  "type": ""
+ },
+ {
+  "title": "Wiggle's Lucky Juju",
+  "region": "Osteth",
+  "group": "Prosper Drudges",
+  "level": 18,
+  "giver": "Wiggles",
+  "giverAt": [
+   10.0,
+   21.4
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "5,000",
+  "rewards": "3 Pairs of Dice",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "Wiggle's Lucky Voodoo Doll",
+  "region": "Osteth",
+  "group": "Prosper Drudges",
+  "level": 16,
+  "giver": "Wiggles",
+  "giverAt": [
+   10.0,
+   21.4
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "2,000",
+  "rewards": "3 Rabbit's Feet",
+  "repeat": "6 days",
+  "type": "Group"
+ },
+ {
+  "title": "Wiggles' Lucky Idol",
+  "region": "Osteth",
+  "group": "Prosper Drudges",
+  "level": 14,
+  "giver": "Wiggles",
+  "giverAt": [
+   10.0,
+   21.4
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "1,000",
+  "rewards": "3 Drudge Lucky Charms",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Wild Hare",
+  "region": "Linvak Massif",
+  "group": "Olvidan Family Farm",
+  "level": 40,
+  "giver": "Mayala Olvidan",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "10% (Cap: 6,352,899 @ L45)",
+  "rewards": "",
+  "repeat": "6 days",
+  "type": "Solo"
+ },
+ {
+  "title": "Wilds Mushroom Hunt",
+  "region": "Knorr",
+  "group": "Caerlin Skyport",
+  "level": 30,
+  "giver": "Vendor 17",
+  "giverAt": [
+   -30.6,
+   33.1
+  ],
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [],
+  "unmatchedKills": [],
+  "xp": "7% (Cap: 4,447,029 @ L45)",
+  "rewards": "Wild Mushroom Stew and its recipe",
+  "repeat": "31 days",
+  "type": "Solo"
+ },
+ {
+  "title": "You've Got to Be Kidding",
+  "region": "Osteth",
+  "group": "Kanten",
+  "level": 11,
+  "giver": "Kanten",
+  "giverAt": null,
+  "giverInWorld": true,
+  "existing": false,
+  "kills": [
+   {
+    "kind": "Savage Lasher",
+    "count": 1
+   }
+  ],
+  "unmatchedKills": [
+   "1 Monouga",
+   "1 Monouga"
+  ],
+  "xp": "3,000 XP",
+  "rewards": "1,000 Gold",
+  "repeat": "2 hours",
+  "type": ""
+ }
+]

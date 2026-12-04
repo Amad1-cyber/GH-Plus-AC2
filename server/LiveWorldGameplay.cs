@@ -209,7 +209,11 @@ internal sealed partial class GameServer
             if (update.Creatures.Count > 0)
                 lines.Add("New creatures: " + string.Join("; ", update.Creatures.Select(c => $"{c.Count} {WorldEventsContent.Plural(c.Kind)} {c.Metres:0} m {c.Toward} of {c.Near}")) + ".");
             if (update.Dungeons.Count > 0)
-                lines.Add("New dungeons: " + string.Join("; ", update.Dungeons.Select(d => $"{d.Name}, through its portal in the portal halls")) + ".");
+                {
+                    var restored = update.Dungeons.Count(d => d.Restored);
+                    lines.Add("New dungeons: " + string.Join("; ", update.Dungeons.Where(d => !d.Restored).Select(d => $"{d.Name}, through its portal in the portal halls")) +
+                              (restored > 0 ? $"; and {restored} more restored (@dungeons)" : "") + ".");
+                }
             if (update.Quests.Count > 0) lines.Add("New quests: " + string.Join("; ", update.Quests.Select(q => $"{q.Title}, from {q.Giver}")) + ".");
             if (update.Equipment.Count > 0)
                 lines.Add("New equipment: " + string.Join("; ", update.Equipment.Select(e =>

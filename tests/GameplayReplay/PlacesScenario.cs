@@ -176,8 +176,9 @@ internal static class PlacesScenario
             Check(profile.WellFormed && profile.Texts.Contains(lore), $"examining it shows its own text ({string.Join(" | ", profile.Texts?.Skip(1) ?? [])})");
             client.Drain();
             client.Script(Wire.UseRequest, Wire.UseObject(stone.Iid, id.id));
-            Check(client.WaitFor(() => Wire.Chats(client.Inbox).Contains($"Kingdom Stone: {lore}"), 3),
-                $"using it says it, in the stone's own words (\"{Wire.Chats(client.Inbox).FirstOrDefault()}\")");
+            // Since 0.4.75 a stone also offers an unpledged character its kingdom (KingdomGameplay.UseKingdomShrine), after its own words; a character under level 10 is told what the 2002 game says (0.4.93).
+            Check(client.WaitFor(() => Wire.Chats(client.Inbox).Any(t => t.StartsWith($"Kingdom Stone: {lore} ") && (t.Contains("Say @pledge here") || t.Contains("You must be at least level 10 to join a Kingdom."))), 3),
+                $"using it says it, in the stone's own words, then offers its kingdom (\"{Wire.Chats(client.Inbox).FirstOrDefault()}\")");
         }
 
         if (stranger is not null)
@@ -197,6 +198,12 @@ internal static class PlacesScenario
         // must not take away the people, creatures and portals outside (until 0.4.24 it took away everything).
         client.SendPosition(0x75B90031, 131f, 13.5f, 126.6f);
         client.Collect(2.0); client.Drain();
+        var arwic = client.Transcript.Select(Wire.Description).OfType<Wire.Described>().Where(d => d.Cell >> 16 == 0x75B9).ToArray();
+        var guard = arwic.LastOrDefault(d => d.Id == 0x8140D80000000001);
+        var spring = arwic.LastOrDefault(d => d.Id == 0x8140F60000010000);
+        Check(guard.Cell == 0x75B90031 && MODAC2.Server.OutdoorGrid.IsOutdoor(spring.Cell) && spring.Cell != guard.Cell &&
+            MathF.Pow(spring.X - guard.X, 2) + MathF.Pow(spring.Y - guard.Y, 2) > 6 * 6,
+            "Arwic still shows the Shelter Guard at human arrival and the harvestable Acid Spring outside that cell, more than six metres from the guard");
         var outsideShown = client.Transcript.Where(m => m.Length > 80 && BitConverter.ToUInt32(m, 0) == Wire.CreateObject)
             .Select(m => BitConverter.ToUInt64(m, 4)).Where(i => i >> 48 == 0x8140).Distinct().Count();
         client.SendPosition(0x75B90100, 131f, 13.5f, 126.6f, exactCell: true);
@@ -208,6 +215,15 @@ internal static class PlacesScenario
         client.Collect(1.0); client.Drain();
 
         // A level 1 character is protected for 10 s after arriving; every creature check below waits that out.
+        // The chase's dungeon has residents of its own: a Drudge Outcast also comes to the player's room, and at level 1 (10 health,
+        // its blows 3 or a critical 5) it could end the fight before the watched creature's first blow (the places phase failed
+        // so on 3 December, 18:14, and passed on the beetle's last-moment blow at 146 and on rerun). Level 10 (51 health) outlasts
+        // the 20 seconds the chase is given; creatures start fights at any level (CreatureAggression, since 0.4.53).
+        if (plan is not null)
+        {
+            client.Script(Wire.SayRequest, Wire.Text($"@xp {MODAC2.Server.PlayerProgression.ForNumber(10).Experience}"));
+            client.Collect(1.0); client.Drain();
+        }
         if (plan is not null || control is not null)
             while (DateTime.UtcNow < arrived.AddSeconds(10.5)) client.Collect(0.3);
         if (control is { } k)
@@ -227,7 +243,10 @@ internal static class PlacesScenario
         {
             var c = p.Creature;
             client.Drain();
-            client.SendPosition(p.Seen.Cell, p.Seen.X, p.Seen.Y, p.Seen.Z, exactCell: true);
+            // On the room's floor, as the game reports a player standing there (its origin can lie under the floor: 1.0.00 judges
+            // creatures' sight against the rooms' polygons, and a line from below the floor goes through it).
+            var floorZ = new MODAC2.Server.SurfacePlacement(portal, cells).Ground(new MODAC2.Server.Placement(p.Seen.Cell, p.Seen.X, p.Seen.Y, p.Seen.Z, 0))?.Z ?? p.Seen.Z;
+            client.SendPosition(p.Seen.Cell, p.Seen.X, p.Seen.Y, floorZ, exactCell: true);
             // Shown: created now, or already created in the room before and not removed since.
             var shownNow = client.WaitFor(() => Created(c.Iid), 4) ||
                            client.Transcript.Any(m => m.Length > 80 && BitConverter.ToUInt32(m, 0) == Wire.CreateObject && BitConverter.ToUInt64(m, 4) == c.Iid) &&

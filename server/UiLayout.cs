@@ -13,6 +13,22 @@ internal static class UiLayout
 {
     private const int MaxLayouts = 16, MaxWindows = 256;
 
+    /// <summary>
+    /// The game's Compass, its radar in the top right of the screen (the tutorial's "There is a Compass in the top right of your
+    /// screen"): the window the real game opens first at a login, with the chat bar (Wire.LayoutUploadFirst). Once closed (the
+    /// game's Radar key, or its close button) the saved layout kept it closed at every login after, so since 0.4.59 (your "fix
+    /// compass to show also") it is returned open unless the character turned it off with <c>@compass off</c>.
+    /// </summary>
+    public const uint CompassWindow = 0x6433C3C7;
+
+    /// <summary>The windows and places of a played character's layout, for MODAC2_DIAG_OPEN_WINDOWS.</summary>
+    private static readonly (uint Window, uint[] Words)[] DiagWindows =
+    [
+        (2690411413, [3204153344, 3202744320, 1057079296, 3209363456]), (2688838549, [3212845056, 1061180758, 3199041536, 1052551850]),
+        (2689362837, [1051295744, 3178233856, 1065238528, 3199948118]), (2691984277, [3212845056, 1018516821, 3199041536, 3197151915]),
+        (2700579529, [1049198592, 1056221866, 1059602432, 3173340501]),
+    ];
+
     /// <summary>Reads an upload's request body; null when it is not a well-formed layout.</summary>
     public static Dictionary<uint, Dictionary<uint, uint[]>>? Read(byte[] body)
     {
@@ -55,9 +71,21 @@ internal static class UiLayout
         return changed;
     }
 
-    /// <summary>The stored layout as the options profile carries it (bit 0x10), in bucket order like the game's own.</summary>
-    public static IEnumerable<uint> Words(Dictionary<uint, Dictionary<uint, uint[]>> layout)
+    /// <summary>
+    /// The stored layout as the options profile carries it (bit 0x10), in bucket order like the game's own; the Compass
+    /// (<see cref="CompassWindow"/>) open or closed as <paramref name="compass"/> says, where it stands as saved.
+    /// </summary>
+    public static IEnumerable<uint> Words(Dictionary<uint, Dictionary<uint, uint[]>> layout, bool compass = true)
     {
+        // MODAC2_DIAG_OPEN_WINDOWS=all (1 December 2026, to see the inventory's figure in the real game: it takes no posted click or key): a diagnostic
+        // world returns the five windows of a played character's layout (their places as one player left them) all open at login, a fresh character's too.
+        if (Environment.GetEnvironmentVariable("MODAC2_DIAG_OPEN_WINDOWS") is { Length: > 0 })
+        {
+            layout = layout.ToDictionary(p => p.Key, p => new Dictionary<uint, uint[]>(p.Value));
+            if (!layout.ContainsKey(0)) layout[0] = new();
+            foreach (var (window, words) in DiagWindows)
+                layout[0][window] = layout[0].TryGetValue(window, out var known) ? [.. known[..4], 1u] : [.. words[..4], 1u];
+        }
         yield return 0x02000000u | (uint)layout.Count;
         foreach (var (key, windows) in layout.OrderBy(p => p.Key % 47).ThenBy(p => p.Key))
         {
@@ -66,7 +94,7 @@ internal static class UiLayout
             foreach (var (window, words) in windows.OrderBy(p => p.Key % 47).ThenBy(p => p.Key))
             {
                 yield return window;
-                foreach (var word in words) yield return word;
+                for (var k = 0; k < words.Length; k++) yield return window == CompassWindow && k == 4 ? (compass ? 1u : 0u) : words[k];
             }
         }
     }

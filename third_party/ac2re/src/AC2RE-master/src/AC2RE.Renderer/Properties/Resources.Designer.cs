@@ -59,25 +59,5 @@ namespace AC2RE.Renderer.Properties {
                 resourceCulture = value;
             }
         }
-        
-        /// <summary>
-        ///   Looks up a localized resource of type System.Byte[].
-        /// </summary>
-        internal static byte[] uber_frag {
-            get {
-                object obj = ResourceManager.GetObject("uber_frag", resourceCulture);
-                return ((byte[])(obj));
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized resource of type System.Byte[].
-        /// </summary>
-        internal static byte[] uber_vert {
-            get {
-                object obj = ResourceManager.GetObject("uber_vert", resourceCulture);
-                return ((byte[])(obj));
-            }
-        }
     }
 }

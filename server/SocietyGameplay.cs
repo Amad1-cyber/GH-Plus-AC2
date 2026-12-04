@@ -4,9 +4,7 @@ using AC2RE.Definitions;
 namespace MODAC2.Server;
 
 /// <summary>
-/// Trading between players, the three kingdoms and allegiances, by chat command. The 2002 game has windows for all three, but
-/// their requests have not been seen from the real game yet (trade 0x8215…, allegiance swearing), so Kingsland runs them from
-/// chat until they are: what a player sees in those windows is unchanged (the allegiance panel still shows no allegiance).
+/// Trading between players, the three kingdoms and allegiances, including chat shortcuts for the client panels.
 /// <list type="bullet">
 /// <item>Trading: <c>@items</c> lists the pack; <c>@give NAME N</c> offers item N to a player within 10 m, who takes it with
 ///       <c>@take</c> (or not) within a minute; <c>@pay NAME N</c> hands over gold.</item>
@@ -21,7 +19,7 @@ namespace MODAC2.Server;
 /// </summary>
 internal sealed partial class GameServer
 {
-    private const float GiveDistance = 10, StoneDistance = 8, OfferSeconds = 60;
+    private const float GiveDistance = 10, StoneDistance = 8, OfferSeconds = 60, SwearDistance = 30; // (an oath may be offered from 30 m: 10 was too close to manage in the game)
     private const double PassUp = 0.10;
     private static readonly string[] Kingdoms = ["Order of Dereth", "Shadow", "Dominion"];
 
@@ -98,6 +96,14 @@ internal sealed partial class GameServer
         if (giver is null || giverClient is null || item is null || WorldPopulation.Distance(Position(character), Position(giver)) > GiveDistance)
         { client.Send(Script2002.Chat("The offer is no longer possible: you must both still be here, and the item still in the pack.")); return; }
         if (item.Quest != 0) { client.Send(Script2002.Chat("Quest items are bound to their owner and cannot be traded.")); return; }
+        if (item.Bonded) { client.Send(Script2002.Chat($"{giver.Name}'s {item.Name} is attuned to them and cannot be given away.")); return; }
+        // A full pack takes nothing more (0.5.2 build 157; before, @take filled it past its 250).
+        if (character.Items.Count(i => i.Equipped == 0) >= Backpack.Capacity)
+        {
+            client.Send(Script2002.Chat("Your backpack is full: make room, then ask for the offer again."));
+            giverClient.Send(Script2002.Chat($"{character.Name}'s backpack is full; your {item.Name} stays with you.", 8));
+            return;
+        }
         // The item leaves one pack and a copy with a new identity enters the other (the receiver's game makes it its own).
         giver.Items.Remove(item);
         giverClient.Send(DestroyObject(item.Id, item.InstanceFor(giver)));
@@ -106,9 +112,10 @@ internal sealed partial class GameServer
         {
             Id = NextCharacterItemId(character), Entity = item.Entity, Visual = item.Visual, Implement = item.Implement, Mask = item.Mask,
             Hand = item.Hand, Name = item.Name, Quest = item.Quest,
-            Quantity = item.Quantity, CraftedRecipe = item.CraftedRecipe, CraftedBy = item.CraftedBy, CraftQuality = item.CraftQuality, LootGrade = item.LootGrade, Authored = item.Authored, Text = item.Text, ArmourOverride = item.ArmourOverride, ExperienceBonus = item.ExperienceBonus
+            Quantity = item.Quantity, CraftedRecipe = item.CraftedRecipe, CraftedBy = item.CraftedBy, CraftQuality = item.CraftQuality, LootGrade = item.LootGrade, Authored = item.Authored, Text = item.Text, ArmourOverride = item.ArmourOverride, ExperienceBonus = item.ExperienceBonus, PartLevel = item.PartLevel, BountyXp = item.BountyXp, DamageLow = item.DamageLow, DamageHigh = item.DamageHigh
         };
         received.TakeDefinitionFrom(item);
+        received.CopyCraftStateFrom(item);
         received.NativeName = item.NativeName;
         character.Items.Add(received);
         _characters.Save();
@@ -179,6 +186,8 @@ internal sealed partial class GameServer
         if (stone.Stone is null) { client.Send(Script2002.Chat($"Stand within {StoneDistance:0} m of a kingdom's stone to pledge (@kingdom says where they are).")); return; }
         if (character.Kingdom == stone.Kingdom) { client.Send(Script2002.Chat($"You are already pledged to the {stone.Kingdom}.")); return; }
         if (character.Kingdom.Length > 0) { client.Send(Script2002.Chat($"You are pledged to the {character.Kingdom}; @renounce it first.")); return; }
+        // The 2002 game's own refusal ("You must be at least level N to join a Kingdom."): level 10, since 0.4.93 (it was lifted on 1 December 2026).
+        if (character.Level < ShrineLevel) { client.Send(Script2002.Chat($"You must be at least level {ShrineLevel} to join a Kingdom.", 8)); return; }
         character.Kingdom = stone.Kingdom;
         _characters.Save();
         client.Send(Script2002.Chat($"You pledge yourself to the {stone.Kingdom} at {stone.Stone.Name}. @k MESSAGE speaks to its members.", 8));
@@ -190,6 +199,7 @@ internal sealed partial class GameServer
         if (character.Kingdom.Length == 0) { client.Send(Script2002.Chat("You are pledged to no kingdom.")); return; }
         client.Send(Script2002.Chat($"You renounce the {character.Kingdom}.", 8));
         Log.Info($"{character.Name} renounced the {character.Kingdom}.");
+        TakeKingdomSkills(client, character, character.Kingdom); // KingdomGameplay.cs
         character.Kingdom = "";
         _characters.Save();
     }
@@ -218,14 +228,71 @@ internal sealed partial class GameServer
     private void Swear(Connection client, SavedCharacter character, string name)
     {
         if (character.Patron != 0) { client.Send(Script2002.Chat("You already have a patron; @break first.")); return; }
-        if (Near(character, name, GiveDistance) is not { Playing: { } patron } patronClient)
-        { client.Send(Script2002.Chat($"Your patron must be within {GiveDistance:0} m.")); return; }
+        if (Near(character, name, SwearDistance) is not { Playing: { } } patronClient)
+        { client.Send(Script2002.Chat($"Your patron must be within {SwearDistance:0} m.")); return; }
+        SwearTo(client, character, patronClient);
+    }
+
+    /// <summary>
+    /// The oath offered to a player (by <c>@swear NAME</c>, or from the game's own Allegiance window, SwearAllegiance 0x8203000A, with the player chosen there):
+    /// the patron is told in chat and the game's own Accept and Decline dialog opens on their screen (RequestVassal, 0x8203002F, the vassal's name and identity);
+    /// <c>@patron NAME</c>, the dialog's Accept (AcceptVassal 0x8203001C) or Decline (DeclineVassal 0x82030029) answers it within a minute.
+    /// </summary>
+    private void SwearTo(Connection client, SavedCharacter character, Connection patronClient)
+    {
+        if (patronClient.Playing is not { } patron) return;
+        if (character.Patron != 0) { client.Send(Script2002.Chat("You already have a patron; @break first.")); return; }
+        if (patron.Id == character.Id) { client.Send(Script2002.Chat("You cannot swear allegiance to yourself.")); return; }
         if (MonarchOf(patron).Id == character.Id) { client.Send(Script2002.Chat($"{patron.Name} already serves you.")); return; }
         if (!_oaths.TryGetValue(patron.Id, out var asking)) _oaths[patron.Id] = asking = new();
         asking[character.Id] = Elapsed + OfferSeconds;
         client.Send(Script2002.Chat($"You offer your allegiance to {patron.Name}.", 8));
-        patronClient.Send(Script2002.Chat($"{character.Name} offers you allegiance. Type @patron {character.Name} within a minute to accept.", 8));
+        patronClient.Send(Script2002.Chat($"{character.Name} offers you allegiance. Accept in the dialog, or type @patron {character.Name} within a minute.", 8));
+        patronClient.Send(Script2002.Call(0x8203002F, Script2002.Build(w => { Script2002.Text(w, character.Name); Script2002.Identity(w, character.Id); })));
+        Log.Info($"{character.Name} offers allegiance to {patron.Name}.");
     }
+
+    /// <summary>The game's Allegiance window asking (2 December 2026, your "fix allegiances so swearing to another works"): swear to the chosen player, accept or decline a vassal, break.</summary>
+    private void HandleAllegianceRequest(Connection client, uint function, byte[] arguments)
+    {
+        if (client.Playing is not { } character) return;
+        if (arguments.Length != 12 || BitConverter.ToUInt32(arguments) != 2)
+        { client.Send(Script2002.Chat("The allegiance request could not be read.")); return; }
+        var target = BitConverter.ToUInt64(arguments, 4);
+        var other = _clients.Values.FirstOrDefault(c => c.SceneReady && c.Playing?.Id == target);
+        switch (function)
+        {
+            case 0x8203000A: // SwearAllegiance: the player chosen as patron
+                if (other is null || other.Playing == character) { client.Send(Script2002.Chat("Choose another player to swear allegiance to.")); return; }
+                if (WorldPopulation.Distance(Position(character), Position(other.Playing!)) > SwearDistance)
+                { client.Send(Script2002.Chat($"{other.Playing!.Name} must be within {SwearDistance:0} m.")); return; }
+                SwearTo(client, character, other);
+                break;
+            case 0x8203001C: // AcceptVassal: the vassal who asked
+                if (other?.Playing is not { } vassal) { client.Send(Script2002.Chat("That player is not here to be accepted.")); return; }
+                AcceptVassal(client, character, vassal.Name);
+                break;
+            case 0x82030029: // DeclineVassal
+                if (other?.Playing is { } declined && _oaths.TryGetValue(character.Id, out var asking) && asking.Remove(declined.Id))
+                {
+                    client.Send(Script2002.Chat($"You decline {declined.Name}'s allegiance.", 8));
+                    other.Send(Script2002.Chat($"{character.Name} declines your allegiance.", 8));
+                }
+                break;
+            case 0x82030009: // BreakAllegiance
+                if (target == 0 || target == character.Id || target == character.Patron)
+                    BreakAllegiance(client, character);
+                else if (CharacterById(target) is { } member && member.Patron == character.Id)
+                    BreakOath(member, character, releasedByPatron: true);
+                else
+                    client.Send(Script2002.Chat("Choose your patron or a direct vassal to break an oath."));
+                break;
+        }
+    }
+
+    /// <summary>The game is told an oath is sworn (Patron_SwearDone 0x8203002D to the patron, Vassal_SwearDone 0x82030033 to the vassal: no error, the other's name and identity).</summary>
+    private static RawMessage SwearDone(uint function, string name, ulong id) =>
+        Script2002.Call(function, Script2002.Build(w => { Script2002.Integer(w, 0); Script2002.Text(w, name); Script2002.Identity(w, id); }));
 
     private void AcceptVassal(Connection client, SavedCharacter character, string name)
     {
@@ -235,20 +302,47 @@ internal sealed partial class GameServer
         { client.Send(Script2002.Chat($"{name.Trim()} has not offered you allegiance.")); return; }
         if (vassal.Patron != 0 || MonarchOf(character).Id == vassal.Id) { client.Send(Script2002.Chat("That allegiance is no longer possible.")); return; }
         vassal.Patron = character.Id;
+        vassal.AllegianceExperiencePassed = 0;
         _characters.Save();
         client.Send(Script2002.Chat($"{vassal.Name} is now your vassal: you will receive {PassUp:P0} more on top of the experience they earn.", 8));
         vassalClient.Send(Script2002.Chat($"You swear allegiance to {character.Name}. Your monarch is {MonarchOf(vassal).Name}; @a MESSAGE speaks to the allegiance.", 8));
+        client.Send(SwearDone(0x8203002D, vassal.Name, vassal.Id));
+        vassalClient.Send(SwearDone(0x82030033, character.Name, character.Id));
+        RefreshAllegiancePanels(MonarchOf(character).Id);
         Log.Info($"{vassal.Name} swore allegiance to {character.Name}.");
     }
 
     private void BreakAllegiance(Connection client, SavedCharacter character)
     {
-        if (CharacterById(character.Patron) is not { } patron) { character.Patron = 0; client.Send(Script2002.Chat("You have no patron.")); return; }
-        character.Patron = 0;
+        if (CharacterById(character.Patron) is not { } patron)
+        {
+            client.Send(Script2002.Chat("You have no patron."));
+            if (character.Patron != 0)
+            {
+                character.Patron = 0;
+                character.AllegianceExperiencePassed = 0;
+                _characters.Save();
+                ShowAllegianceProfile(client, 0);
+            }
+            return;
+        }
+        BreakOath(character, patron);
+    }
+
+    private void BreakOath(SavedCharacter vassal, SavedCharacter patron, bool releasedByPatron = false)
+    {
+        var formerMonarch = MonarchOf(patron).Id;
+        vassal.Patron = 0;
+        vassal.AllegianceExperiencePassed = 0;
         _characters.Save();
-        client.Send(Script2002.Chat($"You break your allegiance to {patron.Name}.", 8));
-        _clients.Values.FirstOrDefault(c => c.Playing == patron)?.Send(Script2002.Chat($"{character.Name} breaks their allegiance to you.", 8));
-        Log.Info($"{character.Name} broke allegiance to {patron.Name}.");
+        _clients.Values.FirstOrDefault(c => c.Playing == vassal)?.Send(Script2002.Chat(releasedByPatron
+            ? $"{patron.Name} releases you from your allegiance."
+            : $"You break your allegiance to {patron.Name}.", 8));
+        _clients.Values.FirstOrDefault(c => c.Playing == patron)?.Send(Script2002.Chat(releasedByPatron
+            ? $"You release {vassal.Name} from their allegiance."
+            : $"{vassal.Name} breaks their allegiance to you.", 8));
+        RefreshAllegiancePanels(formerMonarch, vassal.Id);
+        Log.Info($"{vassal.Name}'s allegiance to {patron.Name} ended.");
     }
 
     private void TellAllegiance(Connection client, SavedCharacter character)
@@ -273,14 +367,11 @@ internal sealed partial class GameServer
     /// <summary>Kingsland's pass-up: the patron receives 10% more on top of a vassal's experience (online or not).</summary>
     private void PassUpExperience(SavedCharacter vassal, uint amount)
     {
-        if (CharacterById(vassal.Patron) is not { } patron || amount < 10) return;
-        var bonus = (uint)(amount * PassUp);
-        var patronClient = _clients.Values.FirstOrDefault(c => c.Playing == patron && c.SceneReady);
-        if (patronClient is not null)
-        {
-            AwardExperience(patronClient, patron, bonus, passUp: false);
-            patronClient.Send(Script2002.Chat($"Your vassal {vassal.Name} passes up {bonus} experience.", 8));
-        }
-        else { patron.Experience += bonus; patron.AvailableExperience += bonus; }
+        if (amount < 10 || CharacterById(vassal.Patron) is not { } patron) return;
+        var patronClient = _clients.Values.FirstOrDefault(c => c.Playing == patron);
+        var gained = GrantExperience(patronClient, patron, amount / 10);
+        vassal.AllegianceExperiencePassed = Math.Min(ulong.MaxValue - gained, vassal.AllegianceExperiencePassed) + gained;
+        patronClient?.Send(Script2002.Chat($"Your vassal {vassal.Name} passes up {gained} experience.", 8));
+        RefreshAllegianceExperience(vassal, patron);
     }
 }

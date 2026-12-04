@@ -34,15 +34,42 @@ internal sealed partial class GameServer
             desired.Add(peer.Playing!.Id);
             foreach (var item in peer.Playing.Items.Where(item => Apparel.IsHand(item.Equipped))) desired.Add(item.Id);
         }
-        foreach (var id in client.Visible.Where(id => !desired.Contains(id)).ToList())
+        // A relocation clears the combat target, not the game's selection or examine panel. Keep their objects until
+        // the client changes them, even across a distant portal, rather than destroying them under the open UI.
+        foreach (var held in new[] { client.ClientSelection, client.Examined })
+            if (held != 0 && client.Visible.Contains(held)) desired.Add(held);
+        foreach (var held in new[] { client.Target, client.OpenLoot })
         {
-            client.Send(DestroyObject(id)); client.Visible.Remove(id);
+            if (held == 0 || !client.Visible.Contains(held) || desired.Contains(held)) continue;
+            var place = _world.Population.Actors.TryGetValue(held, out var heldActor) ? heldActor.At
+                : _clients.Values.FirstOrDefault(c => c.Playing?.Id == held && c.SceneReady) is { Playing: { } other } ? Position(other) : null;
+            if (place is not null && WorldPopulation.FrameDistance(at, place) <= 400) desired.Add(held);
         }
-        foreach (var actor in actors.Values)
-            if (client.Visible.Add(actor.Id))
+        // Just after a relocation the old scene stays (TravelGameplay.OldSceneSeconds); the next refresh after that takes it away.
+        // A scene is made and taken away in steps (Networking grade 4, 2 December 2026, your "after fix the loading issue of its zoning in the game, it freezes momentarily"): up to 256 objects
+        // created in one burst on arrival, and as many destroyed in one burst five seconds later, are what the game builds and takes down in one frame, a stall that a slower PC feels as
+        // a freeze. The nearest come first (the order above: world event creatures, then people, portals and lifestones, then the rest by distance), a few at a time, and the next step
+        // follows a tenth of a second later, not a second.
+        var burstPending = false;
+        if (Elapsed >= client.KeepSceneUntil)
+        {
+            var taken = 0;
+            foreach (var id in client.Visible.Where(id => !desired.Contains(id)).ToList())
             {
+                if (taken >= SceneDestroysPerStep) { burstPending = true; break; }
+                client.Send(DestroyObject(id)); client.Visible.Remove(id); taken++;
+            }
+        }
+        var made = 0;
+        foreach (var actor in actors.Values)
+            if (!client.Visible.Contains(actor.Id))
+            {
+                if (made >= SceneCreatesPerStep) { burstPending = true; break; }
+                made++;
+                client.Visible.Add(actor.Id);
                 client.SceneLifetimes.Track(actor.Id);
-                client.Send(actor.Create());
+                client.Send(actor.Create(_world.Population.TargetGlowEffect));
+                if (actor.IsCreature && actor.Health > 0 && client.Target == actor.Id) SyncTargetGlow(actor, client);
                 if (actor.IsCreature && actor.Health == 0)
                     client.Send(new RawMessage(0x1006A, OrderingType.VISUAL_ORDERED, Script2002.Build(data =>
                     { data.Write(actor.Id); data.Write(actor.Instance); data.Write((ushort)0); data.Write(0x102u); data.Write(0u); })));
@@ -54,17 +81,48 @@ internal sealed partial class GameServer
             // The object's description carries its visual sequence where it stands now and its combat mode, so this viewer's
             // next number is everyone's next number (a separate mode message with the current number would look old).
             client.Send(new RawMessage(Op.CreateObject, OrderingType.UNORDERED,
-                _world.CreateObject(other, Position(other), other.Instance, peer.BehaviorStamp, peer.CombatMode)));
-            client.Send(new RawMessage(Op.PlayerDescription, OrderingType.PRIVATE_ORDERED,
-                _world.PlayerDescription(other)));
+                _world.CreateObject(other, Position(other), other.Instance, peer.BehaviorStamp, peer.CombatMode, crown: !Crownless(client))));
+            // PlayerDesc has no target id: it finishes the viewer's own login, not the peer's spawn.
             // Held items are objects of their own; worn clothing is part of the body the CreateObject above describes.
             foreach (var item in other.Items.Where(item => Apparel.IsHand(item.Equipped)))
                 if (client.Visible.Add(item.Id)) client.Send(Script2002.Item(other, item));
+            ScheduleWarmup(client, other.Id);
             // The level takes the next number: to the player and to all who see them, this viewer included.
             if (peer.SceneReady) BroadcastLevel(peer);
         }
-        client.NextScene = Elapsed + 1;
+        client.NextScene = Elapsed + (burstPending ? SceneStepSeconds : 1);
         GreetNearby(client);
+    }
+
+    /// <summary>How many objects a step of the scene makes or takes away, and the pause before the next step while there are more.</summary>
+    /// <summary>(MODAC2_SCENE_STEP=n sets the number of objects made per step; 100000 makes the whole scene at once, as before build 129.)</summary>
+    internal static readonly int SceneCreatesPerStep = int.TryParse(Environment.GetEnvironmentVariable("MODAC2_SCENE_STEP"), out var sceneStep) && sceneStep > 0 ? sceneStep : 16;
+    internal static readonly int SceneDestroysPerStep = Math.Max(24, SceneCreatesPerStep * 3 / 2);
+    internal const float SceneStepSeconds = 0.1f;
+
+    /// <summary>
+    /// The game's "I do not have this object" (ClientForceCreate) in the world: if the server shows that object to this game (another player standing in sight, or a creature or person), its
+    /// creation is sent again as the object stands now. Logged once per object per session, and answered at most a few times a second so a game that asks for something it will never draw
+    /// cannot be fed in a loop.
+    /// </summary>
+    private void AnswerForceCreate(Connection client, ulong id)
+    {
+        if (_world is null || client.Playing is null) return;
+        var peerConnection = _clients.Values.FirstOrDefault(other => other != client && other.SceneReady && other.Playing?.Id == id);
+        var shown = client.Visible.Contains(id);
+        var what = peerConnection is not null ? $"the player {peerConnection.Playing!.Name}" : _world.Population.Actors.TryGetValue(id, out var named) ? named.Name : "something unknown";
+        if (client.ReportedForceCreates.Add(id))
+            Log.Info($"'{client.Account}' ({client.Playing.Name}) says its game does not have object 0x{id:X16} ({what}); the server {(shown ? "shows it to that game, and sends it again" : "does not show it to that game")}.");
+        if (!shown || Elapsed < client.NextForceCreateAnswer) return;
+        client.NextForceCreateAnswer = Elapsed + 0.25f;
+        if (peerConnection?.Playing is { } peer)
+            client.Send(new RawMessage(Op.CreateObject, OrderingType.UNORDERED,
+                _world.CreateObject(peer, Position(peer), peer.Instance, peerConnection!.BehaviorStamp, peerConnection.CombatMode, crown: !Crownless(client))));
+        else if (_world.Population.Actors.TryGetValue(id, out var actor))
+        {
+            client.SceneLifetimes.Track(actor.Id);
+            client.Send(actor.Create(_world.Population.TargetGlowEffect));
+        }
     }
 
     private ushort ObjectInstance(ulong id)
@@ -84,26 +142,140 @@ internal sealed partial class GameServer
     private static RawMessage DestroyObject(ulong id, ushort instance) => new(0x100C2, OrderingType.UNORDERED,
         Script2002.Build(data => { data.Write(id); data.Write(instance); data.Write((ushort)0); }));
 
-    private void BroadcastPlayerPosition(Connection moving, Placement position, uint motion)
+    /// <summary>
+    /// The jump a game's position pack carries (Networking grade 4, 2 December 2026, your "both players see each other running and idle, but the actions are not working, such as jump not
+    /// sighted"). The client's CPositionPack (AC2RE) holds, after the motion word, a flag word (JUMP 0x2, CANCELMOVETO 0x4), four stamps (instance, teleport, forced position, move-to: at 36 to
+    /// 43) and, when the jump flag is set, the jump velocity (three floats at 44). Until build 128 the relay told every other game "on the ground" and dropped the jump, so no player ever
+    /// saw another leave the ground. Null when the game did not jump (or the velocity is not a number); the speed is held to what a body can do.
+    /// </summary>
+    private (float X, float Y, float Z)? ReadJump(Connection client, SavedCharacter moving, byte[] payload)
     {
-        if (moving.Playing is not { } character) return;
-        var message = new RawMessage(0x10086, OrderingType.UNORDERED, Script2002.Build(data =>
+        if (payload.Length < 36) return null;
+        var flags = BitConverter.ToUInt32(payload, 32);
+        // Each flag word a game sends is noted once, so that the log says what the real game's packs hold (the first real jump gives the velocity and the units).
+        if (client.PositionFlagsSeen.Add(flags))
+        {
+            var meaning = ((flags & 2) != 0 ? "jump" : "no jump") + ((flags & 4) != 0 ? ", cancel move-to" : "");
+            Log.Info($"Movement: {moving.Name}'s game sends position packs with flag word 0x{flags:X} ({meaning}), {payload.Length} bytes.");
+        }
+        if ((flags & 2) == 0 || payload.Length < 56) return null;
+        var v = (X: BitConverter.ToSingle(payload, 44), Y: BitConverter.ToSingle(payload, 48), Z: BitConverter.ToSingle(payload, 52));
+        if (!float.IsFinite(v.X) || !float.IsFinite(v.Y) || !float.IsFinite(v.Z)) return null;
+        var speed = MathF.Sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z);
+        const float MostMetresPerSecond = 40;
+        if (speed > MostMetresPerSecond) { var k = MostMetresPerSecond / speed; v = (v.X * k, v.Y * k, v.Z * k); }
+        client.AirborneUntil = Elapsed + Math.Clamp(2 * MathF.Max(0, v.Z) / 9.8f, 0.4f, 2.0f); // up and down again under gravity
+        if (client.JumpsNoted < 6)
+        {
+            client.JumpsNoted++;
+            Log.Info($"Jump: {moving.Name}'s game reported a jump, velocity ({v.X:0.00}, {v.Y:0.00}, {v.Z:0.00}) m/s (flag word 0x{flags:X}, {payload.Length} bytes); " +
+                     $"{_clients.Values.Count(o => o != client && o.SceneReady && o.Visible.Contains(moving.Id))} other player(s) see it.");
+        }
+        return v;
+    }
+
+    // (research only: MODAC2_POSITION_TRACE=600 logs the first 600 position packs the games send, whole: how the real game's jump was recorded, 2 December 2026)
+    private static readonly int PositionTraceLines = int.TryParse(Environment.GetEnvironmentVariable("MODAC2_POSITION_TRACE"), out var traceLines) ? traceLines : 0;
+    private int _positionsTraced;
+
+    /// <summary>How many times, how soon and how often a player who has just appeared in another player's game is told where they stand (see <see cref="TickWarmups"/>).</summary>
+    private const int WarmupRelays = 6;
+    private const float WarmupFirstSeconds = 0.5f, WarmupEverySeconds = 0.25f;
+
+    /// <summary>
+    /// The position message another player's game is told of this player (ECM_Physics RecvEvt_Position, PositionPack). Another game applies a position only when its position stamp is newer than
+    /// the last it has for them (the position pack's stamps, as for a creature: BroadcastCreaturePosition). The mover's own PositionStamp moves only with a move the server makes, so a player
+    /// walking was relayed with the same stamp every time and every step after the first was ignored: the other game showed them standing where it first saw them (the real-game
+    /// second-player check, 2 December 2026; the two-laptop test). So every relayed move, the server's own included, takes the next relay stamp, with the mover's current forced and teleport
+    /// stamps as before.
+    /// </summary>
+    private RawMessage PlayerPositionMessage(Connection moving, SavedCharacter character, Placement position, uint motion, (float X, float Y, float Z)? jump)
+    {
+        if (++moving.RelayStamp == 0) moving.RelayStamp = 1;
+        var relayStamp = moving.RelayStamp;
+        return new RawMessage(0x10086, OrderingType.UNORDERED, Script2002.Build(data =>
         {
             data.Write(character.Id); data.Write(character.Instance); data.Write((ushort)0);
             data.Write(moving.ClientTime); data.Write(position.Cell);
             data.Write(position.X); data.Write(position.Y); data.Write(position.Z);
-            data.Write(motion); data.Write(4u);
-            data.Write(moving.PositionStamp); data.Write(moving.ForceStamp); data.Write(moving.TeleportStamp); data.Write((ushort)0);
+            // The pack's flags (PositionPack, AC2RE; the real game's own jumps replayed to another real game, 2 December 2026): JUMP 0x2 with the jump velocity after the stamps, CONTACT 0x4 on
+            // the ground. A jump leaves the ground; the reports that follow, until the landing the jump's own arc gives (AirborneUntil), say "not in contact" as the real game's do, so the
+            // other game lets the body fly its arc.
+            data.Write(motion); data.Write(jump is not null ? 2u : Elapsed < moving.AirborneUntil ? 0u : 4u);
+            data.Write(relayStamp); data.Write(moving.ForceStamp); data.Write(moving.TeleportStamp);
+            if (jump is { } j) { data.Write(j.X); data.Write(j.Y); data.Write(j.Z); }
+            data.Write((ushort)0); // the pack is aligned to four bytes
         }));
-        foreach (var observer in _clients.Values)
-            if (observer != moving && observer.SceneReady && observer.Visible.Contains(character.Id)) observer.Send(message);
     }
 
-    private void AwardExperience(Connection client, SavedCharacter character, uint amount, bool passUp = true)
+    /// <summary>
+    /// A player who has just appeared in another player's game, or was placed there by a teleport, is told to that game's viewer again and again for a moment (Networking grade 4, 2 December
+    /// 2026, your "both players see each other running and idle, but the actions are not working, such as jump not sighted"). Played to the real game, a jump the other player reports is drawn
+    /// (the flag word 2 and the velocity after the stamps, then the arc as the game sends it every 200 ms) except the first one after the body was placed: that one is dropped, as it is
+    /// when the body was told its position once and then left alone; told six times 250 ms apart (or once a second for 8 s), the first jump is drawn, and the effect lasts (a jump after
+    /// 20 s of quiet is drawn). The real game sends nothing while it stands, so the server tells for it. A player who is moving tells their own positions, and one in the air is not told as standing.
+    /// </summary>
+    private void ScheduleWarmup(Connection viewer, ulong subjectId) =>
+        viewer.Warmups[subjectId] = new Connection.PositionWarmup { Left = WarmupRelays, At = Elapsed + WarmupFirstSeconds };
+
+    private void ScheduleWarmups(Connection subject)
     {
-        if (amount == 0) return;
-        // Worn items that add experience (the Hollow Crown: 5%), at most doubling it.
-        var bonus = Math.Clamp(character.Items.Where(i => i.Equipped != 0).Sum(i => Math.Max(0, i.ExperienceBonus)), 0, 100);
+        if (subject.Playing is not { } character) return;
+        foreach (var viewer in _clients.Values)
+            if (viewer != subject && viewer.SceneReady && viewer.Visible.Contains(character.Id)) ScheduleWarmup(viewer, character.Id);
+    }
+
+    private void TickWarmups(Connection viewer, float elapsed)
+    {
+        foreach (var pair in viewer.Warmups.ToArray())
+        {
+            var warmup = pair.Value;
+            if (elapsed < warmup.At) continue;
+            var subject = _clients.Values.FirstOrDefault(c => c.SceneReady && c.Playing?.Id == pair.Key);
+            if (subject?.Playing is not { } character || !viewer.Visible.Contains(pair.Key)) { viewer.Warmups.Remove(pair.Key); continue; }
+            warmup.At = elapsed + WarmupEverySeconds;
+            if (elapsed - subject.LastRelayAt >= 0.3f && elapsed >= subject.AirborneUntil)
+            {
+                // standing where the server has them, facing as they last faced
+                viewer.Send(PlayerPositionMessage(subject, character, Position(character), (subject.LastMotion & 0xFF000000u) | 0x007F7F7Fu, null));
+                if (_relayNow && viewer.Connected) viewer.Flush(_gameSocket, WireTime, Elapsed);
+            }
+            if (--warmup.Left <= 0) viewer.Warmups.Remove(pair.Key);
+        }
+    }
+
+    private void BroadcastPlayerPosition(Connection moving, Placement position, uint motion, (float X, float Y, float Z)? jump = null)
+    {
+        if (moving.Playing is not { } character) return;
+        moving.LastMotion = motion; moving.LastRelayAt = Elapsed;
+        var message = PlayerPositionMessage(moving, character, position, motion, jump);
+        foreach (var observer in _clients.Values)
+            if (observer != moving && observer.SceneReady && observer.Visible.Contains(character.Id))
+            {
+                observer.Send(message);
+                // Relayed as it arrived (RelayPositionsNow): out at once, not at the end of the beat.
+                if (_relayNow && observer.Connected) observer.Flush(_gameSocket, WireTime, Elapsed);
+            }
+    }
+
+    /// <summary>Gives experience, with what worn items add (<see cref="WornExperienceBonus"/>); returns what was given, so that what
+    /// the chat says is what the game counts and floats (0.4.67, your "the damage is doing more than indicated in the chat box, of
+    /// floating damage numbers and floating experience gain": a kill told its experience without the Hollow Crown's 5%).</summary>
+    private uint AwardExperience(Connection client, SavedCharacter character, uint amount, bool save = true)
+    {
+        if (amount == 0) return 0;
+        amount = GrantExperience(client, character, amount);
+        // Keep the player, patron and pass-up total in the same save.
+        PassUpExperience(character, amount);
+        if (save) _characters.Save();
+        return amount;
+    }
+
+    private uint GrantExperience(Connection? client, SavedCharacter character, uint amount)
+    {
+        if (amount == 0) return 0;
+        // Worn items that add experience (the Hollow Crown: 5%), and Wisdom (0.4.69), at most doubling it.
+        var bonus = Math.Min(100, WornExperienceBonus(character) + CharacterAttributes.ExperiencePercent(character.Attributes));
         if (bonus > 0) amount = (uint)Math.Min(uint.MaxValue, amount + (ulong)amount * (uint)bonus / 100);
 
         var previous = PlayerProgression.ForNumber(character.Level);
@@ -118,35 +290,47 @@ internal sealed partial class GameServer
             var (penalty, progress, regained) = Vitae.Earn(character.VitaePenalty, character.VitaeProgress, amount, Vitae.PointCost(span));
             character.VitaePenalty = penalty; character.VitaeProgress = progress;
             if (regained > 0)
-                client.Send(Script2002.Chat(penalty == 0 ? "Your Vitae is at 100%. You are currently at full vitae." : $"Your Vitae is at {Vitae.Percent(penalty)}.", 8));
+                client?.Send(Script2002.Chat(penalty == 0 ? "Your Vitae is at 100%. You are currently at full vitae." : $"Your Vitae is at {Vitae.Percent(penalty)}.", 8));
         }
         var current = PlayerProgression.ForExperience(character.Experience);
-        if (current.Number > previous.Number)
-        {
-            character.SkillCredits = checked(character.SkillCredits + current.SkillCredits - previous.SkillCredits);
-            // What was missing from the (vitae-adjusted) maximum stays missing after the maximum rises.
-            var missingHealth = character.HealthCap - Math.Min(character.Health, character.HealthCap);
-            var missingVigor = character.VigorCap - Math.Min(character.Vigor, character.VigorCap);
-            character.Level = current.Number;
-            character.MaxHealth = current.Health;
-            character.MaxVigor = current.Vigor;
-            if (character.Health > 0)
-                character.Health = character.HealthCap > missingHealth ? character.HealthCap - missingHealth : 1;
-            if (character.Vigor > 0)
-                character.Vigor = character.VigorCap > missingVigor ? character.VigorCap - missingVigor : 1;
-            client.Send(Script2002.Chat($"You reached level {current.Number}!", 8));
-            client.Send(Script2002.Skills(character));
-            if (client.SceneReady) BroadcastLevel(client);
-            // The bar is drawn from the experience against the level: once the new level is in, the experience again.
-            client.ExperienceAgainAt = Elapsed + 0.75f;
-        }
+        if (current.Number > previous.Number) ApplyLevelGain(client, character, previous, current);
 
-        Script2002.SendVitals(client, character);
-        Script2002.SendExperience(client, character);
-        // Allegiance: the patron receives a share on top (one level up; the vassal keeps all of theirs).
-        if (passUp) PassUpExperience(character, amount);
-        _characters.Save();
+        if (client is not null)
+        {
+            Script2002.SendVitals(client, character);
+            Script2002.SendExperience(client, character);
+        }
+        return amount;
     }
+
+    /// <summary>A character's new level (from <see cref="AwardExperience"/>, and <c>@maxlevel</c>): its skill credits, maximums, bars, the news and the cheer.</summary>
+    private void ApplyLevelGain(Connection? client, SavedCharacter character, PlayerLevel previous, PlayerLevel current)
+    {
+        character.SkillCredits = checked(character.SkillCredits + current.SkillCredits - previous.SkillCredits);
+        // What was missing from the (vitae-adjusted) maximum stays missing after the maximum rises.
+        var missingHealth = character.HealthCap - Math.Min(character.Health, character.HealthCap);
+        var missingVigor = character.VigorCap - Math.Min(character.Vigor, character.VigorCap);
+        character.Level = current.Number;
+        character.MaxHealth = current.Health;
+        character.MaxVigor = current.Vigor;
+        client?.Send(Script2002.Chat($"You reached level {current.Number}!", 8));
+        // 5 attribute points a level (CharacterAttributes), before the bars are filled: Endurance and Will raise the maximums too.
+        RaiseAttributes(client, character);
+        if (character.Health > 0)
+            character.Health = character.HealthCap > missingHealth ? character.HealthCap - missingHealth : 1;
+        if (character.Vigor > 0)
+            character.Vigor = character.VigorCap > missingVigor ? character.VigorCap - missingVigor : 1;
+        if (client is null) return;
+        client.Send(Script2002.Skills(character));
+        if (client.SceneReady) BroadcastLevel(client);
+        Celebrate(client); // the victory cheer and a minute of sparkles (CelebrationGameplay.cs)
+        // The bar is drawn from the experience against the level: once the new level is in, the experience again.
+        client.ExperienceAgainAt = Elapsed + 0.75f;
+    }
+
+    /// <summary>The percent of experience worn items add (the Hollow Crown: 5), at most 100.</summary>
+    private static int WornExperienceBonus(SavedCharacter character) =>
+        Math.Clamp(character.Items.Where(i => i.Equipped != 0).Sum(i => Math.Max(0, i.ExperienceBonus)), 0, 100);
 
     /// <summary>
     /// A player's level as the object's public (visual) stat 0x12E (Level). The 2002 game's target panel and experience bar take
@@ -186,17 +370,47 @@ internal sealed partial class GameServer
 
     private void Select(Connection client, ulong id)
     {
-        client.Target = id;
+        client.ClientSelection = id;
+        ChangeTarget(client, id);
         if (client.Playing?.Id == id)
         {
-            var character = client.Playing;
-            client.Send(Script2002.Selection(id, character.Health, character.HealthCap, character.Vigor, character.VigorCap));
+            // Not the selection message (0x8212002C) for one's own character: the 2002 game answers that one by building a request
+            // to the server from the message's vitals object (WM_Player 0x2C, CPlayer 0x34, CM_Character 0xB), and crashed doing it
+            // (ac2client.exe+0x4F740, an object reference not found: the real-game check of 30 November, a player clicking their own
+            // character). Its own bars are kept by the vitals update.
+            Script2002.SendVitals(client, client.Playing);
         }
         else if (_world?.Population.Actors.TryGetValue(id, out var actor) == true && client.Visible.Contains(id))
-            client.Send(Script2002.Selection(id, actor.IsCreature || actor.IsNpc ? actor.Health : 0,
-                actor.IsCreature || actor.IsNpc ? actor.Maximum : 1));
+        {
+            // A creature's or person's vigor: a player's of its level, in Kingsland's units (KingslandScale.ActorVigor).
+            var living = actor.IsCreature || actor.IsNpc;
+            var vigor = living ? KingslandScale.ActorVigor(actor.Level) : 0;
+            client.Send(Script2002.Selection(id, living ? actor.Health : 0, living ? actor.Maximum : 1, vigor, vigor));
+        }
         else if (client.Visible.Contains(id) && _clients.Values.FirstOrDefault(other => other != client && other.Playing?.Id == id)?.Playing is { } peer)
             client.Send(Script2002.Selection(id, peer.Health, peer.HealthCap, peer.Vigor, peer.VigorCap));
+    }
+
+    private void ChangeTarget(Connection client, ulong id)
+    {
+        var old = client.Target;
+        if (old == id) return;
+        client.Target = id;
+        if (_world is null) return;
+        if (_world.Population.Actors.TryGetValue(old, out var previous) && previous.IsCreature) SyncTargetGlow(previous, client);
+        if (_world.Population.Actors.TryGetValue(id, out var selected) && selected.IsCreature) SyncTargetGlow(selected, client);
+    }
+
+    private void SyncTargetGlow(WorldActor actor, Connection? changed = null)
+    {
+        if (_world?.Population.TargetGlowEffect is null) return;
+        var stamp = ++actor.VisualStamp;
+        foreach (var observer in _clients.Values.Where(c => c.Playing is not null && c.Visible.Contains(actor.Id)))
+            if (changed is null ? observer.Target == actor.Id : observer == changed)
+                observer.Send(TargetGlow.Message(actor, stamp, actor.Health > 0 && observer.Target == actor.Id));
+            else
+                observer.Send(new RawMessage(0x1006A, OrderingType.VISUAL_ORDERED, Script2002.Build(data =>
+                { data.Write(actor.Id); data.Write(actor.Instance); data.Write(stamp); data.Write(0x102u); data.Write(actor.Health); })));
     }
 
     private bool Attack(Connection client, uint skill = 0) => Attack(client, skill, out _);
@@ -212,6 +426,8 @@ internal sealed partial class GameServer
         if (TryAttackDuelOpponent(client, character, skill, out var duelAttacked)) return duelAttacked;
         // Another player selected, outside a duel: Kingsland's PvP rules decide (PvpGameplay.cs).
         if (TryAttackPlayer(client, character, skill, out var pvpAttacked)) return pvpAttacked;
+        // A vault's story shard attacked: its vision instead (VaultShardGameplay.cs).
+        if (TouchShard(client, character, client.Target)) return false;
         if (!_world.Population.Actors.TryGetValue(client.Target, out var actor) || !client.Visible.Contains(actor.Id) || !actor.IsCreature || actor.Health == 0)
         {
             client.Attacking = false;
@@ -279,15 +495,33 @@ internal sealed partial class GameServer
             return true;
         }
         var normal = EffectDamage(character.Effects, BalancedPlayerDamage((uint)(8 + character.Level * 2 + (asked == 0 ? 0 : character.Skills.GetValueOrDefault(asked) * 3)) + CraftWeaponBonus(character)));
-        var critical = RollCritical(skill != 0 && definition?.Id == skill && definition.CriticalStrikes);
+        var critical = RollCritical(skill != 0 && definition?.Id == skill && definition.CriticalStrikes, CharacterAttributes.CriticalBonus(character.Attributes));
+        // The blow in the game's own units, on Kingsland's curve at the striker's level, in whole points (KingslandScale): the
+        // number told, floated and taken off the creature's health.
+        var dealt = WeaponBlow(character, critical ? CriticalHits.Damage(normal) : normal, MainHand(character)) * CreatureVulnerabilityFactor(actor.Effects);
+        // A starting weapon's own 1 to 2 (Weapons.Fixed) is the same at every level; its critical blow is still one more or half again.
+        if (critical && !character.GameMaster && Weapons.Fixed(MainHand(character))) dealt = CriticalHits.Damage((uint)dealt);
+        // An elemental squire sword (ArmouryGameplay.cs, 0.4.77) adds a fifth of the blow as its element's damage, in the number
+        // floated and the line told: every blow struck with it (the auto-attack's story and its skills too), never a spell.
+        var (extra, element) = mode != 0x41000011 ? ElementalShare(character, MainHand(character), dealt) : (0d, MODAC2.WorldCraft.ArmouryElement.None);
+        dealt += extra;
+        var damage = KingslandScale.Points(actor.Health, dealt);
+        var elemental = extra > 0 ? Math.Min(KingslandScale.Points(uint.MaxValue, extra), damage) : 0;
+        var elementWords = elemental > 0 ? $" ({KingslandScale.Shown(elemental)} {MODAC2.WorldCraft.ArmouryCatalog.Describe(element)})" : "";
+        // The attack's story carries the number when its skill has a damage hook (0.4.67): the game tells it in its own line and
+        // floats it as the blow lands, where it said "for 0 points of damage" before. A story that cannot carry it leaves the
+        // number to the creature's own damage story, as before.
+        var carried = spell is not null && damage > 0 && CarriesHealth(spell);
         if (spell is not null)
             BroadcastPlayer(client, SpellStory(character.Id, character.Instance, ++client.BehaviorStamp, behavior, actor.Id, spell,
-                critical ? CriticalResult : HitResult, MainWeaponId(character)));
-        var damage = Math.Min(actor.Health, critical ? CriticalHits.Damage(normal) : normal);
+                critical ? CriticalResult : HitResult, MainWeaponId(character), carried ? -KingslandScale.Floating(damage) : 0));
+        // On a development world every blow is written down (the real-game check compares it with what the game shows, 0.4.67).
+        if (_devCommands) Log.Info($"Blow: {character.Name} hits {actor.Name} for {damage} ({(critical ? "critical, " : "")}rolled {dealt:0.##}, skill 0x{skill:X}{(carried ? ", told by the story" : "")}); health {actor.Health} -> {actor.Health - damage} of {actor.Maximum}.");
         actor.Health -= damage; RecordDamage(actor, character, damage);
-        ShowCreatureDamage(actor, character.Id, -(int)damage);
-        SendCreatureHealth(actor);
-        client.Send(Script2002.Chat(critical ? $"Critical hit! You hit {actor.Name} for {damage} damage." : $"You hit {actor.Name} for {damage} damage.", 2));
+        MaybeSever(actor, damage, critical); // a hard blow on a humanoid cuts something off (BodyPartsGameplay.cs)
+        if (!carried) ShowCreatureDamage(actor, character.Id, -KingslandScale.Floating(damage));
+        if (damage > 0) SendCreatureHealth(actor);
+        client.Send(Script2002.Chat(critical ? $"Critical hit! You hit {actor.Name} for {KingslandScale.Shown(damage)} damage{elementWords}." : $"You hit {actor.Name} for {KingslandScale.Shown(damage)} damage{elementWords}.", 2));
         if (actor.Health == 0) DefeatCreature(client, character, actor);
         else struck = actor;
         if (skill == 0 && actor.Health > 0) StrikeOffhand(client, character, actor);
@@ -305,7 +539,7 @@ internal sealed partial class GameServer
             data.Write(actor.Id); data.Write(actor.Instance); data.Write(stamp); data.Write(0x102u); data.Write(actor.Health);
         })));
         foreach (var observer in _clients.Values.Where(c => c.Playing is not null && c.Target == actor.Id && c.Visible.Contains(actor.Id)))
-            observer.Send(Script2002.Selection(actor.Id, actor.Health, actor.Maximum));
+            observer.Send(Script2002.Selection(actor.Id, actor.Health, actor.Maximum, KingslandScale.ActorVigor(actor.Level), KingslandScale.ActorVigor(actor.Level)));
     }
 
     /// <summary>A player defeated a creature (a blow, or one of their skill's effects): gold, experience, hunts, loot, events.</summary>
@@ -316,19 +550,22 @@ internal sealed partial class GameServer
         actor.DamageBy.Clear();
         CreatureDies(actor);
         character.Gold += Math.Max(1, actor.Level);
-        // Shared with fellows nearby (Kingsland's rule); all of it when alone.
-        AwardKillExperience(client, character, actor);
+        // Shared with fellows nearby (Kingsland's rule); all of it when alone. What the killer was given is what the chat says.
+        var earned = AwardKillExperience(client, character, actor);
         RecordHuntKill(client, character, actor);
-        var lootCount = DropCorpseLoot(actor, character);
+        AwardKingdomPoints(client, character, Math.Max(1, actor.Level / KingdomContent.KillLevelDivisor)); // KingdomGameplay.cs
+        var lootCount = DropCorpseLoot(actor, character, out var lootGold);
         var glyph = DropGlyph(actor, character); // a hoarding creature's vault glyph, now and then (GlyphGameplay.cs)
         if (glyph) lootCount++;
         if (DropQuestItem(client, character, actor)) lootCount++; // a collect quest's item, for whoever is on it (QuestGameplay.cs)
         killer.Attacking = false;
-        var earned = KillExperience(actor);
-        var boosted = CommunityExperience() > 1 ? $" ({CommunityExperience():0.##}x: {ExperienceSource()})" : "";
+        var worn = WornExperienceBonus(character); var wisdom = CharacterAttributes.ExperiencePercent(character.Attributes);
+        var boosted = (CommunityExperience() > 1 ? $" ({CommunityExperience():0.##}x: {ExperienceSource()})" : "") +
+                      (worn > 0 ? $" (+{worn}% from what you wear)" : "") + (wisdom > 0 ? $" (+{wisdom}% from your Wisdom)" : "");
         client.Send(Script2002.Chat(lootCount > 0
             ? $"You defeated {actor.Name}, earned {earned} experience{boosted}, and found loot on its corpse."
             : $"You defeated {actor.Name} and earned {earned} experience{boosted}.", 8));
+        if (lootGold > 0) client.Send(Script2002.Chat($"You find {lootGold} pyreal gold on {actor.Name}'s corpse.", 8));
         if (glyph) client.Send(Script2002.Chat($"It hoarded {VaultGlyphs.WithArticle(actor.Glyph!)}: it is on its corpse. (@glyphs says which vault it opens.)", 8));
         if (!ReferenceEquals(client, killer))
             killer.Send(Script2002.Chat($"{character.Name} did the most damage to {actor.Name} and takes the kill and its loot.", 8));
@@ -343,10 +580,11 @@ internal sealed partial class GameServer
     private void CreatureDies(WorldActor actor)
     {
         actor.Health = 0;
+        SyncTargetGlow(actor);
         actor.Mode = DeadMode; actor.FleeUntil = 0;
         // It drops where it stands: the 2002 death motion, then the dead mode its corpse keeps until it respawns.
         Broadcast(actor, Behavior(actor.Id, actor.Instance, ++actor.VisualStamp, DeathBehavior, DeadMode));
-        actor.RespawnAt = Elapsed + (actor.WardenOf is null ? 30 : WardenRespawnSeconds);
+        actor.RespawnAt = Elapsed + (actor.RespawnSeconds > 0 ? actor.RespawnSeconds : actor.WardenOf is null ? 30 : WardenRespawnSeconds);
         actor.Effects.Clear();
         actor.StunnedUntil = 0;
     }
@@ -381,8 +619,8 @@ internal sealed partial class GameServer
 
     /// <summary>
     /// Moves a creature one step towards a place. Outdoors it may cross into other 20 m cells and other landblocks (the real
-    /// game reports a player in the cell that contains it, so a chase or the walk home routinely crosses cell lines); indoors
-    /// it only moves within its room.
+    /// game reports a player in the cell that contains it, so a chase or the walk home routinely crosses cell lines). Indoors
+    /// it can step through a doorway into an adjacent room.
     /// </summary>
     /// <param name="chasing">A chase: in a dungeon a creature follows a player only into rooms it can see from its own
     /// (its room's stab list). The walk home is not held to that, so a creature can always go back the way it came.</param>
@@ -390,8 +628,11 @@ internal sealed partial class GameServer
     {
         if (chasing && actor.At.Cell != target.Cell && DungeonCells.SameDungeon(actor.At.Cell, target.Cell) &&
             !_world!.Population.Dungeons.Sees(actor.At.Cell, target.Cell)) return false;
-        // Round walls, buildings, rocks and trees outdoors (CreaturePath, 0.4.51).
-        if (CreaturePath.Step(_world!.Population.Surfaces, actor.At, target, maximumStep, ref actor.DetourSide) is not { } step)
+        var population = _world!.Population;
+        maximumStep *= SkillEffect.MovementScale(actor.Effects, SkillEffect.Velocity);
+        if (maximumStep == 0) return true; // a root holds its feet but does not end its chase or flight
+        if (CreaturePath.Step(population.Surfaces, population.Dungeons, actor.At, target, maximumStep, ref actor.DetourSide,
+                chasing ? actor.Chase : null) is not { } step)
             return false;
         var heading = step.Heading;
         actor.At = step.At;
@@ -410,7 +651,10 @@ internal sealed partial class GameServer
         character.Health = 0;
         var protectedDeath = DropDeathEquipment(client, character);
         client.Effects.Clear();
+        SyncPlayerMovement(client, character);
+        client.StunnedUntil = client.StunImmuneUntil = 0;
         PlayerDied(client);
+        StopGathering(client, notify: false);
         client.Send(Script2002.Chat("You have died. Use Resurrect to return to your lifestone."));
         client.Send(new RawMessage(0x1006B, OrderingType.PRIVATE_ORDERED,
             Script2002.Build(data => { data.Write(0x117u); data.Write(1u); })));
@@ -436,8 +680,8 @@ internal sealed partial class GameServer
     }
 
     /// <summary>A critical hit? (<c>@crit</c> can force the answer, with --dev, for testing.)</summary>
-    private bool RollCritical(bool criticalSkill) =>
-        _forcedCritical ?? CriticalHits.Roll(CriticalHits.ChanceFor(criticalSkill), Random.Shared);
+    private bool RollCritical(bool criticalSkill, double bonus = 0) =>
+        _forcedCritical ?? CriticalHits.Roll(CriticalHits.ChanceFor(criticalSkill) + bonus, Random.Shared);
 
     private bool? _forcedCritical;
 
@@ -454,7 +698,7 @@ internal sealed partial class GameServer
             // It notices only someone it can reach and see: not through a wall between the landscape and a room, not in a room
             // it cannot see from its own, and outdoors not through a building, wall or rock.
             if (!CreatureAggression.Reachable(creature.At.Cell, Position(player).Cell, _world!.Population.Dungeons.Sees) ||
-                !_world.Population.Surfaces.OutdoorSight(creature.At, Position(player))) continue;
+                !_world.Population.Surfaces.CreatureSight(creature.At, Position(player))) continue;
             best = player; bestDistance = distance;
         }
         return best;
@@ -469,13 +713,17 @@ internal sealed partial class GameServer
             foreach (var c in _clients.Values.Where(c => c.SceneReady && c.Playing is not null))
                 ExpireQuests(c, c.Playing!, DateTimeOffset.UtcNow);
         }
+        TickProfile.Lap("quests");
         foreach (var client in _clients.Values.Where(c => c.Playing is not null && c.SceneReady))
         {
             // Inventory initialization and level rewards also replace the repository; restore live UI/recharge metadata.
             TickMusic(client);
             if (client.Playing!.SkillDisplayNeedsRefresh) SendSkills(client);
-            if (elapsed >= client.NextScene) RefreshScene(client);
-            if (client.Attacking && elapsed >= client.NextAttack) Attack(client);
+            TickProfile.Lap("music and skills");
+            if (elapsed >= client.NextScene) { RefreshScene(client); TickProfile.Lap("scenes"); }
+            TickCraftKnowledge(client, elapsed);
+            if (client.Warmups.Count > 0) { TickWarmups(client, elapsed); TickProfile.Lap("warm-ups"); }
+            if (client.Attacking && elapsed >= client.NextAttack) { Attack(client); TickProfile.Lap("attacks"); }
             if (client.ExperienceAgainAt > 0 && elapsed >= client.ExperienceAgainAt)
             {
                 client.ExperienceAgainAt = 0;
@@ -501,15 +749,16 @@ internal sealed partial class GameServer
                     actor.Health = actor.Maximum; actor.Attacker = 0; actor.At = actor.SpawnAt; actor.DamageBy.Clear();
                     actor.Fled = false; actor.FleeUntil = 0; actor.LostSince = 0; actor.LastSeenAt = null; actor.RecoverAt = 0;
                     actor.Mode = PeaceMode; actor.VisualStamp = 0; actor.PositionStamp = 0;
-                    actor.Effects.Clear(); actor.StunnedUntil = 0;
+                    actor.Effects.Clear(); actor.StunnedUntil = 0; actor.Chase = new();
                     actor.Instance++;
                     if (actor.Instance == 0) actor.Instance = 1;
                     foreach (var observer in _clients.Values.Where(c => c.Visible.Contains(actor.Id)))
                     {
-                        observer.Send(actor.Create());
+                        observer.Send(actor.Create(_world.Population.TargetGlowEffect));
                         observer.Send(new RawMessage(0x1006A, OrderingType.VISUAL_ORDERED, Script2002.Build(data =>
                         { data.Write(actor.Id); data.Write(actor.Instance); data.Write((ushort)0); data.Write(0x102u); data.Write(actor.Health); })));
                     }
+                    if (_clients.Values.Any(c => c.Target == actor.Id && c.Visible.Contains(actor.Id))) SyncTargetGlow(actor);
                 }
                 continue;
             }
@@ -535,7 +784,7 @@ internal sealed partial class GameServer
                 if (CreatureAggression.AtHome(actor) && elapsed >= actor.RecoverAt &&
                     (actor.Health != actor.Maximum || actor.Effects.Count > 0 || actor.Mode != PeaceMode || actor.Fled))
                 {
-                    actor.Health = actor.Maximum; actor.Effects.Clear(); actor.StunnedUntil = 0; actor.DamageBy.Clear(); actor.Fled = false;
+                    actor.Health = actor.Maximum; actor.Effects.Clear(); actor.StunnedUntil = 0; actor.DamageBy.Clear(); actor.Fled = false; actor.Severed.Clear();
                     SendCreatureHealth(actor);
                     actor.Mode = PeaceMode;
                     Broadcast(actor, new RawMessage(0x10082, OrderingType.VISUAL_ORDERED, Script2002.Build(w =>
@@ -582,7 +831,7 @@ internal sealed partial class GameServer
             }
             // It stalks its prey: in sight (within StalkSight; walls, buildings and rocks block it outdoors) it follows them; out
             // of sight it goes where it last saw them and gives up once it has lost them for LoseTrackSeconds.
-            if (distance <= CreatureAggression.StalkSight && _world.Population.Surfaces.OutdoorSight(actor.At, at))
+            if (distance <= CreatureAggression.StalkSight && _world.Population.Surfaces.CreatureSight(actor.At, at))
             { actor.LostSince = 0; actor.LastSeenAt = at; }
             else
             {
@@ -616,10 +865,26 @@ internal sealed partial class GameServer
             var defence = lands && role is null ? RollDefence(character) : Defence.None;
             var critical = lands && defence == Defence.None && RollCritical(false);
             var result = !lands ? MissResult : defence != Defence.None ? EvadeResult : critical ? CriticalResult : HitResult;
+            // A blow that lands is worked out before it is shown, so its story can carry the number (0.4.67).
+            uint blow = 0, absorbed = 0;
+            if (lands && defence == Defence.None)
+            {
+                var balanced = EffectDamage(actor.Effects, BalancedCreatureDamage(actor.Damage));
+                var full = critical ? CriticalHits.Damage(balanced) : balanced;
+                // Kingsland's armour rule: what the character wears on the body takes part of the blow (a role's share of it).
+                var armour = role is null ? ArmourOf(character) : (int)Math.Round(ArmourOf(character) * role.Armour);
+                var reduced = ArmourRule.Reduce(full, armour);
+                // The blow after armour on Kingsland's curve at the creature's level, in whole points (KingslandScale), and what
+                // the armour took of it (at least 1 when it took any).
+                var dealt = KingslandScale.Damage(reduced, actor.Level);
+                absorbed = reduced < full ? KingslandScale.Whole(KingslandScale.Damage(full - reduced, actor.Level)) : 0;
+                blow = KingslandScale.Points(character.Health, dealt);
+            }
             // A melee creature swings, a caster casts: with the result, the game draws the flinch, the evade of a missed, blocked or
-            // parried blow, or the spell's effects (CreatureSwing, CreatureCast).
-            if (role is null) CreatureSwing(actor, character.Id, result);
-            else CreatureCast(actor, character.Id, role.SkillId, result);
+            // parried blow, or the spell's effects (CreatureSwing, CreatureCast). The story carries the blow's number where it can,
+            // so the game's own line tells it ("hits you with Melee Auto Attack for N points of damage", not 0) and floats it once.
+            var change = -KingslandScale.Floating(blow);
+            var carried = role is null ? CreatureSwing(actor, character.Id, result, change) : CreatureCast(actor, character.Id, role.SkillId, result, change);
             if (!lands)
             {
                 target.Send(Script2002.Chat(role is null ? $"{actor.Name} misses you." : $"{actor.Name}{role.Miss}.", 2));
@@ -631,17 +896,14 @@ internal sealed partial class GameServer
                 if (actor.Health == 0) actor.Attacker = 0;
                 continue;
             }
-            var balanced = EffectDamage(actor.Effects, BalancedCreatureDamage(actor.Damage));
-            var full = critical ? CriticalHits.Damage(balanced) : balanced;
-            // Kingsland's armour rule: what the character wears on the body takes part of the blow (a role's share of it).
-            var armour = role is null ? ArmourOf(character) : (int)Math.Round(ArmourOf(character) * role.Armour);
-            var blow = ArmourRule.Reduce(full, armour);
-            ShowPlayerDamage(target, actor.Id, -(int)Math.Min(character.Health, blow));
-            character.Health -= Math.Min(character.Health, blow);
+            if (!carried) ShowPlayerDamage(target, actor.Id, change);
+            // On a development world every blow is written down (the real-game check compares it with what the game shows, 0.4.67).
+            if (_devCommands) Log.Info($"Blow: {actor.Name} hits {character.Name} for {blow} ({(critical ? "critical, " : "")}armour took {absorbed}{(carried ? ", told by the story" : "")}); health {character.Health} -> {character.Health - blow} of {character.HealthCap}.");
+            character.Health -= blow;
             var hit = role is null
-                ? (critical ? $"{actor.Name} critically hits you for {blow} damage!" : $"{actor.Name} hits you for {blow} damage.")
-                : $"{actor.Name} {role.Hit}{(critical ? ", critically," : "")} for {blow} damage{(critical ? "!" : ".")}";
-            target.Send(Script2002.Chat(hit + (blow < full ? $" Your armour took {full - blow}." : ""), 2));
+                ? (critical ? $"{actor.Name} critically hits you for {KingslandScale.Shown(blow)} damage!" : $"{actor.Name} hits you for {KingslandScale.Shown(blow)} damage.")
+                : $"{actor.Name} {role.Hit}{(critical ? ", critically," : "")} for {KingslandScale.Shown(blow)} damage{(critical ? "!" : ".")}";
+            target.Send(Script2002.Chat(hit + (absorbed > 0 ? $" Your armour took {absorbed:#,0}." : ""), 2));
             Script2002.SendVitals(target, character);
             _positionsChanged = true;
             if (character.Health == 0)
@@ -649,16 +911,29 @@ internal sealed partial class GameServer
                 actor.Attacker = 0;
                 KillPlayer(target, character, actor.Name);
             }
+            else if (role is not null) AfflictPlayer(actor, target, character, role); // a spell's burning, stun or curse (CreatureAfflictions.cs)
         }
+        TickProfile.Lap("creatures");
         foreach (var id in gone) RemoveEventCreature(id);
-        TickEmptyCorpses(elapsed);
-        TickEffects(elapsed);
+        TickEmptyCorpses(elapsed); TickProfile.Lap("corpses");
+        TickEffects(elapsed); TickProfile.Lap("effects");
         RefreshFellowships(elapsed);
         TickDuels();
-        TickEscorts(elapsed);
-        TickTerritories(elapsed);
-        TickWorldEvents(elapsed);
-        TickLiveWorld(elapsed);
+        TickWalks(elapsed); // a development world's walks (WalkGameplay.cs)
+        TickEscorts(elapsed); TickProfile.Lap("fellows, duels, escorts");
+        TickTerritories(elapsed); TickProfile.Lap("territories");
+        TickKingdoms(elapsed); // the holders' Kingdom Points, the oubliettes (KingdomGameplay.cs)
+        TickWorldEvents(elapsed); TickProfile.Lap("world events");
+        TickLiveWorld(elapsed); TickProfile.Lap("live world");
+        TickTeleportOrders(elapsed); // a place chosen in the host's Teleport window (TeleportGameplay.cs)
+        TickShopWindows(); // a shop window whose buyer walked away closes (ShopWindowGameplay.cs)
+        TickBenchWindows(); // so does a crafting bench whose crafter left its forge (CraftBenchWindow.cs)
+        TickCelebrations(); // a level's sparkles' end (CelebrationGameplay.cs)
+        TickTrades(); // a trade whose two have parted, died or left ends (TradeGameplay.cs)
+        TickMining(); // a finished swing at a mining stone gives its minerals (MiningGameplay.cs)
+        TickChopping(); // and a finished chop its wood (GatheringGameplay.cs)
+        TickTitlePages(elapsed); // logins whose title page has shown long enough get their character list (GameServer.TitleSeconds)
+        TickProfile.Lap("teleports, shards");
         if (elapsed >= _nextRegeneration)
         {
             _nextRegeneration = elapsed + 2;
@@ -667,11 +942,18 @@ internal sealed partial class GameServer
                 var character = client.Playing!;
                 var inCombat = client.Attacking || _world.Population.Actors.Values.Any(a => a.IsCreature && a.Health > 0 && a.Attacker == character.Id);
                 var health = character.Health; var vigor = character.Vigor;
-                character.Vigor = Math.Min(character.VigorCap, character.Vigor + (uint)SkillEffect.Modify(character.Effects, inCombat ? 0x3010Cu : 0x30107u, 5));
-                if (!inCombat) character.Health = Math.Min(character.HealthCap, character.Health + (uint)SkillEffect.Modify(character.Effects, 0x30106, 2));
+                // The game's own regeneration (5 vigor, 2 health a tick) on Kingsland's curve at the character's level, the
+                // fractions carried to the next tick: a rest takes as long as it always did, at every level.
+                var vigorBack = Math.Max(0, SkillEffect.Modify(character.Effects, inCombat ? 0x3010Cu : 0x30107u, 5));
+                character.Vigor = Math.Min(character.VigorCap, character.Vigor + KingslandScale.RegainVigor(ref client.VigorCarry, vigorBack));
+                // A Game Master's health comes back as many times faster as it is larger, so a rest takes as long as anyone's.
+                var regained = Math.Max(0, SkillEffect.Modify(character.Effects, 0x30106, 2)) * (character.GameMaster ? GameMasterRules.HealthFactor : 1);
+                if (!inCombat)
+                    character.Health = Math.Min(character.HealthCap, character.Health + KingslandScale.Regain(ref client.HealthCarry, regained, character.Level));
                 TickMeal(client, character, inCombat);
                 if (health != character.Health || vigor != character.Vigor) { Script2002.SendVitals(client, character); _positionsChanged = true; }
             }
+            TickProfile.Lap("regeneration");
         }
     }
 }

@@ -49,7 +49,31 @@ internal static class Shortcuts
                 try { File.Delete(file); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* left as it was */ }
         }
         finally { Marshal.FinalReleaseComObject(shell); }
+        Redraw(path);
         return path;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, EntryPoint = "SHChangeNotify")]
+    private static extern void NotifyPath(int happened, uint flags, string item, IntPtr other);
+
+    [DllImport("shell32.dll", EntryPoint = "SHChangeNotify")]
+    private static extern void NotifyAll(int happened, uint flags, IntPtr item, IntPtr other);
+
+    /// <summary>
+    /// Tells Explorer the shortcut and this program's icon have changed, so the desktop draws the insignia afresh (0.4.60).
+    /// A build replaces the program; a desktop that looked at the shortcut while that happened kept a blank page for it.
+    /// </summary>
+    private static void Redraw(string link)
+    {
+        const int UpdateItem = 0x2000, IconsChanged = 0x08000000;
+        const uint ByPath = 0x0005, NoWait = 0x3000;
+        try
+        {
+            NotifyPath(UpdateItem, ByPath | NoWait, ProgramPath, IntPtr.Zero);
+            NotifyPath(UpdateItem, ByPath | NoWait, link, IntPtr.Zero);
+            NotifyAll(IconsChanged, 0, IntPtr.Zero, IntPtr.Zero);
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { /* no shell to tell */ }
     }
 
     /// <summary>
@@ -91,10 +115,42 @@ internal static class Shortcuts
         var type = Type.GetTypeFromProgID("WScript.Shell");
         if (type is null || !Directory.Exists(Desktop)) return null;
         object shell = Activator.CreateInstance(type)!;
-        bool any;
-        try { any = Ours(shell).Any(); }
+        bool any; string? renamed = null;
+        var yours = new List<string>();
+        try
+        {
+            any = Ours(shell).Any();
+            // A shortcut of your own naming that starts this program ("MODAC2 v0.4.55 Build 83"): its version and build are
+            // brought up to date in its name; where it points, how it starts and its icon stay as you made them.
+            foreach (var file in Directory.EnumerateFiles(Desktop, "*.lnk").Where(f => !Path.GetFileName(f).StartsWith(AppInfo.Name, StringComparison.OrdinalIgnoreCase)).ToList())
+            {
+                if (!Starts(shell, file)) continue;
+                var name = Path.GetFileNameWithoutExtension(file);
+                var updated = System.Text.RegularExpressions.Regex.Replace(name, @"(?<=\b[vV]?)\d+\.\d+\.\d+", AppInfo.VersionNumber);
+                updated = System.Text.RegularExpressions.Regex.Replace(updated, @"(?i)(?<=\bbuild\s*)\d+", AppInfo.BuildNumber.ToString());
+                var target = Path.Combine(Desktop, updated + ".lnk");
+                if (updated == name || File.Exists(target)) { yours.Add(file); continue; }
+                try { File.Move(file, target); renamed = target; yours.Add(target); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { yours.Add(file); }
+            }
+        }
         finally { Marshal.FinalReleaseComObject(shell); }
-        return any ? CreatePlay() : null;
+        // Your own shortcut keeps its icon; Explorer is told to draw it afresh, as the program behind it was just replaced.
+        foreach (var file in yours) Redraw(file);
+        return any ? CreatePlay() : renamed;
+    }
+
+    /// <summary>Whether a shortcut starts this program (in this folder; earlier builds named it MODAC2.exe).</summary>
+    private static bool Starts(object shell, string file)
+    {
+        dynamic wsh = shell;
+        string target;
+        dynamic link = wsh.CreateShortcut(file);
+        try { target = (string)link.TargetPath; }
+        finally { Marshal.FinalReleaseComObject(link); }
+        var name = Path.GetFileName(target);
+        return string.Equals(Path.GetDirectoryName(target), Path.GetDirectoryName(ProgramPath), StringComparison.OrdinalIgnoreCase) &&
+               (name.Equals(Path.GetFileName(ProgramPath), StringComparison.OrdinalIgnoreCase) || name.Equals("MODAC2.exe", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>

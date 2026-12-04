@@ -65,7 +65,7 @@ internal sealed partial class GameServer
             // @glyph NAME (development aid): a glyph into the pack.
             var vault = words.Length > 1 ? glyphs.Find(words[1]).FirstOrDefault() : null;
             if (vault is null || glyphs.Template is null) { client.Send(Script2002.Chat("Use @glyph and a vault's name, e.g. @glyph Oriad.")); return true; }
-            if (character.Items.Count(i => i.Equipped == 0) >= 42) { client.Send(Script2002.Chat("Your backpack is full.")); return true; }
+            if (character.Items.Count(i => i.Equipped == 0) >= Backpack.Capacity) { client.Send(Script2002.Chat("Your backpack is full.")); return true; }
             var item = glyphs.Make(vault, NextCharacterItemId(character));
             item.TakeDefinitionFrom(glyphs.Template);
             character.Items.Add(item);

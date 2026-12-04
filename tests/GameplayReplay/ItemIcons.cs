@@ -8,6 +8,7 @@ namespace GameplayReplay;
 /// </summary>
 internal sealed class ItemIcons : IDisposable
 {
+    private const uint QuestionMark = 0x4100034B;
     private readonly DatReader _portal;
     private readonly Dictionary<uint, uint> _cache = new();
 
@@ -44,7 +45,10 @@ internal sealed class ItemIcons : IDisposable
             var (flags, entity, icon) = Wire.ItemWeenie(p);
             checkedCount++;
             var expected = For(entity);
-            if (expected == 0 || (flags & 0x10) == 0 || icon != expected) wrong++;
+            // Where the definition has only the game's question mark, the server lends a look-alike's picture (0.4.92, ItemIcons.cs):
+            // any other picture the installed data holds.
+            var lent = expected == QuestionMark && icon != QuestionMark && icon != 0 && _portal.contains(new DataId(icon));
+            if (expected == 0 || (flags & 0x10) == 0 || (icon != expected && !lent)) wrong++;
         }
         return (checkedCount, wrong);
     }

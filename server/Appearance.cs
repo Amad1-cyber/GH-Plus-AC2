@@ -2,6 +2,7 @@
 // The body table and VisualDesc layout follow Pyrealium (https://github.com/CrimsonMage/Pyrealium),
 // crates/pyrealium/src/appearance.rs, AGPL-3.0-only. See PYREALIUM-LICENSE.txt.
 using AC2RE.Definitions;
+using MODAC2.WorldCraft;
 
 namespace MODAC2.Server;
 
@@ -72,8 +73,21 @@ internal static class Appearance
 
     public static Body? Find(SpeciesType species, SexType sex) => Bodies.GetValueOrDefault((species, sex));
 
+    internal static bool IsHollowCrown(SavedItem item) =>
+        item.Authored && item.Entity == HollowCrownAsset.BaseEntity && item.Name == HollowCrownAsset.Name;
+
     /// <summary>VisualDesc with parent, scale and per-record appearance values (pack flags 0x122).</summary>
-    public static byte[] VisualDesc(SavedCharacter character)
+    /// <summary>The Hollow Crown's records the Remastery copies add (HollowCrownAsset; tools/Remaster/HollowCrown.cs): its six
+    /// worn looks, their meshes, and its material, modifier, texture and surface. A game asking for one of them lacks them all.</summary>
+    public static bool IsCrownRecord(uint id) =>
+        id is >= HollowCrownAsset.FirstAppearance and <= HollowCrownAsset.FirstAppearance + 5 or >= 0x0608C100 and <= 0x0608C105 or
+            0x3108C100 or 0x3008C100 or 0x4008C100 or 0x4110C100;
+
+    public static byte[] VisualDesc(SavedCharacter character) => VisualDesc(character, crown: true);
+
+    /// <summary>The body as the game draws it; <paramref name="crown"/> false leaves the Hollow Crown's look out (a game without its
+    /// records cannot draw the character with it: the selection screen showed a square, 30 November).</summary>
+    public static byte[] VisualDesc(SavedCharacter character, bool crown)
     {
         var body = Find(character.Species, character.Sex)
                    ?? throw new InvalidDataException($"No body records for {character.Species} {character.Sex}.");
@@ -100,7 +114,31 @@ internal static class Appearance
             Record(aspect)[ClothingWorn] = (covered & Apparel.StarterSlot(physique)) != 0 ? 0 : 1;
         }
         foreach (var item in worn)
-            Record(item.Worn![key])[ClothingWorn] = 1;
+        {
+            var look = Record(item.Worn![key]);
+            look[ClothingWorn] = 1;
+            // The armoury's pieces (0.4.77): their palette's entries nearest the catalog's colours (primary, secondary, trim).
+            if (GameServer.WornTint(item, item.Worn[key]) is { } tints)
+                foreach (var (tintKey, intensity) in tints) look[tintKey] = intensity;
+            // Its own colour, always sent (your "solve all armors to not blend in with the clothing stock clothes colors", 0.4.74).
+            // A worn look sent without one took a colour from the body's other clothes: in the real game (30 November) the Hard
+            // Leather Greaves were drawn red like the starter pantaloons, the jacket's sleeves like the tunic's. 0 selects the
+            // first colour of the piece's own palette ("zero selects the first DAT color, not an absent modifier": Pyrealium, which
+            // sends each worn piece's rolled tint this way). The starting kit's cloth clothes keep the colours chosen at creation.
+            if (!look.ContainsKey(ClothingColor))
+                look[ClothingColor] = GameServer.KitClothColour(item.Entity) is { } physique && Slider(physique) is { } chosen
+                    ? Math.Clamp(chosen, 0, 1) : 0;
+        }
+        // The crown's look is a helmet's: worn on the head only (0.4.72; worn on a finger it showed one too), and only for a game
+        // that has its records.
+        var crownLook = HollowCrownAsset.AppearanceFor(key);
+        if (crown && crownLook != 0 && character.Items.Any(item => item.Equipped == 0x1 && IsHollowCrown(item)))
+            Record(crownLook)[ClothingWorn] = 1;
+        // The armoury's headpieces (0.4.77): their own records in the Remastery copies (tools/Remaster/Headgear.cs), fitted to this
+        // body's head, under the same rule as the crown.
+        if (crown && character.Items.FirstOrDefault(item => item.Equipped == 0x1 && item.Worn is not { Count: > 0 }) is { } headpiece &&
+            GameServer.ArmouryOf(headpiece) is { HeadIndex: >= 0 } armoury && MODAC2.WorldCraft.ArmouryCatalog.AppearanceFor(armoury, key) is var headLook and not 0)
+            Record(headLook)[ClothingWorn] = 1;
 
         var build = Math.Clamp(Slider(PhysiqueType.Build) ?? 1, 0.5f, 1.5f);
         var height = Math.Clamp(Slider(PhysiqueType.Height) ?? 1, 0.5f, 1.5f);
@@ -134,4 +172,31 @@ internal static class Appearance
 
     private static IEnumerable<KeyValuePair<uint, T>> BucketOrder<T>(Dictionary<uint, T> table) =>
         table.OrderBy(p => p.Key % 47).ThenBy(p => p.Key);
+
+    /// <summary>
+    /// An item's VisualDesc with global appearance values (pack flags 0x102: the visual, then the part group and the tables, as the
+    /// body's own 0x122 lays them out without its scale): the armoury's swords' and shields' metal and glow (0.4.77).
+    /// </summary>
+    internal static byte[] ItemVisualDesc(uint visual, Dictionary<uint, Dictionary<uint, float>> tables)
+    {
+        var buffer = new MemoryStream();
+        using var data = new BinaryWriter(buffer);
+        data.Write(0x102u);
+        data.Write(visual);
+        data.Write(0x21u); // part group: whole tree
+        data.Write(0x40000002u);
+        data.Write(TableHeader(tables.Count));
+        foreach (var (table, values) in BucketOrder(tables))
+        {
+            data.Write(table);
+            data.Write(TableHeader(values.Count));
+            foreach (var (key, value) in BucketOrder(values))
+            {
+                data.Write(key);
+                data.Write(value);
+            }
+        }
+        data.Flush();
+        return buffer.ToArray();
+    }
 }

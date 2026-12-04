@@ -38,6 +38,7 @@ internal static class QuestsScenario
         }
         void Use(ulong thing) { c.Collect(2.1); c.Drain(); c.Script(Wire.UseRequest, Wire.UseObject(thing, id.id)); } // one use per 2 s
         string refusal = "";
+        var died = false; // a death in a fight (see the warden's, below)
         bool Defeat(ulong creature, string name)
         {
             var until = DateTime.UtcNow.AddSeconds(60);
@@ -49,7 +50,7 @@ internal static class QuestsScenario
                 c.WaitFor(() => Told($"You defeated {name}") || Told("Select a living enemy") || Told("out of range") || Told("You have died"), (until - DateTime.UtcNow).TotalSeconds);
                 if (Told($"You defeated {name}")) { c.Script(Wire.LeaveCombatRequest, []); return true; }
                 refusal = Chats().LastOrDefault() ?? "";
-                if (Told("You have died")) break;
+                if (Told("You have died")) { died = true; break; }
                 c.Collect(1.0);
             }
             c.Script(Wire.LeaveCombatRequest, []);
@@ -67,7 +68,9 @@ internal static class QuestsScenario
         Use(thorsten);
         Check(c.WaitFor(() => Told("Mandibles for the Mason: 0/4 Cutter Beetle Mandibles collected."), 3), "asked again, he counts the mandibles in the pack (none yet)");
         var picked = 0; var kills = 0; var refused = 0;
-        for (var attempt = 0; attempt < 16 && picked < 4; attempt++)
+        // The collect quest intentionally uses a 75% drop chance. Allow enough kills for the
+        // replay to validate pickup/turn-in rather than fail because one short run rolled low.
+        for (var attempt = 0; attempt < 48 && picked < 4; attempt++)
         {
             c.Drain(); Say("@hunt Cutter Beetle");
             if (!c.WaitFor(() => Told("Hunting grounds: Cutter Beetle"), 4)) continue;
@@ -123,6 +126,9 @@ internal static class QuestsScenario
         }
         Check(wardenDown, "down in the Sunken Cellars, the Elder Carrion Shreth (its warden) is defeated and the quest says so" +
                           (wardenDown ? "" : $" (last: {refusal})"));
+        // With MODAC2_CLASSIC_START=1 (how the replays are meant to run) this fight is won. A rolled character (without it) can lose it: its weapon hits for 2-3 against the warden's
+        // 188 health, which takes longer than the warden needs to kill it. Resurrect then, so that the quests after it are still tried (and the warden check says so).
+        if (died) { c.Drain(); c.Script(Wire.ResurrectRequest, []); c.Collect(3.0); died = false; }
         c.Drain(); Say("@crit normal"); c.Collect(0.5);
         master = GoTo("Shi Kenarea");
         Use(master);
@@ -132,9 +138,18 @@ internal static class QuestsScenario
         // ---- a kingdom quest --------------------------------------------------------------------------------------------------
         var maera = GoTo("Maera Torvaeya");
         Check(maera != 0, "@goto finds Maera Torvaeya");
-        Use(maera);
-        Check(c.WaitFor(() => Told("For the Kingdoms' Peace is for those who have pledged to a kingdom (@kingdom)."), 3),
-            $"without a kingdom, her quest is refused ({First("Peace")})");
+        // Maera also gives the wiki's Eradicate the Skyport Controllers (level 46, for the Wilds of Knorr), which a level 50 takes at once: whatever else she gives is taken first, so that what is left
+        // to her is the kingdom quest. (Like Teltawa below, a giver of the game's own quests may have more work from the wiki.)
+        var maeraExtras = new HashSet<string>();
+        for (var offerIndex = 0; offerIndex < 4; offerIndex++)
+        {
+            Use(maera);
+            if (c.WaitFor(() => Told("For the Kingdoms' Peace is for those who have pledged to a kingdom (@kingdom)."), 3)) break;
+            var taken = Regex.Match(First("accepted:"), @"^(?:Hunt|Quest) accepted: (?<title>[^.]+)\.");
+            if (taken.Success) maeraExtras.Add(taken.Groups["title"].Value);
+        }
+        Check(Told("For the Kingdoms' Peace is for those who have pledged to a kingdom (@kingdom)."),
+            $"without a kingdom, her quest is refused ({First("Peace")}; she also gave {maeraExtras.Count}: {string.Join(" | ", maeraExtras)})");
         c.Drain(); Say("@kingdom");
         c.WaitFor(() => Told("You are pledged to no kingdom."), 3);
         var stone = Regex.Match(First("You are pledged to no kingdom."), @"(Order of Dereth|Shadow|Dominion): (?<stone>[^,]+), ");
@@ -142,6 +157,7 @@ internal static class QuestsScenario
         {
             c.Drain(); Say("@goto " + stone.Groups["stone"].Value.Trim());
             c.WaitFor(() => Told("You travel to"), 4); c.Collect(3.5);
+            c.Drain(); Say($"@xp {MODAC2.Server.PlayerProgression.ForNumber(10).Experience}"); c.WaitFor(() => Told("You reached level"), 3); c.Collect(0.5); // level 10 to join a kingdom (0.4.93)
             c.Drain(); Say("@pledge");
             c.WaitFor(() => Told("You pledge yourself to the"), 3);
         }
@@ -172,44 +188,16 @@ internal static class QuestsScenario
         Check(Told("Beetles at the Door: 0/6 creatures defeated.") && Told("Into the Sunken Cellars: 0/8 creatures defeated.") && !Told("accepted:"),
             $"after accepting any additional work, Teltawa reports progress on both original hunts ({string.Join(" | ", Chats())})");
         c.Drain(); Say("@quests");
-        Check(c.WaitFor(() => Told($"You are on {3 + extraQuests.Count} quests (of 12 at most):") && Told("Beetles at the Door: 0/6") && Told("Into the Sunken Cellars: 0/8") &&
-                              Told("For the Kingdoms' Peace: 0/5") && extraQuests.All(q => Told(q)), 3), $"@quests lists the original hunts and every additional quest ({First("You are on")})");
+        Check(c.WaitFor(() => Told($"You are on {3 + extraQuests.Count + maeraExtras.Count} quests (of 12 at most):") && Told("Beetles at the Door: 0/6") && Told("Into the Sunken Cellars: 0/8") &&
+                              Told("For the Kingdoms' Peace: 0/5") && extraQuests.All(q => Told(q)) && maeraExtras.All(q => Told(q)), 3),
+            $"@quests lists the original hunts and every additional quest ({string.Join(" | ", Chats())})");
         c.Drain(); Say("@quests abandon Beetles");
         Check(c.WaitFor(() => Told("You give up Beetles at the Door."), 3), $"@quests abandon gives one up ({First("give up")})");
         Use(teltawa);
         Check(c.WaitFor(() => Told("Hunt accepted: Beetles at the Door."), 3), $"and Teltawa gives it again ({First("accepted")})");
 
-        // ---- your quest (0.4.39): Mijeeko in Arwic, three Drudge Outcasts outside it, the Hollow Crown ------------------------
-        var mijeeko = GoTo("Mijeeko");
-        Check(mijeeko != 0, "@goto finds Mijeeko, in Arwic since update 1");
-        Use(mijeeko);
-        Check(c.WaitFor(() => Told("Hunt accepted: Drudge Spellcurr. Three Drudge Outcasts have made camp"), 3), $"double-clicked, Mijeeko gives Drudge Spellcurr ({First("Drudge Spellcurr")})");
-        var drudges = 0;
-        for (var attempt = 0; attempt < 8 && drudges < 3; attempt++)
-        {
-            c.Drain(); Say("@hunt Drudge Outcast");
-            if (!c.WaitFor(() => Told("Hunting grounds: Drudge Outcast"), 4)) continue;
-            var drudge = ObjectIn(First("Hunting grounds:"));
-            c.Collect(1.0);
-            if (drudge != 0 && Defeat(drudge, "Drudge Outcast") && c.WaitFor(() => Told($"Drudge Spellcurr: {drudges + 1}/3 creatures defeated."), 3)) drudges++;
-        }
-        Check(drudges == 3, $"three Drudge Outcasts defeated, each counted ({drudges}/3)" + (drudges == 3 ? "" : $" (last: {refusal})"));
-        mijeeko = GoTo("Mijeeko");
-        Use(mijeeko);
-        Check(c.WaitFor(() => Told("Hunt complete: Drudge Spellcurr.") && First("Hunt complete: Drudge Spellcurr.").EndsWith(" and Hollow Crown.", StringComparison.Ordinal), 3),
-            $"handed in to Mijeeko: experience and the Hollow Crown ({First("Hunt complete: Drudge Spellcurr")})");
-        c.Collect(0.5);
-        var crown = Wire.CreatedIds(c.Inbox, 0x8180).LastOrDefault();
-        if (crown == 0) crown = Wire.CreatedIds(c.Transcript, 0x8180).LastOrDefault();
-        c.Collect(2.1); c.Drain(); c.Script(Wire.ExamineRequestFunction, Wire.ExamineRequest(crown));
-        c.WaitFor(() => Wire.ExamineProfiles(c.Inbox).Any(), 3);
-        var crownText = string.Join(" | ", Wire.ExamineProfiles(c.Inbox).FirstOrDefault().Texts ?? []);
-        Check(crownText.Contains("Welcome to Kingsland.") && crownText.Contains("Defense 2.") && crownText.Contains("Receive 5% bonus experience when worn."),
-            $"examined, it reads \"Welcome to Kingsland.\", defense 2 and 5% bonus experience when worn ({crownText})");
-        Use(crown); // double-click: worn on the head (an earring's slot; it has no look of its own)
-        Check(c.WaitFor(() => Told("Equipped Hollow Crown."), 3), $"double-clicked, the Hollow Crown is worn ({First("Equipped") ?? First("Hollow Crown")})");
-        Use(mijeeko);
-        Check(c.WaitFor(() => Told("You have done Drudge Spellcurr; it is given once."), 3), $"and Mijeeko gives it only once ({First("Drudge Spellcurr")})");
+        // ---- Mijeeko and her Drudge Spellcurr are gone (0.4.94, your "remove Mijooki"; she stood beside the Arwic Explorer from update 1) ------------------------
+        Check(GoTo("Mijeeko") == 0 && !Told("Hunt accepted: Drudge Spellcurr"), "@goto finds no Mijeeko: she and her Drudge Spellcurr are no longer in Arwic");
 
         // ---- one of Asheron's Call 2's own quests (0.4.34): its name and journal from the game's data --------------------------
         c.Drain(); Say("@quests retail Armoredillo");
@@ -240,6 +228,13 @@ internal static class QuestsScenario
             }
             Check(counted, "a Sandy Armoredillo defeated counts for it (1/10)" + (counted ? "" : $" (last: {refusal})"));
         }
+
+        // ---- Wasp Bane (0.5.3): the one retail hunt whose creatures the 2002 world does not place (green wasps) is offered with a
+        // stand-in kin sharing their name, said in its title, by a townsperson.
+        c.Drain(); Say("@quests retail Wasp Bane");
+        c.WaitFor(() => Told("Wasp Bane (in Kingsland: "), 3);
+        var wasp = Regex.Match(First("Wasp Bane (in Kingsland: "), @"^Wasp Bane \(in Kingsland: (?<kin>[^)]*Wasps?)\) \(level (?<level>\d+)\): (?<giver>[^,]+), (?<town>[^.]+)\.$");
+        Check(wasp.Success, $"Wasp Bane is offered with a wasp kin standing in for its green wasps, by someone living in a town ({First("Wasp Bane")})");
 
         // ---- an escort (0.4.52) ---------------------------------------------------------------------------------------------
         // Wenna Thistlebrook, at the edge of Arwic, asks to be walked to the slope beside the Arwic Explorer (update 1). She follows

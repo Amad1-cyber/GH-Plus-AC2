@@ -56,7 +56,7 @@ internal readonly record struct EquipmentRequest(bool Equip, ulong Owner, ulong 
             var slot = fields[6];
             var bagIndex = equip ? fields[17] : fields[5];
             if (item == 0 || owner == 0 || item == owner || slot == 0 || (slot & (slot - 1)) != 0 ||
-                (equip && bagIndex >= 42) || (!equip && bagIndex > int.MaxValue)) return false;
+                (equip && bagIndex >= Backpack.Capacity) || (!equip && bagIndex > int.MaxValue)) return false;
             // Ordinals, booleans and action state are supplied by the real client, rather than a single test fixture.
             // Only the authorized owner/item/slot/index drive server changes; unrelated fields cannot change another item.
             request = new EquipmentRequest(equip, owner, item, slot, bagIndex);
@@ -116,14 +116,32 @@ internal sealed partial class GameServer
                 return false;
             }
             // Clothing and armour must have a look for this body: the 2002 data has Human boots and Tumerok moccasins.
-            // An earring, or an authored piece built on one (the Hollow Crown), has no worn look at all: the game's own data puts
-            // it in the head slot, so it is worn there without changing the body (0.4.39). Other look-less pieces stay refused.
-            var lookless = request.Slot == 0x1 && item.Worn is not { Count: > 0 };
+            // The native earring can fill the head slot without a worn table. The Hollow Crown supplies its own look, as do the
+            // armoury's headpieces (the Remastery records); its shoulderwear on the back counts for armour, but is not drawn.
+            var armoury = ArmouryOf(item);
+            var lookless = item.Worn is not { Count: > 0 } && (request.Slot == 0x1 || armoury is { Piece: MODAC2.WorldCraft.ArmouryPiece.Shoulders });
+            if (armoury is not null && !armoury.Bodies.Contains(Apparel.Key(character.Species, character.Sex)))
+            {
+                client.Send(Script2002.Chat($"{item.Name} is made for Human men and women only."));
+                return false;
+            }
             if (Apparel.IsBody(request.Slot) && !lookless && item.Worn?.ContainsKey(Apparel.Key(character.Species, character.Sex)) != true)
             {
                 client.Send(Script2002.Chat(item.Worn is { Count: > 0 } worn
                     ? $"{item.Name} can only be worn by {Apparel.Wearers(worn)}."
                     : $"{item.Name} has no worn look in the installed game data, so it cannot be worn."));
+                return false;
+            }
+            if (request.Slot == 0x80 && IsShield(item) &&
+                !ShieldWeapon(character.Items.FirstOrDefault(other => other.Equipped == 0x40)))
+            {
+                client.Send(Script2002.Chat("Equip a one-handed weapon before equipping a shield."));
+                return false;
+            }
+            if (request.Slot == 0x40 && character.Items.Any(other => other.Equipped == 0x80 && IsShield(other)) &&
+                !ShieldWeapon(item))
+            {
+                client.Send(Script2002.Chat("Take off your shield before equipping that item."));
                 return false;
             }
             // What the item keeps free (a robe, the legs) and what keeps this slot free; the item in the slot itself is swapped.
@@ -148,9 +166,14 @@ internal sealed partial class GameServer
         else
         {
             var bagCount = character.Items.Count(candidate => candidate.Equipped == 0);
-            if (item.Equipped != request.Slot || request.BagIndex > bagCount || bagCount >= 42)
+            if (item.Equipped != request.Slot || request.BagIndex > bagCount || bagCount >= Backpack.Capacity)
             {
                 client.Send(Script2002.Chat("That item is not equipped in the requested slot."));
+                return false;
+            }
+            if (request.Slot == 0x40 && character.Items.Any(other => other.Equipped == 0x80 && IsShield(other)))
+            {
+                client.Send(Script2002.Chat("Take off your shield before unequipping your weapon."));
                 return false;
             }
             item.Equipped = 0;
@@ -168,11 +191,19 @@ internal sealed partial class GameServer
         client.Send(Script2002.Chat(message, 8));
         if (Apparel.IsHand(request.Slot)) SetCombat(client, client.Attacking);
         // Worn clothing shows on the body, which the game does not redraw by itself.
-        else if (Apparel.IsBody(request.Slot)) SendBodyAppearance(client);
+        else if (Apparel.IsBody(request.Slot) || changed.Any(Appearance.IsHollowCrown)) SendBodyAppearance(client);
         Log.Info($"{character.Name}: {message} (equip style {client.EquipStyle}, slot 0x{request.Slot:X}, pack position {request.BagIndex}, " +
-                 string.Join(", ", changed.Select(c => $"{c.Name} now {(c.Equipped == 0 ? "in the pack" : "worn")}, lifetime {c.InstanceFor(character)}")) + ").");
+                 string.Join(", ", changed.Select(c => $"{c.Name} now {(c.Equipped == 0 ? "in the pack" : "worn")}, lifetime {c.InstanceFor(character)}")) + ")" +
+                 // Where each held item hangs (Script2002.HoldingLocation: 1 the right hand, 2 the left), for the real-game check.
+                 (Apparel.IsHand(request.Slot) ? "; held: " + string.Join(", ", character.Items.Where(i => Apparel.IsHand(i.Equipped)).Select(i => $"{i.Name} at location {i.HeldAt}")) : "") + ".");
         return true;
     }
+
+    private static bool IsShield(SavedItem item) =>
+        (item.Implement & (uint)ImplementType.Shield) != 0 || item.Implement == 0 && ArmourRule.IsShield(item.Name);
+
+    private static bool ShieldWeapon(SavedItem? item) =>
+        item is not null && OneHandMelee(item) && (item.Precluded & 0x80) == 0;
 
     /// <summary>
     /// Gives every item its native name from the game data and repairs a saved name that is still a template
@@ -186,20 +217,32 @@ internal sealed partial class GameServer
             item.Instance = 0; // a new world entry starts every item's lifetime stamp afresh
             // Glyphs and quest items are Kingsland's own, drawn as the Runic Talisman since 0.4.40 (the old Test Glyph's class hung
             // the game's loot window): never worn, their literal names shown.
-            if (item.Quest != 0 || item.Entity == VaultGlyphs.LegacyGlyphEntity || VaultGlyphs.IsGlyph(item) || IsDeathSigil(item))
+            if (item.Quest != 0 || item.Entity == VaultGlyphs.LegacyGlyphEntity || VaultGlyphs.IsGlyph(item) || IsDeathSigil(item) || IsManual(item))
             {
                 if (_world.Population.Glyphs.Template is { } jewel) { item.Entity = VaultGlyphs.GlyphEntity; item.Visual = jewel.Visual; item.Icon = jewel.Icon; }
                 item.Mask = 0; item.Authored = true; item.NativeName = null;
+                if (IsManual(item)) { item.Icon = ManualIcon; item.CraftTrait = 0; } // the Beginner's Manual keeps its parchment (ManualGameplay.cs)
                 continue;
             }
             if (!_world.Population.ItemTemplates.TryGetValue(item.Entity, out var template)) continue;
+            // One of the armoury's pieces (0.4.77) takes its own fitted definition, not its base item's, and the catalog's words,
+            // armour and slot as they are now.
+            if (ArmouryOf(item) is { } armoury && _world.Population.ItemTemplates.TryGetValue(armoury.Template, out var fitted))
+            {
+                template = fitted;
+                item.Mask = fitted.Mask; item.Text = fitted.Text; item.ArmourOverride = fitted.ArmourOverride;
+            }
             var nativeName = item.NativeName;
             item.TakeDefinitionFrom(template);
             item.NativeName = nativeName ?? template.NativeName;
             item.Quantity = Math.Clamp(item.Quantity, 1, CraftCatalog.MaximumStack);
             item.CraftQuality = Math.Clamp(item.CraftQuality, 0, 3); item.LootGrade = Math.Clamp(item.LootGrade, 0, TreasureCatalog.MaximumGrade);
+            if (item.Property is { } property && (property.Stat is not (0x40258 or 0x40259 or 0x40261 or 0x40262) || !float.IsFinite(property.Percent)))
+                item.Property = null; // a retail property Kingsland does not apply (RetailItemProperties)
             if (item.CraftedRecipe != 0 || item.Authored) item.NativeName = null;
             if (item.Name.Trim().Length == 0 || item.Name.Contains("{{")) item.Name = template.Name;
+            // Kingsland's own items keep their own icon (ConsumableGameplay._ownIcons), not their shared definition's.
+            if (item.Authored && _ownIcons.TryGetValue(item.Name, out var own)) item.Icon = own;
         }
     }
 
@@ -244,6 +287,20 @@ internal sealed partial class GameServer
         var style = owner.EquipStyle;
         var scripted = style is 'D' or 'E';
         var order = style is 'A' or 'D' or 'E' ? Enumerable.Reverse(changed).ToList() : changed;
+        var movedItems = Apparel.IsHand(slot)
+            ? character.Items.Where(i => Apparel.IsHand(i.Equipped) && !changed.Contains(i) && i.HeldAt != 0 &&
+                                             Script2002.HoldingLocation(character, i) != i.HeldAt).ToArray()
+            : [];
+
+        void SendHeldMove(SavedItem item, RawMessage message)
+        {
+            owner.Send(message);
+            foreach (var observer in _clients.Values.Where(o => o != owner && o.Visible.Contains(item.Id))) observer.Send(message);
+        }
+
+        // Release the old anchor before a newly equipped item can take it. The item keeps its inventory slot and lifetime.
+        foreach (var item in movedItems) SendHeldMove(item, Script2002.DeParent(character, item));
+
         // Styles 'D' and 'E': where the weapon that left the hand was put in the game's pack list, once it has been told.
         uint? insertedAt = null;
         foreach (var item in order)
@@ -284,5 +341,6 @@ internal sealed partial class GameServer
                 if (worn && observer.Visible.Add(item.Id)) observer.Send(Script2002.Item(character, item));
             }
         }
+        foreach (var item in movedItems) SendHeldMove(item, Script2002.Parent(character, item));
     }
 }

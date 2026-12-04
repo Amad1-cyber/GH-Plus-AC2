@@ -99,7 +99,7 @@ internal sealed class PlayerVault
             return TunnelLink.OpenEdition ? "World link: paste the whole link your host gave you (wss://…/b#code)." : "The world's link is not usable (wss://…/b#code).";
         if (!TunnelLink.IsAllowedWorld(parsed))
             return TunnelLink.OpenEdition ? "World link: only encrypted links (wss:// or https://) are accepted."
-                                          : $"This program joins only Kingsland at {TunnelLink.SiteHost}, over an encrypted connection.";
+                                          : $"Encrypted sign-in uses Kingsland at {TunnelLink.SiteHost}. Use Direct Servers for an IP address.";
         endpoint = parsed;
         return null;
     }
@@ -163,6 +163,22 @@ internal sealed class PlayerVault
         var salt = RandomNumberGenerator.GetBytes(16);
         Current!.Salt = Convert.ToBase64String(salt);
         Current.Sealed = Seal(secret, newPin, salt);
+        Save();
+    }
+
+    /// <summary>
+    /// After the world changed the account's password (account grade 3): the saved sign-in holds the new password from now on, sealed with the same PIN
+    /// again (the world's link stays). Throws like <see cref="Unlock"/> for a wrong PIN, and <see cref="ArgumentException"/> for a password the Player does not accept.
+    /// </summary>
+    public void ReplacePassword(string pin, string newPassword)
+    {
+        var profile = Current ?? throw new InvalidOperationException("There is no saved sign-in.");
+        if (CheckPassword(newPassword, profile.Account) is { } problem) throw new ArgumentException(problem);
+        var secret = Unlock(pin);
+        var salt = RandomNumberGenerator.GetBytes(16);
+        var sealedSecret = Seal(secret with { Password = newPassword }, pin, salt); // made before anything is changed: a failure leaves the old sign-in as it was
+        profile.Salt = Convert.ToBase64String(salt);
+        profile.Sealed = sealedSecret;
         Save();
     }
 

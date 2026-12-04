@@ -238,7 +238,7 @@ internal static class EquipmentScenario
         {
             ("garbage", Wire.EquipRequest, new byte[100]),
             ("a slot that is not a single bit", Wire.EquipRequest, Wire.EquipmentRequest(true, idA.id, staff.Id, 0xC0, (uint)staffIndex)),
-            ("a bag position beyond the pack", Wire.EquipRequest, Wire.EquipmentRequest(true, idA.id, staff.Id, Main, 42)),
+            ("a bag position beyond the pack", Wire.EquipRequest, Wire.EquipmentRequest(true, idA.id, staff.Id, Main, (uint)MODAC2.Server.Backpack.Capacity)),
             ("a truncated request", Wire.UnequipRequest, Wire.EquipmentRequest(false, idA.id, sword.Id, Main, 1)[..120]),
         };
         foreach (var (what, function, request) in unreadable)
@@ -299,9 +299,15 @@ internal static class EquipmentScenario
         Settle(0.4);
         GameKeepsUp(packBefore, "equipping the off hand");
         var offParent = Wire.Parentings(a.Inbox).ToList();
-        Check(offParent.Count == 1 && offParent[0].Attach && offParent[0].Item == sword.Id && offParent[0].WellFormed &&
-              offParent[0].Location != 0 && offParent[0].Location != swapParents.LastOrDefault().Location,
-            $"the off-hand sword's model goes to the off hand's holding location, not the main hand's (location {offParent.FirstOrDefault().Location})");
+        var swordPut = offParent.Where(p => p.Item == sword.Id).ToList(); var bowMoved = offParent.Where(p => p.Item == bow.Id).ToList();
+        // 0.4.66 (your "solve shield and weapons to be individual and not glued to each other"): the two hands never share a place.
+        // The off-hand sword goes to the left hand (its secondary location); the bow, which the data holds at the left hand too (its
+        // primary), moves to the right, for A and for B, who sees it.
+        Check(offParent.Select(p => (p.Item, p.Attach)).SequenceEqual([(bow.Id, false), (sword.Id, true), (bow.Id, true)]) &&
+              offParent.All(p => p.WellFormed) && swordPut[0].Location == 2 && bowMoved[1].Location == 1 &&
+              Wire.Parentings(b.Inbox).Where(p => p.Item == bow.Id).Select(p => (p.Attach, p.Location)).SequenceEqual([(false, 0u), (true, 1u)]),
+            $"the off-hand sword's model goes to the left hand (location {swordPut.FirstOrDefault().Location}) and the bow, held at the left hand " +
+            $"by the data too, releases the left anchor before being moved to the right (location {bowMoved.LastOrDefault().Location}) for both players");
         Check(Item(sword.Id).Equipped == Off && Item(bow.Id).Equipped == Main, $"saved: both hands are filled ({Describe(ReadItems(dataPath, "Equipa"))})");
         Check(ItemsOf(b.Inbox, idA).ToHashSet().SetEquals([sword.Id]), "B is shown the off-hand item as well");
 
@@ -553,6 +559,44 @@ internal static class EquipmentScenario
             else Check(false, "the leather boots are put in A's pack (development aid)");
         }
         else Note("the installed game's worn tables could not be read, so clothing is not checked");
+
+        // Shield placement and restrictions use the real item definitions.
+        if (Granted(0x47000FFA) is { } shield)
+        {
+            a.Drain();
+            a.Script(Wire.UnequipRequest, Wire.EquipmentRequest(false, idA.id, sword.Id, Off, (uint)Bag().Count));
+            Check(WaitBoth(() => Item(sword.Id).Equipped == 0, 3), "the off-hand sword can be put away");
+            a.Drain();
+            a.Script(Wire.UnequipRequest, Wire.EquipmentRequest(false, idA.id, staff.Id, Main, (uint)Bag().Count));
+            Check(WaitBoth(() => Item(staff.Id).Equipped == 0, 3), "the main hand can be emptied");
+            Refused("a shield without a weapon", Wire.EquipRequest,
+                Wire.EquipmentRequest(true, idA.id, shield.Id, Off, (uint)Bag().FindIndex(i => i.Id == shield.Id)),
+                "Equip a one-handed weapon before equipping a shield.", Wire.EquipReply);
+            a.Drain();
+            a.Script(Wire.EquipRequest, Wire.EquipmentRequest(true, idA.id, sword.Id, Main, (uint)Bag().FindIndex(i => i.Id == sword.Id)));
+            Check(WaitBoth(() => Item(sword.Id).Equipped == Main, 3), "a one-handed sword equips in the main hand");
+            a.Drain(); b.Drain();
+            a.Script(Wire.UseRequest, Wire.UseObject(shield.Id, idA.id));
+            a.Script(Wire.UseRequest, Wire.UseObject(shield.Id, idA.id));
+            Check(WaitBoth(() => Wire.Chats(a.Inbox).Contains($"Equipped {shield.Name}."), 3), "using a shield equips it with the sword");
+            Settle(0.3);
+            Check(Item(shield.Id).Equipped == Off && Item(sword.Id).Equipped == Main &&
+                  Wire.Parentings(a.Inbox).Any(p => p.Item == shield.Id && p.Attach && p.Location == 2),
+                "a rapid repeated use does not undo the shield; the sword and shield remain in separate hands");
+            Refused("removing the weapon while a shield is worn", Wire.UnequipRequest,
+                Wire.EquipmentRequest(false, idA.id, sword.Id, Main, (uint)Bag().Count),
+                "Take off your shield before unequipping your weapon.", Wire.UnequipReply);
+            Refused("replacing the sword with a two-handed staff", Wire.EquipRequest,
+                Wire.EquipmentRequest(true, idA.id, staff.Id, Main, (uint)Bag().FindIndex(i => i.Id == staff.Id)),
+                "Take off your shield before equipping that item.", Wire.EquipReply);
+            a.Drain();
+            a.Script(Wire.UseRequest, Wire.UseObject(shield.Id, idA.id));
+            Check(WaitBoth(() => Item(shield.Id).Equipped == 0, 3), "a later intentional use can still remove the shield");
+            a.Drain();
+            a.Script(Wire.UseRequest, Wire.UseObject(shield.Id, idA.id));
+            Check(WaitBoth(() => Item(shield.Id).Equipped == Off, 3), "the shield can be equipped again");
+        }
+        else Check(false, "the Hide Shield can be added to the pack");
 
         // ---- leaving and coming back ---------------------------------------------------------------------
         var worn = ReadItems(dataPath, "Equipa").Where(i => i.Equipped != 0).Select(i => (i.Id, i.Equipped)).OrderBy(x => x.Id).ToList();

@@ -14,7 +14,7 @@ internal static class SocialScenario
         using var r = new AC2Reader(new MemoryStream(bytes));
         if (r.ReadUInt32() != 5) throw new InvalidDataException("No graph.");
         var count = r.ReadUInt32();
-        if (count is 0 or > 32) throw new InvalidDataException("Graph size.");
+        if (count is 0 or > 128) throw new InvalidDataException("Graph size.");
         for (uint i = 1; i <= count; i++) if (r.ReadUInt32() != i) throw new InvalidDataException("Graph identity.");
         var objects = new List<Heap>();
         for (var i = 0; i < count; i++)
@@ -29,6 +29,12 @@ internal static class SocialScenario
                 var entries = r.ReadUInt16(); var capacity = r.ReadUInt16();
                 if (entries is 0 or > 9 || capacity < entries) throw new InvalidDataException("Member table.");
                 words = [entries, capacity, .. Enumerable.Range(0, entries * 3).Select(_ => r.ReadUInt32())];
+            }
+            else if (kind == 0xFFFF0065)
+            {
+                var entries = r.ReadUInt32();
+                if (entries > 50) throw new InvalidDataException("Roster size.");
+                words = [entries, .. Enumerable.Range(0, (int)entries).Select(_ => r.ReadUInt32())];
             }
             else if (kind == 0xFFFF006A) text = new AC2RE.Definitions.StringInfo(r).literalValue;
             else if (kind == 0xFFFF0076) text = new WPString(r).contents;
@@ -106,11 +112,81 @@ internal static class SocialScenario
         Check(HasCall(QueryTarget(idA.id), Profile), "an explicit self-profile query is answered");
         Check(HasCall(QueryTarget(idB.id), Profile), "a visible other player's unaffiliated profile can be queried");
         m = QueryTarget(ulong.MaxValue);
-        Check(Chat(m, "not available") && !HasCall(m, Profile), "an invalid identity cannot query a profile");
+        Check(Chat(m, "not available") && HasCall(m, Profile) && Read(m, Profile).Count == 1,
+            "an invalid identity restores the player's own panel and clears the waiting state");
         m = QueryTarget(0x81400000DEADBEEF);
-        Check(Chat(m, "not available") && !HasCall(m, Profile), "an unknown identity does not receive a fabricated profile");
+        Check(Chat(m, "not available") && HasCall(m, Profile) && Read(m, Profile).Count == 1,
+            "an unknown target restores the player's own panel");
         m = Ask(a, Query, Wire.Identity(idA.id).Concat(new byte[4]).ToArray(), x => Wire.Chats(x).Any());
-        Check(Chat(m, "could not be read") && !HasCall(m, Profile), "an allegiance query with trailing data is refused");
+        Check(Chat(m, "could not be read") && HasCall(m, Profile) && Read(m, Profile).Count == 1,
+            "a malformed request gets an explanation and returns the player to their own panel");
+
+        // A successful oath must populate the native panel for both players, including on a later query.
+        string? RowName(List<Heap> graph, uint row)
+        {
+            if (row == 0 || row > graph.Count || graph[(int)row - 1] is not { Kind: 0x01B10000, Words.Length: 8 } entry) return null;
+            var name = entry.Words[7];
+            return name > 0 && name <= graph.Count ? graph[(int)name - 1].Text : null;
+        }
+        bool ShowsVassal(List<byte[]> messages, string name, uint xp)
+        {
+            if (!HasCall(messages, Profile)) return false;
+            var graph = Read(messages, Profile);
+            return graph.Count > 2 && graph[1].Words.Length == 2 && graph[1].Words[1] is var row &&
+                RowName(graph, row) == name && graph[(int)row - 1].Words[0] == xp;
+        }
+        b.Script(0x8203000A, Wire.Identity(idA.id));
+        Check(a.WaitFor(() => HasCall(a.Inbox, 0x8203002F), 3), "the vassal's oath opens the patron's dialog");
+        a.Drain(); b.Drain();
+        a.Script(0x8203001C, Wire.Identity(idB.id));
+        var patronUpdated = a.WaitFor(() => HasCall(a.Inbox, Profile), 3);
+        var vassalUpdated = b.WaitFor(() => HasCall(b.Inbox, Profile), 3);
+        var patronProfile = patronUpdated ? Read(a.Drain(), Profile) : [];
+        var vassalProfile = vassalUpdated ? Read(b.Drain(), Profile) : [];
+        Check(patronProfile.Count == 6 && patronProfile[0].Words[4] == 1 && patronProfile[1].Words[0] == 1 &&
+              RowName(patronProfile, patronProfile[1].Words[1]) == "Socialb" && RowName(patronProfile, patronProfile[0].Words[2]) == "Socia",
+            "the patron's native panel updates immediately with the new vassal and member names");
+        Check(vassalProfile.Count == 6 && RowName(vassalProfile, vassalProfile[0].Words[0]) == "Socia" &&
+              RowName(vassalProfile, vassalProfile[0].Words[1]) == "Socia" && RowName(vassalProfile, vassalProfile[0].Words[2]) == "Socialb",
+            "the vassal's native panel updates immediately with the patron and monarch");
+        m = QueryTarget(idB.id);
+        Check(HasCall(m, Profile) && Read(m, Profile)[0].Words.SequenceEqual(vassalProfile.Count > 0 ? vassalProfile[0].Words : []),
+            "querying the visible vassal returns the same saved allegiance");
+        QueryTarget(0);
+        b.Script(Wire.SayRequest, Wire.Text("@xp 10"));
+        Check(a.WaitFor(() => ShowsVassal(a.Inbox, "Socialb", 1), 3) && Chat(a.Inbox, "passes up 1 experience"),
+            "the native XP up row updates immediately and matches chat");
+        a.Drain();
+        b.LeaveWorld();
+        Check(b.WaitFor(() => b.Has(0x10027), 3), "the vassal signs out of the world");
+        Check(a.WaitFor(() => ShowsVassal(a.Inbox, "Offline: Socialb", 1), 3),
+            "the vassal stays on the native panel with their saved XP and an offline label");
+        m = QueryTarget(idB.id);
+        var offline = HasCall(m, Profile) ? Read(m, Profile) : [];
+        Check(offline.Count > 1 && RowName(offline, offline[0].Words[2]) == "Offline: Socialb" && !Chat(m, "not available"),
+            "clicking an offline member answers from the saved allegiance");
+        b.Drain();
+        Check(b.EnterWorld(idB), "the vassal can re-enter");
+        b.SceneRenderingComplete();
+        Check(b.WaitFor(() => HasCall(b.Inbox, Profile), 3), "the returning vassal is sent their profile without reopening the panel");
+        m = QueryTarget(0);
+        Check(ShowsVassal(m, "Socialb", 1), "the panel shows the vassal online after they return and retains their XP");
+        a.LeaveWorld();
+        Check(a.WaitFor(() => a.Has(0x10027), 3), "the patron signs out of the world");
+        b.Drain();
+        b.Script(Wire.SayRequest, Wire.Text("@xp 10"));
+        Check(b.WaitFor(() => HasCall(b.Inbox, Profile), 3), "the vassal's profile refreshes when XP goes to an offline patron");
+        a.Drain();
+        Check(a.EnterWorld(idA), "the patron can return after receiving offline XP");
+        a.SceneRenderingComplete();
+        Check(a.WaitFor(() => ShowsVassal(a.Inbox, "Socialb", 2), 3), "the returning patron sees both online and offline contributions");
+        a.Drain(); b.Drain();
+        b.Script(0x82030009, Wire.Identity(idA.id));
+        bool Cleared(ReplayClient client) => Wire.Calls(client.Inbox).Any(call => call.Function == Profile && Graph(call.Args).Count == 1);
+        patronUpdated = a.WaitFor(() => Cleared(a), 3);
+        vassalUpdated = b.WaitFor(() => Cleared(b), 3);
+        Check(patronUpdated && vassalUpdated,
+            "breaking the only oath immediately clears both native panels");
 
         var recorded = Convert.FromHexString("010000000000000005000000010000008535000000010044000000007600FFFF03002B92A7E5330000000000");
         Check(recorded.AsSpan().SequenceEqual(CreateRequest("123")), "the rebuilt fellowship-create request is byte-identical to Tumy's recorded 44-byte request");
@@ -127,8 +203,13 @@ internal static class SocialScenario
               group[1].Words[3] == (uint)(idA.id >> 32) && group[1].Words[4] == 3, "the member table contains the creator exactly once and points to its Fellow");
         Check(group[2].Kind == 0x01EE0000 && group[2].Words[2] == 1 && group[2].Words[3] == 4 && group[2].Words[4] == 5 &&
               group[2].Tags.SequenceEqual(new byte[] { 0xC3, 0xCD, 2, 1, 1 }), "the five-word Fellow carries join time, level, vitals and name");
-        Check(group[3].Kind == 0x01EF0000 && group[3].Words.SequenceEqual(new uint[] { 100, 100, 100, 100 }) &&
-              group[3].Tags.All(tag => tag == 2), "the 2002 FellowVitals has four words rather than the later client's seven");
+        // New characters roll their own caps. Compare the fellowship values with those sent to this character's HUD.
+        uint Cap(uint key) => Wire.VitalValues(a.Transcript).Where(value => value.Key == key).Select(value => value.Value).LastOrDefault();
+        var fellowVitals = group[3].Words;
+        Check(group[3].Kind == 0x01EF0000 && fellowVitals.Length == 4 &&
+              fellowVitals[1] == Cap(0x107) && fellowVitals[3] == Cap(0x108) &&
+              fellowVitals[0] <= fellowVitals[1] && fellowVitals[2] <= fellowVitals[3] &&
+              group[3].Tags.All(tag => tag == 2), $"the 2002 FellowVitals has four words rather than the later client's seven ({string.Join(", ", group[3].Words)})");
         Check(group[4].Text == "Socia" && group[5].Text == "123", "the member and fellowship names use the right native string formats");
         Check(Chat(m, "Invite others with @invite NAME"), "the creator is told how to invite others");
         b.Collect(0.2);
@@ -166,8 +247,14 @@ internal static class SocialScenario
         a.Drain(); b.Drain();
         Say(b, "@invite Socia");
         Check(Both(() => Chat(a.Inbox, "Socialb invites you to join the fellowship Departed")), "the leader invites another player (@invite), who is asked to @accept or @decline");
+        // Networking grade 3 (2 December 2026): the game's own Accept and Decline dialog opens too (RequestRecruitment: the fellowship's name, the leader's name, the leader's identity).
+        Check(Both(() => Wire.Calls(a.Inbox).Any(c => c.Function == 0x820C002E)), "the invitation also opens the game's own Accept and Decline dialog (RequestRecruitment, 0x820C002E)");
+        var recruitment = Wire.Calls(a.Inbox).Where(c => c.Function == 0x820C002E).Select(c => c.Args).FirstOrDefault();
+        Check(recruitment is { Length: >= 8 } && BitConverter.ToUInt64(recruitment, recruitment.Length - 8) == idB.id,
+            "...and its last argument is the leader's identity");
         a.Drain(); b.Drain();
         Say(a, "@accept");
+        Check(Both(() => Wire.Calls(a.Inbox).Any(c => c.Function == 0x820C0031)), "answering in the chat closes the dialog (ExpireRecruitment, 0x820C0031)");
         Check(Both(() => HasCall(a.Inbox, Update) && HasCall(b.Inbox, Update)), "on @accept both members are sent the fellowship");
         var two = HasCall(a.Inbox, Update) ? Read(a.Inbox, Update) : [];
         Check(two.Count == 9 && two[1].Words[0] == 2 && two[1].Words.Skip(2).Where((_, i) => i % 3 == 0).ToHashSet().SetEquals(new[] { (uint)idA.id, (uint)idB.id }),
@@ -186,8 +273,8 @@ internal static class SocialScenario
         Both(() => Wire.Chats(a.Inbox).Any(t => t.StartsWith("Hunting grounds:")) && Wire.Chats(b.Inbox).Any(t => t.StartsWith("Hunting grounds:")));
         Settle(1.5);
         var here = Wire.PositionsOf(b.Transcript, idB.id).LastOrDefault();
-        var prey = b.Transcript.Where(x => x.Length > 80 && BitConverter.ToUInt32(x, 0) == Wire.CreateObject && BitConverter.ToUInt64(x, 4) >> 48 == 0x8140)
-            .Select(x => (Id: BitConverter.ToUInt64(x, 4), Cell: BitConverter.ToUInt32(x, 32), X: BitConverter.ToSingle(x, 36), Y: BitConverter.ToSingle(x, 40)))
+        var prey = b.Transcript.Select(Wire.Description).OfType<Wire.Described>().Where(d => d.Id >> 48 == 0x8140)
+            .Select(d => (d.Id, d.Cell, d.X, d.Y))
             .Where(c => c.Cell >> 16 == here.Cell >> 16).OrderBy(c => MathF.Abs(c.X - here.X) + MathF.Abs(c.Y - here.Y)).Select(c => c.Id).FirstOrDefault();
         a.Drain(); b.Drain();
         b.Script(Wire.EnterCombatRequest, Wire.Identity(prey));
@@ -233,14 +320,41 @@ internal static class SocialScenario
         a.Drain(); Say(a, "@friends add Socialb");
         Check(Both(() => Chat(a.Inbox, "Socialb is already on your friends list")), "a friend is listed once");
         a.Drain(); Say(a, "@friends");
-        Check(Both(() => Chat(a.Inbox, "Friends (1): Socialb (online).")), "@friends lists them with who is online");
+        Check(Both(() => Chat(a.Inbox, "Friends and family (1): Socialb (online).")), "@friends lists them with who is online");
+        a.Drain(); b.Drain(); Say(a, "@friends panel");
+        Check(Both(() => Chat(a.Inbox, "The 2002 client has no native friends list")) && !HasCall(a.Inbox, Profile) && !HasCall(b.Inbox, Profile),
+            "the legacy panel command directs the player to Messenger without replacing Allegiance");
+
+        // Friends and family reaching each other (0.4.70): telepathy and meeting, only between two who each have the other listed.
+        a.Drain(); Say(a, "@telepathy Socialb hello there");
+        Check(Both(() => Chat(a.Inbox, "must each have the other on your friends or family list")) && !Chat(b.Inbox, "hello there"),
+            "telepathy does not reach someone who has not listed you");
+        b.Drain(); Say(b, "@family add socia");
+        Check(Both(() => Chat(b.Inbox, "Socia is now on your family list") && Chat(b.Inbox, "You have each other")), "@family adds a character as family, and says when you have each other");
+        a.Drain(); b.Drain(); Say(a, "@telepathy Socialb hello there");
+        Check(Both(() => Chat(b.Inbox, "[Telepathy] Socia (family) speaks in your mind: hello there") && Chat(a.Inbox, "[Telepathy] to Socialb: hello there")),
+            "telepathy reaches someone who has you too, marked as they marked you (family)");
+        a.Drain(); b.Drain(); Say(b, "@telepathy Socia and back");
+        Check(Both(() => Chat(a.Inbox, "[Telepathy] Socialb (friend) speaks in your mind: and back")), "and back the other way");
+        b.Drain(); Say(b, "@family");
+        Check(Both(() => Chat(b.Inbox, "Family (1): Socia (online)")), "@family lists the family");
+        // Creatures hunt on sight (0.4.53) and a meeting is refused in a fight: both calmed first (a development aid).
+        Say(a, "@calm 120"); Say(b, "@calm 120"); Settle(0.5);
+        a.Drain(); b.Drain(); Say(b, "@meet Socia");
+        Check(Both(() => Chat(a.Inbox, "Socialb (friend) wishes to meet you") && Chat(b.Inbox, "You ask Socia to meet")),
+            $"a meeting is asked by telepathy (Socialb was told: {string.Join(" / ", Wire.Chats(b.Inbox).TakeLast(2))})");
+        a.Drain(); b.Drain(); Say(a, "@meet accept");
+        Check(Both(() => Chat(b.Inbox, "Socia draws you to their side") && Chat(a.Inbox, "You draw Socialb to your side")), "accepting brings the asker to your side");
+        a.Drain(); Say(a, "@meet accept");
+        Check(Both(() => Chat(a.Inbox, "Nobody is asking to meet you now")), "a meeting is accepted once");
+        b.Drain(); Say(b, "@family remove Socia");
+        Check(Both(() => Chat(b.Inbox, "no longer marked as family")), "@family remove keeps them a friend");
         a.Drain(); b.LeaveWorld();
         Check(Both(() => Chat(a.Inbox, "Your friend Socialb has gone offline.")), "a friend leaving the world is announced");
         a.Drain(); Say(a, "@friends");
-        Check(Both(() => Chat(a.Inbox, "Friends (1): Socialb (offline).")), "the list then shows the friend offline");
+        Check(Both(() => Chat(a.Inbox, "Friends and family (1): Socialb (offline).")), "the list then shows the friend offline");
         a.Drain(); Say(a, "@friends remove SOCIALB");
         Check(Both(() => Chat(a.Inbox, "Socialb is no longer on your friends list")), "a friend can be removed");
-
         a.LeaveWorld(); Settle(0.4);
         a.DeleteCharacter(idA); b.DeleteCharacter(idB); Settle(0.5);
         a.Logoff(); b.Logoff();

@@ -24,6 +24,8 @@ internal sealed class FellowshipGroup
 internal sealed partial class GameServer
 {
     private const float InviteSeconds = 60;
+    /// <summary>Whether an invitation also opens the game's own dialog (on unless the host sets MODAC2_NATIVE_INVITE=off).</summary>
+    private static bool NativeInvite => !string.Equals(Environment.GetEnvironmentVariable("MODAC2_NATIVE_INVITE"), "off", StringComparison.OrdinalIgnoreCase);
     /// <summary>Fellows within this distance of a kill share its experience (Kingsland's rule).</summary>
     private const float ShareDistance = 200;
     private float _nextFellowshipRefresh;
@@ -47,7 +49,12 @@ internal sealed partial class GameServer
         _nextFellowshipRefresh = elapsed + 5;
         foreach (var group in _clients.Values.Select(c => c.Fellowship).OfType<FellowshipGroup>().Distinct().ToList())
         {
-            foreach (var expired in group.Invites.Where(i => elapsed >= i.Value).Select(i => i.Key).ToList()) group.Invites.Remove(expired);
+            foreach (var expired in group.Invites.Where(i => elapsed >= i.Value).Select(i => i.Key).ToList())
+            {
+                group.Invites.Remove(expired);
+                if (NativeInvite && _clients.Values.FirstOrDefault(c => c.Playing?.Id == expired && c.SceneReady) is { } late)
+                    late.Send(Social2002.ExpireRecruitment(group.Leader));
+            }
             if (group.Members.Count > 1 && Snapshot(group) != group.LastSnapshot) SendFellowship(group);
         }
     }
@@ -69,6 +76,8 @@ internal sealed partial class GameServer
         group.Invites[invited.Id] = Elapsed + InviteSeconds;
         client.Send(Script2002.Chat($"You invite {invited.Name} to {group.Name}.", 8));
         target.Send(Script2002.Chat($"{character.Name} invites you to join the fellowship {group.Name}. Type @accept to join or @decline (for {InviteSeconds:0} seconds).", 8));
+        // The game's own Accept and Decline dialog too (Social2002.RequestRecruitment); MODAC2_NATIVE_INVITE=off leaves it out.
+        if (NativeInvite) target.Send(Social2002.RequestRecruitment(group.Name, character.Name, character.Id));
         Log.Info($"{character.Name} invited {invited.Name} to fellowship '{group.Name}'.");
     }
 
@@ -78,11 +87,12 @@ internal sealed partial class GameServer
             .Where(g => g.Invites.TryGetValue(client.Playing!.Id, out var until) && Elapsed < until)
             .OrderByDescending(g => g.Invites[client.Playing!.Id]).FirstOrDefault();
 
-    private void AnswerInvitation(Connection client, bool accept)
+    private void AnswerInvitation(Connection client, bool accept, bool fromDialog = false)
     {
         var character = client.Playing!;
         if (InvitationFor(client) is not { } group) { client.Send(Script2002.Chat("You have no fellowship invitation to answer.")); return; }
         group.Invites.Remove(character.Id);
+        if (NativeInvite && !fromDialog) client.Send(Social2002.ExpireRecruitment(group.Leader)); // answered in the chat: the dialog goes
         var leader = group.Members.FirstOrDefault(m => m.Playing?.Id == group.Leader);
         if (!accept)
         {
@@ -173,22 +183,26 @@ internal sealed partial class GameServer
     /// A kill's experience (Kingsland's rule): alone, the killer gets it all; in a fellowship, it is shared equally among the
     /// living fellows within <see cref="ShareDistance"/> m of the killer, with 10% more for each fellow beyond the first.
     /// </summary>
-    private void AwardKillExperience(Connection client, SavedCharacter character, WorldActor actor)
+    /// <summary>A kill's experience to the killer and fellows nearby; returns what the killer was given.</summary>
+    private uint AwardKillExperience(Connection client, SavedCharacter character, WorldActor actor)
     {
         var at = Position(character);
         var sharing = client.Fellowship?.Members.Where(m => m.Playing is { Health: > 0 } fellow && m.SceneReady &&
             (m == client || WorldPopulation.Distance(at, Position(fellow)) <= ShareDistance)).ToList() ?? [];
         // The creature's experience after the live world's balancing and any community event on now (LiveWorldGameplay.cs).
         var experience = KillExperience(actor);
-        if (sharing.Count <= 1) { AwardExperience(client, character, experience); return; }
+        if (sharing.Count <= 1) return AwardExperience(client, character, experience);
         var total = experience * (1 + 0.1 * (sharing.Count - 1));
         var share = (uint)Math.Max(1, Math.Round(total / sharing.Count));
+        uint own = 0;
         foreach (var fellow in sharing)
         {
-            AwardExperience(fellow, fellow.Playing!, share);
-            if (fellow != client) fellow.Send(Script2002.Chat($"You share {share} experience from {character.Name}'s defeat of {actor.Name}.", 8));
+            var given = AwardExperience(fellow, fellow.Playing!, share);
+            if (fellow == client) own = given;
+            else fellow.Send(Script2002.Chat($"You share {given} experience from {character.Name}'s defeat of {actor.Name}.", 8));
         }
         client.Send(Script2002.Chat($"Your fellowship shares the experience: {share} each for {sharing.Count} fellows.", 8));
+        return own;
     }
 
     // ---- chat commands --------------------------------------------------------------------------------------------------

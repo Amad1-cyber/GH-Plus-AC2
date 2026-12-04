@@ -51,6 +51,8 @@ internal sealed class MainForm : Form
     private readonly ThemedGroupBox _logBox = new() { Text = "Activity", Dock = DockStyle.Fill, Visible = false };
     private bool _activityOpen;
     private readonly Label _chipGame = new(), _chipServer = new();
+    /// <summary>The server the game connects to (0.4.55, your "let the app show what server it connects to"): www.mod-ac2.net.</summary>
+    private readonly Label _chipConnects = new();
 
     // Online world
     private readonly GoldButton _openOnline = new("Host online");
@@ -92,8 +94,9 @@ internal sealed class MainForm : Form
     private bool HostingOnline => _hosting?.Online == true || _onlineHost.IsOpen;
     private string _lastAdapterIp = "";
     private bool _busy;
+    /// <summary>A password typed in the Accounts window for an account that does not remember it: used by the next Play only.</summary>
+    private string? _oneTimePassword;
     private readonly EditorSequence _editorSequence = new();
-    private WorldEditorForm? _worldEditor;
     private bool _editorPrompt;
     private bool _snapshot;
     // The connection's progress, in the main window where the artwork is (0.4.44: no separate window).
@@ -121,6 +124,13 @@ internal sealed class MainForm : Form
         Skin.Apply(this);
         LoadSettingsIntoControls();
         SetOnlineStatus("Not online.", Palette.SilverDim);
+        // An Xbox controller plays the game while its window is in front (0.4.70, ui/ControllerBridge.cs).
+        Shown += (_, _) =>
+        {
+            var controller = new MODAC2.UI.ControllerBridge();
+            controller.Changed += message => { if (IsHandleCreated && !IsDisposed) BeginInvoke(() => Log(message, LogKind.Good)); };
+            FormClosed += (_, _) => controller.Dispose();
+        };
 
         _gameDir.TextChanged += (_, _) => RefreshGameStatus();
         _adapter.SelectedIndexChanged += (_, _) => FollowAdapter();
@@ -145,7 +155,27 @@ internal sealed class MainForm : Form
         RefreshGameStatus();
         RefreshServerStatus();
         _timer.Start();
+        StartTeleportWatcher();
         Log($"{AppInfo.Name} ready. {AppInfo.VersionLine}.", LogKind.Good);
+    }
+
+    /// <summary>
+    /// The host's Teleport window (0.4.59, TeleportDialog.cs): the world's server writes its request beside the saved
+    /// characters, in the server's own folder on this PC; the window opens here for this launcher's own account.
+    /// </summary>
+    private TeleportWatcher? _teleportWatcher;
+    private void StartTeleportWatcher()
+    {
+        try
+        {
+            var server = Path.GetFullPath(_serverPath.Text.Length > 0 ? _serverPath.Text : Settings.BundledServerPath);
+            _teleportWatcher = new TeleportWatcher(this, Path.GetDirectoryName(server)!, () => _account.Text);
+            FormClosed += (_, _) => _teleportWatcher?.Dispose();
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException or NotSupportedException)
+        {
+            Log("The Teleport window is not available: " + ex.Message, LogKind.Dim);
+        }
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -162,18 +192,24 @@ internal sealed class MainForm : Form
         base.WndProc(ref m);
     }
 
+    /// <summary>
+    /// World Craft on this host's world (0.5.4: the standalone 3D editor, MOD-AC2 World Craft.exe in worldcraft\ beside this launcher,
+    /// replaces the 2D editor window; it asks for the editor PIN itself).
+    /// </summary>
     internal void OpenWorldEditor()
     {
-        if (_worldEditor is { IsDisposed: false }) { _worldEditor.Show(); _worldEditor.Activate(); return; }
         _editorPrompt = true;
         try
         {
-            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
-            if (!EditorKeyboard.Unlock(this)) return;
             var server = Path.GetDirectoryName(Path.GetFullPath(_serverPath.Text.Length > 0 ? _serverPath.Text : Settings.BundledServerPath))!;
-            _worldEditor = new WorldEditorForm(server, _gameDir.Text.Trim()); _worldEditor.Show(this); _worldEditor.Activate();
+            var editor = Path.Combine(AppContext.BaseDirectory, "worldcraft", "MOD-AC2 World Craft.exe");
+            if (!File.Exists(editor)) throw new IOException("World Craft is missing: build.cmd puts it in the worldcraft folder beside this launcher.");
+            var info = new ProcessStartInfo(editor) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(editor)! };
+            info.ArgumentList.Add("--server"); info.ArgumentList.Add(server);
+            if (_gameDir.Text.Trim() is { Length: > 0 } game) { info.ArgumentList.Add("--game"); info.ArgumentList.Add(game); }
+            Process.Start(info)?.Dispose();
         }
-        catch (Exception e) when (e is IOException or ArgumentException or System.Text.Json.JsonException)
+        catch (Exception e) when (e is IOException or ArgumentException or Win32Exception)
         { MessageBox.Show(this, e.Message, "World Craft", MessageBoxButtons.OK, MessageBoxIcon.Information); }
         finally { _editorPrompt = false; }
     }
@@ -188,6 +224,12 @@ internal sealed class MainForm : Form
         if (_snapshot) return;
         ActiveControl = _log; // no highlighted text box on opening
         await PollHostAsync();
+#if !OPEN_EDITION
+        // After a shutdown ordered in VS Code, opening this window does not bring Kingsland back (0.4.55); Play or Start does.
+        if ((AutoOnline || Shortcuts.OnlineAtSignIn) && BackgroundHost.StoppedOnOrder() && _hosting is null)
+            Log("Kingsland was shut down on your order in VS Code, so it was not started with this window. Play or Start brings it back.", LogKind.Dim);
+        else
+#endif
         if (AutoOnline || Shortcuts.OnlineAtSignIn) await KeepOnlineAsync();
         if (_autoPlay) await PlayNowAsync();
     }
@@ -264,19 +306,38 @@ internal sealed class MainForm : Form
         quick.Controls.Add(new Label { Text = playText, AutoSize = true,
             Anchor = AnchorStyles.Left, Margin = new Padding(3, 6, 3, 3) }, 0, 1);
         var chips = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, 4, 0, 0), Anchor = AnchorStyles.Left };
-        foreach (var chip in new[] { _chipGame, _chipServer })
+        Label[] lights = [_chipGame, _chipServer];
+        foreach (var chip in lights)
         {
             chip.AutoSize = true;
             chip.Font = new Font("Segoe UI Semibold", 9F);
             chip.Margin = new Padding(3, 2, 12, 2);
             chips.Controls.Add(chip);
         }
+#if !OPEN_EDITION
+        // The server the launcher is bound to (0.4.59, your "simply the ModAC's GUI to easier sight and use of the app; and indicate
+        // what server is it bound to"): on a line of its own under Play, larger, gold while the game is connected to it.
+        quick.RowCount = 4;
+        quick.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _chipConnects.AutoSize = true;
+        _chipConnects.Font = new Font("Segoe UI Semibold", 11.5F);
+        _chipConnects.Margin = new Padding(3, 6, 3, 2);
+        SetChip(_chipConnects, $"Bound to {WorldCopy.WorldName} at {TunnelLink.SiteHost}", Palette.Silver);
+        quick.Controls.Add(_chipConnects, 0, 2);
+        quick.Controls.Add(chips, 0, 3);
+#else
         quick.Controls.Add(chips, 0, 2);
+#endif
         quickBox.Controls.Add(quick);
         AddAutoRow(actions, quickBox);
 
-        // Online world
+        // Online world. Kingsland is public at all times, so sharing links is set up in Settings, out of the everyday view.
+#if OPEN_EDITION
         var online = AddGroup(actions, "Play with friends");
+#else
+        _settingsPanel.ColumnCount = 1;
+        var online = AddGroup(_settingsPanel, "Play with friends (links)");
+#endif
         AddRow(online, "Host", _onlineStatus, _openOnline, _closeOnline);
         AddRow(online, "Your link", _linkOut, _copyLink);
         AddRow(online, "Friend's link", _linkIn, _joinOnline, _leaveOnline);
@@ -290,7 +351,9 @@ internal sealed class MainForm : Form
 
         var tools = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Dock = DockStyle.Fill,
             Margin = new Padding(0, 6, 0, 6) };
-        tools.Controls.AddRange([_settingsToggle, _activityToggle, _stop]);
+        var manual = new GoldButton("Beginner's Manual"); // every key of the game on a parchment (0.4.75, ui/BeginnersManualForm.cs)
+        manual.Click += (_, _) => MODAC2.UI.BeginnersManualForm.ShowManual(this);
+        tools.Controls.AddRange([_settingsToggle, _activityToggle, _stop, manual]);
         AddAutoRow(actions, tools);
 
         // Settings, folded away until wanted. They scroll inside a fixed-height area.
@@ -348,20 +411,29 @@ internal sealed class MainForm : Form
         var alwaysState = new Label { AutoSize = true, ForeColor = Palette.Silver, MaximumSize = new Size(520, 0) };
         var alwaysOn = new GoldButton("Turn on");
         var alwaysOff = new GoldButton("Turn off");
+        // 24/7 (0.4.55): Always online also puts the 24/7 task in place (AlwaysOn.cs), which brings Kingsland back within two
+        // minutes if it is ever ended. Nothing in this window stops the world: only a shutdown ordered in VS Code does.
         void ShowAlways() => alwaysState.Text = Shortcuts.OnlineAtSignIn
-            ? $"On: Kingsland starts at Windows sign-in and stays online after you close this window."
-            : "Off: no automatic start at Windows sign-in. Stop server ends background hosting.";
+            ? $"On: Kingsland starts at Windows sign-in, runs around the clock and comes back by itself within {AlwaysOn.Minutes} minutes " +
+              "if it is ever ended. Only a shutdown ordered in VS Code stops it."
+            : "Off: no automatic start at Windows sign-in and no 24/7 task. A running Kingsland keeps running until a shutdown is ordered in VS Code.";
         alwaysOn.Click += async (_, _) =>
         {
-            try { SaveSettings(); Shortcuts.SetOnlineAtSignIn(true); await KeepOnlineAsync(); }
-            catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or COMException)
+            try
+            {
+                SaveSettings(); Shortcuts.SetOnlineAtSignIn(true); AlwaysOn.Install();
+                Log($"The 24/7 task is in place: Kingsland comes back within {AlwaysOn.Minutes} minutes if it is ever ended.", LogKind.Good);
+                await KeepOnlineAsync();
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or COMException or TimeoutException or Win32Exception)
             { Log("Could not turn on Always online: " + ex.Message, LogKind.Bad); }
             ShowAlways();
         };
         alwaysOff.Click += (_, _) =>
         {
-            try { Shortcuts.SetOnlineAtSignIn(false); Log("Always online is off.", LogKind.Good); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log("Could not turn off Always online: " + ex.Message, LogKind.Bad); }
+            try { Shortcuts.SetOnlineAtSignIn(false); AlwaysOn.Remove(); Log("Always online is off: no start at sign-in and no 24/7 task. Kingsland keeps running.", LogKind.Good); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or TimeoutException or Win32Exception)
+            { Log("Could not turn off Always online: " + ex.Message, LogKind.Bad); }
             ShowAlways();
         };
         ShowAlways();
@@ -388,7 +460,9 @@ internal sealed class MainForm : Form
 #if OPEN_EDITION
         var client = AddGroup(_settingsPanel, "Play (this PC or any PC on the LAN)");
         AddRow(client, "Server address", _host);
-        AddRow(client, "Account name", _account);
+        var accounts = new GoldButton("Accounts…");
+        accounts.Click += (_, _) => ChooseAccount(forPlay: false);
+        AddRow(client, "Account name", _account, accounts);
         var launch = new GoldButton("Launch game");
         var copy = new GoldButton("Copy command");
         launch.Click += (_, _) => LaunchGame();
@@ -397,7 +471,9 @@ internal sealed class MainForm : Form
 #else
         // Kingsland is public (0.4.54): the game always joins through the website, so there is no direct LAN launch here.
         var client = AddGroup(_settingsPanel, $"Play (through {TunnelLink.SiteHost})");
-        AddRow(client, "Account name", _account);
+        var accounts = new GoldButton("Accounts…");
+        accounts.Click += (_, _) => ChooseAccount(forPlay: false);
+        AddRow(client, "Account name", _account, accounts);
         var launch = new GoldButton("Play");
         launch.Click += async (_, _) => await PlayNowAsync();
         AddRow(client, "Extra options", _clientArgs, launch);
@@ -556,8 +632,8 @@ internal sealed class MainForm : Form
                 if (BackgroundHost.IsOlder(status) && _toldOlderHost != status.HostPid)
                 {
                     _toldOlderHost = status.HostPid;
-                    Log($"Kingsland is still running {status.Version} build {status.Build}, from an older MOD-AC2S: this window is " +
-                        $"{AppInfo.VersionNumber} build {AppInfo.BuildNumber}. Press Play to restart it with this build.", LogKind.Bad);
+                    Log($"Kingsland keeps running {status.Version} build {status.Build} around the clock; this window is " +
+                        $"{AppInfo.VersionNumber} build {AppInfo.BuildNumber}. It moves to this build only when you order a restart in VS Code.", LogKind.Info);
                 }
                 if (status.Online) _linkOut.Text = TunnelLink.SiteLink;
                 else _linkOut.Clear();
@@ -600,10 +676,10 @@ internal sealed class MainForm : Form
         var game = _gameDir.Text.Trim();
         var (ok, message) = GameInstall.Inspect(game);
         var remastery = ok && File.Exists(Path.Combine(game, "remaster-grade1.json"));
-        if (remastery) message += "\nRemastery Grade 1 available: in-game Options > Client > Graphics Options > Remastery > High.";
+        if (remastery) message += "\nRemastery available: in-game Options > Client > Graphics Options > Remastery > High.";
         _gameStatus.Text = message;
         _gameStatus.ForeColor = ok ? Palette.Silver : Palette.Ember;
-        SetChip(_chipGame, remastery ? "Remastery Grade 1 ready" : ok ? "Game files ready" : "Game files missing", ok ? Palette.Gold : Palette.Ember);
+        SetChip(_chipGame, remastery ? "Remastery ready" : ok ? "Game files ready" : "Game files missing", ok ? Palette.Gold : Palette.Ember);
         RefreshWorldStatus();
     }
 
@@ -715,7 +791,11 @@ internal sealed class MainForm : Form
 #endif
             }
         }
-
+#if !OPEN_EDITION
+        // The server the game connects to: always Kingsland at www.mod-ac2.net, lit while the game's bridge to it is open.
+        SetChip(_chipConnects, _onlineGuest.IsConnected ? $"Playing on {WorldCopy.WorldName} at {TunnelLink.SiteHost}" : $"Bound to {WorldCopy.WorldName} at {TunnelLink.SiteHost}",
+            _onlineGuest.IsConnected ? Palette.Gold : Palette.Silver);
+#endif
     }
 
     private void UpdateButtons()
@@ -724,8 +804,14 @@ internal sealed class MainForm : Form
         var selected = File.Exists(_serverPath.Text.Trim());
         _play.Enabled = !_busy;
         _start.Enabled = !running && selected && !_busy;
+#if OPEN_EDITION
         _stop.Enabled = running && !_busy;
         _stop.Visible = running;
+#else
+        // 24/7 (0.4.55): Kingsland's background host has no Stop here; only a shutdown ordered in VS Code ends it.
+        _stop.Enabled = running && !_busy && _hosting is null;
+        _stop.Visible = running && _hosting is null;
+#endif
         _openOnline.Enabled = !_busy && !HostingOnline;
 #if OPEN_EDITION
         _closeOnline.Enabled = HostingOnline;
@@ -769,10 +855,31 @@ internal sealed class MainForm : Form
 
     // ---------- playing ----------
 
+    /// <summary>
+    /// The Accounts window (AccountsDialog, 0.4.67): the account chosen goes into Account name and the settings, with a password
+    /// typed there for this Play only. False when it was closed without one.
+    /// </summary>
+    private bool ChooseAccount(bool forPlay)
+    {
+        using var dialog = new AccountsDialog(_account.Text.Trim(), forPlay);
+        if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Chosen is not { } chosen) return false;
+        _account.Text = chosen;
+        _oneTimePassword = dialog.OneTimePassword;
+        SaveSettings();
+        Log(forPlay ? $"Playing as {chosen}." : $"Account: {chosen}.", LogKind.Dim);
+        return true;
+    }
+
     /// <summary>One click: start the server if it is not running, wait until it listens, then start the game.</summary>
     private async Task PlayNowAsync()
     {
         if (_busy) return;
+        // More than one account played with on this PC (or none chosen yet): Play asks which one first (AccountsDialog, 0.4.67).
+        var book = AccountBook.Load();
+        var known = book.Accounts.Select(a => a.Name).Append(_account.Text.Trim()).Where(AccountBook.IsName).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        if ((!AccountBook.IsName(_account.Text) || book.AskAtPlay && known > 1) && !ChooseAccount(forPlay: true))
+        { Log("Play: no account was chosen.", LogKind.Dim); return; }
+        MODAC2.UI.BeginnersManualForm.ShowOnce(this); // the first game on this PC starts with the Beginner's Manual open (0.4.75)
         SetBusy(true);
         _connectionProgress.Start(ConnectionSteps);
         try
@@ -780,6 +887,23 @@ internal sealed class MainForm : Form
             _connectionProgress.Set("Client files", 1, "Checking native archives");
             if (!CheckReadyToPlay()) { _connectionProgress.Fail("Check the selected game/server folders."); return; }
             var game = _gameDir.Text.Trim();
+            // A Remastery copy made before 0.4.66 has no Kingsland title page on its loading screen: the bundled tool gives it once
+            // (it changes nothing in a copy that has it), before the archive check reads the copy (0.4.68).
+            if (File.Exists(Path.Combine(game, "remaster-grade1.json")) && !File.Exists(Path.Combine(game, TitlePageMarker)))
+            {
+                _connectionProgress.Set("Client files", 1, "Kingsland's title page for this Remastery copy");
+                await EnsureTitlePageAsync(game);
+            }
+            // Armor-Ethics (0.4.77): the coifs, hats, hoods and helms are records only a Remastery copy can hold, and its skies give a
+            // figure's shaded side daylight fill; the bundled tool adds both once per version (copying portal.dat once to do so), and
+            // again when portal.dat was rebuilt since (the World Editor's climate does). The installed game shows bare heads instead.
+            if (File.Exists(Path.Combine(game, "remaster-grade1.json")) && !HasArmorEthics(game))
+            {
+                _connectionProgress.Set("Client files", 1, "Updating headgear, daylight, inventory lighting and the Grade 8 models (once; a minute or so)");
+                await EnsureArmorEthicsAsync(game);
+            }
+            // The graphics layer (d3d8to9 and ReShade, graphics-layer.json) of a copy that has one: each file it names must be there and whole.
+            await CheckGraphicsLayerAsync(game);
             // The archive check only looks at a generated Remastery copy, and only warns: the game decides. (0.4.38 build 58
             // stopped Play on its finding, and it refused the installed game's own, unchanged files too.)
             if (!File.Exists(Path.Combine(game, "remaster-grade1.json")))
@@ -1077,7 +1201,9 @@ internal sealed class MainForm : Form
     {
         if (_hosting is not null)
         {
-            _ = StopBackgroundAsync();
+            // 24/7 (0.4.55, your "nothing can shut it down unless I command it to shut down here in VS Code").
+            Log("Kingsland runs around the clock: it is not stopped from this window. Only a shutdown ordered in VS Code ends it " +
+                "(the \"Kingsland: shut down\" task, or tell Claude).", LogKind.Dim);
             return;
         }
         if (!ServerRunning) return;
@@ -1104,20 +1230,6 @@ internal sealed class MainForm : Form
         RefreshServerStatus();
     }
 
-    private async Task StopBackgroundAsync()
-    {
-        SetBusy(true);
-        try
-        {
-            if (await BackgroundHost.RequestAsync("stop") is null) { Log("The background host did not answer.", LogKind.Bad); return; }
-            await WaitForAsync(() => Lan.UdpListeners((int)_port.Value).Count == 0, 15);
-            _hosting = null; _linkOut.Clear();
-            Log("Kingsland background hosting stopped.");
-            SetOnlineStatus("Not online.", Palette.SilverDim);
-        }
-        finally { SetBusy(false); RefreshServerStatus(); }
-    }
-
     // ---------- client ----------
 
     private bool TryClientArguments(string host, int port, out string arguments)
@@ -1141,7 +1253,158 @@ internal sealed class MainForm : Form
         return true;
     }
 
-    private bool LaunchGameAt(string host, int port)
+    /// <summary>Marks a Remastery copy whose loading screen has been given Kingsland's title page (EnsureTitlePageAsync).</summary>
+    private const string TitlePageMarker = "kingsland-title-page.json";
+
+    /// <summary>
+    /// Kingsland's title page for a Remastery copy made before 0.4.66 (the 1.0.00 checklist: "A player's own Remastery copy made
+    /// before 0.4.66 needs `Remaster title-page`"): the bundled tool's <c>title-page</c> step, which changes nothing in a copy that
+    /// already has the page, then a marker so it runs once. A failure only says so: the game still starts, without the page.
+    /// </summary>
+    private async Task EnsureTitlePageAsync(string game)
+    {
+        var tool = Path.Combine(AppContext.BaseDirectory, "remaster", "Remaster.exe");
+        if (!File.Exists(tool)) return;
+        try
+        {
+            var info = new ProcessStartInfo(tool) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (var arg in new[] { "title-page", game }) info.ArgumentList.Add(arg);
+            using var process = Process.Start(info)!;
+            var output = process.StandardOutput.ReadToEndAsync(); var errors = process.StandardError.ReadToEndAsync();
+            await process.WaitForExitAsync();
+            var text = (await output).Trim(); await errors;
+            if (process.ExitCode != 0) { Log("Kingsland's title page could not be given to this Remastery copy; the game starts without it.", LogKind.Bad); return; }
+            File.WriteAllText(Path.Combine(game, TitlePageMarker), text);
+            if (System.Text.RegularExpressions.Regex.IsMatch(text, @"""changed"":\s*[1-9]"))
+                Log("This Remastery copy's loading screen is now Kingsland's title page.", LogKind.Good);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
+        { Log($"Kingsland's title page could not be given to this Remastery copy ({ex.Message}); the game starts without it.", LogKind.Bad); }
+    }
+
+    /// <summary>Marks a Remastery copy holding the Armor-Ethics records (EnsureArmorEthicsAsync): the version rises when they change,
+    /// and the portal.dat it was written for (its length and time) shows when the archive was rebuilt since.</summary>
+    private const string ArmorEthicsMarker = "kingsland-armor-ethics.json";
+    // 7 (2 December 2026, 0.4.93): Remastery grade 8, the smooth meshes cut once more (Remaster ModelGrade8). 6 (2 December 2026, 0.4.92): a cloth hat's records (taken out again in 0.4.93: the 2002 game has no such hat). 5 (2 December 2026): the GUN banner line. 4 (1 December 2026): the inventory figure's six lights. 2: the metal variants of the ten Heavy Plate and Royal Knight sets added fifty headpieces to the records.
+    // 8 (3 December 2026, 0.4.98): Remastery grade 9, the ground cover (Remaster Meadow: the ground textures repainted as meadow, so grass and flowers are seen where the game draws none).
+    // 9 (4 December 2026, 0.5.6): the inventory figure lit again: each of its six lights given its place in the scene (OFFSET), without which they lit
+    // nothing and the figure was black.
+    private const int ArmorEthicsVersion = 9;
+
+    /// <summary>
+    /// A copy that holds this step holds Remastery Grade 9 (0.5.6, your "change the remastery grade to the ninth now also"): the Grade 8 models and the
+    /// Grade 9 ground cover came with it, so its graphics-layer.json says grade 9. Nothing else in it changes; a copy without one is left alone.
+    /// </summary>
+    private static void MarkGradeNine(string game)
+    {
+        var path = Path.Combine(game, "graphics-layer.json");
+        try
+        {
+            if (!File.Exists(path) || System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path)) is not System.Text.Json.Nodes.JsonObject layer ||
+                layer["grade"]?.GetValue<int>() >= 9) return;
+            layer["grade"] = 9;
+            File.WriteAllText(path, layer.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }), new System.Text.UTF8Encoding(false));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException or FormatException) { }
+    }
+
+    private static string PortalStamp(string game)
+    {
+        var portal = new FileInfo(Path.Combine(game, "portal.dat"));
+        return $"{portal.Length}:{portal.LastWriteTimeUtc.Ticks}";
+    }
+
+    private static bool HasArmorEthics(string game)
+    {
+        try
+        {
+            var marker = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(game, ArmorEthicsMarker)));
+            return marker?["version"]?.GetValue<int>() == ArmorEthicsVersion && marker["portal"]?.GetValue<string>() == PortalStamp(game);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException)
+        { return false; }
+    }
+
+    /// <summary>
+    /// The Armor-Ethics update (0.4.77) of a Remastery copy: the bundled tool's <c>armor-ethics</c> step adds the coifs', hats', hoods'
+    /// and helms' records and the skies' daylight fill (or brings them up to date; it changes nothing in a copy that has them), then a
+    /// marker so it runs once. A failure only says so: the game still starts, with bare heads and the 2002 light.
+    /// </summary>
+    /// <summary>
+    /// 1 December 2026 (your "defend versus the Trojan virus that wrecked it"): Windows Defender's cloud rules quarantined dgVoodoo2's D3D8.dll in two
+    /// copies (a false positive) and the game then stopped with "Could not initialize Direct3D". At each Play the layer's files (d3d8to9 as d3d8.dll,
+    /// ReShade as d3d9.dll and its shaders; the sizes and SHA-256 sums are in the copy's graphics-layer.json) are looked at, and a file gone or changed
+    /// is named in Activity with the way back, rather than found out as a game that will not start. Reads only: nothing is changed or excluded.
+    /// </summary>
+    private async Task CheckGraphicsLayerAsync(string game)
+    {
+        var manifestPath = Path.Combine(game, "graphics-layer.json");
+        if (!File.Exists(manifestPath)) return;
+        try
+        {
+            var problems = await Task.Run(() =>
+            {
+                var found = new List<string>();
+                var manifest = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(manifestPath));
+                foreach (var file in manifest?["files"]?.AsArray() ?? [])
+                {
+                    var relative = file?["path"]?.GetValue<string>(); var expected = file?["sha256"]?.GetValue<string>();
+                    if (string.IsNullOrEmpty(relative) || string.IsNullOrEmpty(expected)) continue;
+                    var path = Path.GetFullPath(Path.Combine(game, relative));
+                    if (!path.StartsWith(Path.GetFullPath(game), StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!File.Exists(path)) { found.Add($"{relative} is missing"); continue; }
+                    using var stream = File.OpenRead(path);
+                    if (!Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream)).Equals(expected, StringComparison.OrdinalIgnoreCase))
+                        found.Add($"{relative} was changed");
+                }
+                return found;
+            });
+            if (problems.Count > 0)
+                Log($"This Remastery copy's graphics layer is not whole: {string.Join("; ", problems.Take(4))}{(problems.Count > 4 ? $"; and {problems.Count - 4} more" : "")}. " +
+                    "Windows Defender may have quarantined a file (Windows Security > Virus & threat protection > Protection history: Restore, then Allow on device). " +
+                    "Until then the game may stop with \"Could not initialize Direct3D\"; tools\\Install-GraphicsLayer.ps1 puts the layer back.", LogKind.Bad);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException or NullReferenceException)
+        { Log($"The graphics layer's files could not be checked ({ex.Message}).", LogKind.Bad); }
+    }
+
+    private async Task EnsureArmorEthicsAsync(string game)
+    {
+        var tool = Path.Combine(AppContext.BaseDirectory, "remaster", "Remaster.exe");
+        if (!File.Exists(tool)) return;
+        try
+        {
+            var info = new ProcessStartInfo(tool) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (var arg in new[] { "armor-ethics", game }) info.ArgumentList.Add(arg);
+            using var process = Process.Start(info)!;
+            var output = process.StandardOutput.ReadToEndAsync(); var errors = process.StandardError.ReadToEndAsync();
+            await process.WaitForExitAsync();
+            var text = (await output).Trim(); await errors;
+            // The GUN banner (2 December 2026): the line the game says at every start, "Cannot connect to GUN server ...", says what is so (Remaster gun-banner).
+            try
+            {
+                var banner = new ProcessStartInfo(tool) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+                foreach (var arg in new[] { "gun-banner", game }) banner.ArgumentList.Add(arg);
+                using var bannerProcess = Process.Start(banner)!;
+                var bannerOutput = bannerProcess.StandardOutput.ReadToEndAsync(); var bannerErrors = bannerProcess.StandardError.ReadToEndAsync();
+                await bannerProcess.WaitForExitAsync(); await bannerOutput; await bannerErrors;
+            }
+            catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or InvalidOperationException) { }
+            if (process.ExitCode != 0)
+            { Log("The Armor-Ethics headgear, daylight and Grade 8 models could not be added to this Remastery copy; helmets may show as bare heads and the models stay as in 2002.", LogKind.Bad); return; }
+            var marker = new System.Text.Json.Nodes.JsonObject { ["version"] = ArmorEthicsVersion, ["portal"] = PortalStamp(game), ["result"] = text };
+            File.WriteAllText(Path.Combine(game, ArmorEthicsMarker), marker.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+            MarkGradeNine(game);
+            if (System.Text.RegularExpressions.Regex.IsMatch(text, @": [1-9]"))
+                Log($"This Remastery copy now holds the Armor-Ethics update ({text}).", LogKind.Good);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
+        { Log($"The Armor-Ethics headgear and daylight could not be added to this Remastery copy ({ex.Message}); helmets show as bare heads.", LogKind.Bad); }
+    }
+
+    /// <param name="server">The world the game really connects to through the bridge on <paramref name="host"/> (www.mod-ac2.net
+    /// for Kingsland): named in Activity and in the game window's caption.</param>
+    private bool LaunchGameAt(string host, int port, string? server = null)
     {
         var dir = _gameDir.Text.Trim();
         var exe = Path.Combine(dir, "ac2client.exe");
@@ -1166,12 +1429,27 @@ internal sealed class MainForm : Form
             return false;
         }
 
+        // Remastery Grade 4: grass, flowers and scenery seen from afar (the game's own distances raised to High); Grade 6: the game's own
+        // anisotropic filtering and cloud shadows switched on (ui\GamePreferences.cs).
+        if (GamePreferences.RaiseNatureDistances(dir) is { Count: > 0 } raised)
+            Log($"Remastery Grade {GamePreferences.RemasteryGrade(dir)}: the game's own options raised for this copy ({string.Join(", ", raised)}).", LogKind.Good);
+        // No stopping moment at the start (2 December 2026, your "fix the loading point of the game ... faster, no stopping moment"): the game's Configuration
+        // window (RunConfigTool=1) waited for OK at every start, and the archives are read ahead so the game's own scattered reads find them in memory.
+        if (GamePreferences.SkipConfigurationWindow())
+            Log("The game's Configuration window is switched off (RunConfigTool=0 in its Preferences.ini): it no longer waits for OK at each start. Its options are in the game's own Options window.", LogKind.Good);
         try
         {
             using var game = Process.Start(new ProcessStartInfo(exe, arguments) { WorkingDirectory = dir, UseShellExecute = true });
-            if (game is not null) GameWindowTitle.Track(game, AppInfo.VersionNumber, AppInfo.BuildNumber, WorldCopy.WorldName);
-            Log("Launched: ac2client.exe " + arguments, LogKind.Good);
-            Log("If the game shows its Configuration window first, press OK. It can take about 30 seconds to connect.", LogKind.Dim);
+            AccountBook.Used(_account.Text.Trim()); // the account joins this PC's list (Accounts)
+            if (game is not null) GameWindowTitle.Track(game, AppInfo.VersionNumber, AppInfo.BuildNumber, WorldCopy.WorldName, server, () => OnlineGuest.LatencyText);
+            if (server is not null)
+            {
+                Log($"The game is connecting to {WorldCopy.WorldName} at {server} (https://{server}), over the encrypted bridge on this PC " +
+                    $"({host}, UDP {port}).", LogKind.Good);
+                Log("Launched: ac2client.exe " + arguments, LogKind.Dim);
+            }
+            else Log("Launched: ac2client.exe " + arguments, LogKind.Good);
+            Log("The game opens in a few seconds: the title page shows while it connects, and the character list follows.", LogKind.Dim);
             SaveSettings();
             return true;
         }
@@ -1304,8 +1582,8 @@ internal sealed class MainForm : Form
     private void CloseOnline()
     {
 #if !OPEN_EDITION
-        // Kingsland is always public (0.4.54): there is no "local only". Stop ends the world itself.
-        Log($"Kingsland stays public at {TunnelLink.SiteHost} while it runs. Use Stop to stop the world.", LogKind.Dim);
+        // Kingsland is always public (0.4.54) and runs around the clock (0.4.55): there is no "local only" and no stop here.
+        Log($"Kingsland stays public at {TunnelLink.SiteHost} around the clock. Only a shutdown ordered in VS Code stops it.", LogKind.Dim);
 #else
         if (_hosting is not null)
         {
@@ -1352,12 +1630,16 @@ internal sealed class MainForm : Form
         // The password: typed in Password, else the one remembered on this PC (sealed for this Windows user), else asked for
         // here in the main window's connection panel (0.4.48, your "it does not authenticate": Play used to stop with a line
         // in Activity when Password was empty).
-        var password = _joinPassword.Text.Length >= 6 ? _joinPassword.Text : HostSignIn.Load(account);
+        // A password typed in the Accounts window for this Play only comes next (never written down), then a remembered one.
+        var remember = AccountBook.RemembersPassword(account);
+        var password = _joinPassword.Text.Length >= 6 ? _joinPassword.Text : _oneTimePassword ?? HostSignIn.Load(account);
+        _oneTimePassword = null;
         if (password is null or { Length: < 6 })
         {
             _connectionProgress.Set("Authentication", 1, "Waiting for your password");
             password = await _connectionProgress.AskSecretAsync($"Kingsland password for {account}",
-                "6 or more characters. The first time it becomes the password; it is remembered on this PC.", 6);
+                "6 or more characters. The first time it becomes the password; " +
+                (remember ? "it is remembered on this PC." : "it is not kept on this PC (Accounts… to change that)."), 6);
             if (password is null) { Log("Play stopped: no password was given.", LogKind.Bad); return false; }
         }
         var askedAgain = false;
@@ -1368,11 +1650,15 @@ internal sealed class MainForm : Form
                 _connectionProgress.Set("Authentication", 20, $"Signing in to {TunnelLink.SiteHost} as {account}");
                 var port = await _onlineGuest.JoinAsync(_linkOut.Text, (int)_port.Value, account, password,
                     line => Post(() => Log(line, LogKind.Dim)), _work.Token);
-                try { HostSignIn.Save(account, password); }
+                // The account joins this PC's list (Accounts); its password is kept only when the account says so.
+                AccountBook.Used(account);
+                try { if (remember) HostSignIn.Save(account, password); else HostSignIn.Forget(account); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
                 { Log("The password could not be remembered on this PC: " + ex.Message, LogKind.Dim); }
-                Log($"Joined through {TunnelLink.SiteHost}; the game uses the bridge on 127.0.0.1, UDP {port}.", LogKind.Good);
-                return LaunchGameAt("127.0.0.1", port);
+                Log($"Signed in to Kingsland at {TunnelLink.SiteHost} as {account}.", LogKind.Good);
+                // The bridge accepted the account and password: the sign-in step is done; the game's own handshake follows.
+                _connectionProgress.Set("Authentication", 60, $"Signed in to {TunnelLink.SiteHost}; starting the game");
+                return LaunchGameAt("127.0.0.1", port, TunnelLink.SiteHost);
             }
             catch (Exception ex) when (attempt < 2 && ex.Message.Contains("no password yet", StringComparison.OrdinalIgnoreCase))
             {
@@ -1404,7 +1690,7 @@ internal sealed class MainForm : Form
     {
         if (_busy) return;
         var link = _linkIn.Text.Trim();
-        if (!TunnelLink.TryParse(link, out _, out _))
+        if (!TunnelLink.TryParse(link, out var world, out _))
         {
             Log("That does not look like a join link. It starts with wss:// and ends with # and a code.", LogKind.Bad);
             return;
@@ -1435,8 +1721,8 @@ internal sealed class MainForm : Form
             Log($"Connecting to the online world as account '{account}'...", LogKind.Good);
             var port = await _onlineGuest.JoinAsync(link, (int)_port.Value, account, _joinPassword.Text,
                 line => Post(() => Log(line, LogKind.Dim)), _work.Token);
-            Log($"Connected. The game will use 127.0.0.1, UDP {port}.", LogKind.Good);
-            LaunchGameAt("127.0.0.1", port);
+            Log($"Connected to the world at {world.Host}.", LogKind.Good);
+            LaunchGameAt("127.0.0.1", port, world.Host);
         }
         catch (OperationCanceledException)
         {
@@ -1580,11 +1866,14 @@ internal sealed class MainForm : Form
     {
         _connectionProgress?.ObserveBridge(message);
         var account = _account.Text.Trim();
-        if (message.Contains($"'{account}' completed the handshake."))
+        // The server writes account names in lower case ('admin'); "Admin" typed in the launcher is the same account. Compared
+        // exactly, Play's progress stayed at "Signing in ... 20%" although the game had signed in (30 November).
+        const StringComparison AnyCase = StringComparison.OrdinalIgnoreCase;
+        if (message.Contains($"'{account}' completed the handshake.", AnyCase))
         { _connectionProgress?.Set("Authentication", 100, "Login handshake accepted"); _connectionProgress?.Set("Client data exchange", 1, "Waiting for client data versions"); }
-        if (message.Contains($"'{account}' sent CLIDAT_INTERROGATION_RESPONSE_EVENT"))
+        if (message.Contains($"'{account}' sent CLIDAT_INTERROGATION_RESPONSE_EVENT", AnyCase))
         { _connectionProgress?.Set("Client data exchange", 100, "Client data versions received"); _connectionProgress?.Set("Character list", 1, "Loading saved characters"); }
-        if (message.Contains($"Sent '{account}'") && message.Contains("character(s)")) _connectionProgress?.Set("Character list", 100, "Character screen delivered to the game");
+        if (message.Contains($"Sent '{account}'", AnyCase) && message.Contains("character(s)")) _connectionProgress?.Set("Character list", 100, "Character screen delivered to the game");
         if (kind == LogKind.Bad) _connectionProgress?.Fail(message);
         var at = occurredAt ?? DateTime.Now;
         if (kind == LogKind.Bad) ShowActivity(true);

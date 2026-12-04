@@ -21,6 +21,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="WorldCraftTests" />
     <ProjectReference Include="..\shared\MODAC2.WorldCraft.csproj" />
+    <Compile Include="..\ui\BeginnersManualText.cs" Link="BeginnersManualText.cs" />
     <ProjectReference Include="..\third_party\ac2re\src\AC2RE-master\src\AC2RE.Definitions\AC2RE.Definitions.csproj" />
     <ProjectReference Include="..\third_party\ac2re\src\AC2RE-master\src\AC2RE.Utils\AC2RE.Utils.csproj" />
   </ItemGroup>
@@ -41,6 +42,10 @@
     <None Update="content\npc-life.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="content\dungeons.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="content\combat.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="content\removed-props.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="content\dungeon-restore.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="content
+emoved-props.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="content\glyphs.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="content\updates.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="content\pvp.json" CopyToOutputDirectory="PreserveNewest" />
@@ -48,5 +53,14 @@
     <None Update="content\incursions.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="content\consumables.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="content\creature-roles.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="content\shards.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="content\lifestones.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="content\start-area.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="content\holy-arms.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="content\retail-restored.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="content\quest-places.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="content\wiki-quests.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="content\wiki-places.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="content\kingdoms.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

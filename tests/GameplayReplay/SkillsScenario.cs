@@ -69,11 +69,12 @@ internal static class SkillsScenario
         Check(opening.WellFormed && opening.Credits == 0 && opening.UntrainingSkill == 0 && Starters.All(opening.Ranks.ContainsKey) && opening.Ranks.Values.All(r => r == 1),
             $"enters with the human starter skills at rank 1 and no credits ({string.Join(" ", opening.Ranks.Keys.Order().Select(k => k.ToString("X")))})");
 
-        List<byte[]> Ask(uint function, byte[] args)
+        List<byte[]> Ask(uint function, byte[] args, Func<Wire.SkillBook, bool>? expectBook = null)
         {
             client.Drain();
             client.Script(function, args);
-            client.WaitFor(() => Wire.Chats(client.Inbox).Any(), 3);
+            client.WaitFor(() => Wire.Chats(client.Inbox).Any() &&
+                (expectBook is null || Wire.SkillBooks(client.Inbox).Any(b => b.WellFormed && expectBook(b))), 5);
             client.Collect(0.2);
             return client.Drain();
         }
@@ -186,10 +187,14 @@ internal static class SkillsScenario
             $"the paid-back experience can be spent again but is not new experience (total {repaying.Total}, available {repaying.Available})");
         available += partial; spent = expectedSpent; rank = table.RankFor(spent, a.Cap);
 
-        m = Ask(Wire.CancelUntrainRequest, []);
+        bool CancelledBook(Wire.SkillBook state) => state.UntrainingSkill == 0 && state.UntrainingXp == 0 &&
+            state.Ranks.GetValueOrDefault(a.Id) == rank && state.AllocatedExperience.GetValueOrDefault(a.Id) == spent;
+        m = Ask(Wire.CancelUntrainRequest, [], CancelledBook);
         book = Book(m);
-        Check(Said(m, "stop untraining") && book.UntrainingSkill == 0 && book.UntrainingXp == 0 && book.Ranks.GetValueOrDefault(a.Id) == rank,
-            $"cancelling stops the countdown and keeps the skill at rank {rank} ({Heard(m)})");
+        Check(Said(m, "stop untraining") && book.WellFormed && CancelledBook(book),
+            $"cancelling stops the countdown and keeps rank {rank} and {spent} invested XP " +
+            $"(received skill 0x{book.UntrainingSkill:X}, remaining {book.UntrainingXp}, rank {book.Ranks.GetValueOrDefault(a.Id)}, " +
+            $"invested {book.AllocatedExperience.GetValueOrDefault(a.Id)}. {Heard(m)})");
         m = Ask(Wire.CancelUntrainRequest, []);
         Check(Said(m, "No skill is being untrained"), "cancelling with nothing to cancel is answered");
 
@@ -293,10 +298,14 @@ internal static class SkillsScenario
         client.Drain();
         Check(client.EnterWorld(id), "the character enters the world again");
         client.SceneRenderingComplete();
-        client.Collect(1.5);
+        bool SameBook(Wire.SkillBook current) => current.WellFormed && current.Credits == kept.Credits &&
+            current.Ranks.OrderBy(p => p.Key).SequenceEqual(kept.Ranks.OrderBy(p => p.Key)) &&
+            current.AllocatedExperience.OrderBy(p => p.Key).SequenceEqual(kept.AllocatedExperience.OrderBy(p => p.Key)) &&
+            current.UntrainingSkill == kept.UntrainingSkill && current.UntrainingXp == kept.UntrainingXp;
+        client.WaitFor(() => Wire.SkillBooks(client.Inbox).Any(SameBook), 6);
         var again = Book(client.Drain());
-        Check(again.WellFormed && again.Credits == kept.Credits && again.Ranks.OrderBy(p => p.Key).SequenceEqual(kept.Ranks.OrderBy(p => p.Key)),
-            $"credits and ranks are the same on the next entry ({again.Credits} credits, {again.Ranks.Count} skills)");
+        Check(SameBook(again), $"credits, ranks and invested XP are the same on the next entry " +
+            $"(received {again.Credits} credits and {again.Ranks.Count} skills, expected {kept.Credits} credits and {kept.Ranks.Count} skills)");
 
         // Leave a partial respec saved for a second scenario after the runner restarts the server.
         m = Ask(Wire.UntrainRequest, Wire.Integer(b.Id));

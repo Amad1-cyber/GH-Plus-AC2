@@ -15,15 +15,21 @@ internal sealed partial class GameServer
 {
     private const float AuditTownRadius = 600, AuditTwinMetres = 1;
 
+    private static (uint Entity, uint Identity, uint Cell) TwinKey(WorldActor actor) =>
+        (actor.Entity, actor.IsNpc ? WorldPopulation.NpcIdentity(actor) : 0, actor.At.Cell);
+
     /// <summary>
     /// The same object (one definition) placed twice within a metre in one cell: the later copy is left out. Creatures,
     /// portals, lifestones, traders and quest givers are never touched.
     /// </summary>
     private int RemoveStackedTwins()
     {
+        // Without the game folder there is no world to audit (characters only).
+        if (_world is null) return 0;
         var removed = 0;
-        var candidates = _world!.Population.Actors.Values.Where(a => !a.IsCreature && !a.IsPortal && !a.IsLifestone && !a.Temporary &&
-            a.StoreOffers.Count == 0 && !_huntGivers.Contains(WorldPopulation.NpcIdentity(a))).GroupBy(a => (a.Entity, a.At.Cell)).ToList();
+        var candidates = _world.Population.Actors.Values.Where(a => !a.IsCreature && !a.IsPortal && !a.IsLifestone && !a.Temporary &&
+            a.StoreOffers.Count == 0 && !_huntGivers.Contains(WorldPopulation.NpcIdentity(a)))
+            .GroupBy(TwinKey).ToList();
         foreach (var group in candidates.Where(g => g.Count() > 1))
         {
             var kept = new List<WorldActor>();
@@ -79,7 +85,7 @@ internal sealed partial class GameServer
         text.AppendLine($"## Placements left where no standing surface was found ({unresolved.Count})").AppendLine();
         foreach (var a in unresolved.Take(40)) text.AppendLine($"- {a.Name} 0x{a.Id:X16} at cell 0x{a.At.Cell:X8}");
         text.AppendLine();
-        var twins = actors.Where(a => !a.Temporary).GroupBy(a => (a.Entity, a.At.Cell))
+        var twins = actors.Where(a => !a.Temporary).GroupBy(TwinKey)
             .SelectMany(g => g.SelectMany(a => g.Where(b => b.Id > a.Id && WorldPopulation.Distance(a.At, b.At) <= AuditTwinMetres).Select(b => (a, b)))).ToList();
         text.AppendLine($"## The same object twice within {AuditTwinMetres:0} m ({twins.Count})").AppendLine();
         foreach (var (a, b) in twins.Take(40)) text.AppendLine($"- {a.Name}: 0x{a.Id:X16} and 0x{b.Id:X16} at cell 0x{a.At.Cell:X8}");

@@ -52,6 +52,28 @@ internal sealed class BlobQueue
         _complete.Enqueue(blob, blob.blobId.sequenceId);
     }
 
+    /// <summary>
+    /// Takes messages from the front of the line, in order, for as long as the next one is one <paramref name="wanted"/> says yes to (Networking
+    /// grade 3: a player's position reports go on at once). The first message that is not wanted, or the first one still missing, stops it,
+    /// so nothing is ever taken ahead of a message before it.
+    /// </summary>
+    public int DequeueWhile(Func<NetBlob, bool> wanted, Action<NetBlob> handle)
+    {
+        var taken = 0;
+        while (_complete.TryPeek(out var next, out _))
+        {
+            if (next.blobId.sequenceId > _nextSeq) break;
+            if (next.blobId.sequenceId < _nextSeq) { _complete.Dequeue(); _queued.Remove(next.blobId.sequenceId); continue; } // a duplicate
+            if (!wanted(next)) break;
+            _complete.Dequeue();
+            _queued.Remove(next.blobId.sequenceId);
+            _nextSeq++;
+            handle(next);
+            taken++;
+        }
+        return taken;
+    }
+
     public bool TryDequeue([NotNullWhen(true)] out NetBlob? result)
     {
         while (_complete.TryPeek(out var next, out _))

@@ -10,6 +10,7 @@ internal sealed class ActiveEffect
     public required string Source { get; init; }
     public required int Change { get; init; }
     public float Magnitude { get; init; }
+    public float Rank { get; init; } = 1;
     public required ulong Caster { get; init; }
     public required float EndsAt { get; init; }
     public float NextTick { get; set; }
@@ -37,20 +38,25 @@ internal sealed record SkillEffect(uint Record, EffectKind Kind, uint Vital, boo
     float LowLevel, float LowValue, float HighLevel, float HighValue, uint Class)
 {
     public uint[] Stats { get; init; } = [];
+    private StatScale[] Scales { get; init; } = [];
     public bool Multiplicative { get; init; }
     public uint Type { get; init; }
     public static bool ImplementedStat(uint stat) => stat is 0x40107 or 0x40108 or 0x40125 or 0x40128 or
         0x30106 or 0x30107 or 0x3010B or 0x3010C or 0x30129 or 0x301F5 or
         0x800001 or 0x800002 or 0x800007 or 0x800008 or 0x80000C or 0x80000D;
     public const uint StunClass = 0x37;
+    public const uint Velocity = 0x30127, Acceleration = 0x30128, CombatAnimation = 0x30129;
     private const uint HarmfulFlag = 0x02000000;
+    private sealed record StatScale(uint Stat, float LowLevel, float LowValue, float HighLevel, float HighValue);
 
     /// <summary>The magnitude at a level (a skill's rank), on the line between the two points, clamped to them.</summary>
-    public float At(float level)
+    public float At(float level) => ValueAt(level, LowLevel, LowValue, HighLevel, HighValue);
+
+    private static float ValueAt(float level, float lowLevel, float lowValue, float highLevel, float highValue)
     {
-        if (HighLevel == LowLevel) return HighValue;
-        var t = Math.Clamp((level - LowLevel) / (HighLevel - LowLevel), 0f, 1f);
-        return LowValue + (HighValue - LowValue) * t;
+        if (highLevel == lowLevel) return highValue;
+        var t = Math.Clamp((level - lowLevel) / (highLevel - lowLevel), 0f, 1f);
+        return lowValue + (highValue - lowValue) * t;
     }
 
     /// <summary>The whole-number change at a level; never 0 for an effect that changes a vital.</summary>
@@ -89,6 +95,7 @@ internal sealed record SkillEffect(uint Record, EffectKind Kind, uint Vital, boo
     {
         if (members.Count == 0) return null;
         var w = members[0].Fields;
+        if (w.Length == 34 && ReadMovement(record, members, w) is { } movement) return movement;
         if (Read(record, w) is { } vital) return vital;
         if (w.Length != 38) return null;
         float F(int i) => BitConverter.UInt32BitsToSingle(w[i]);
@@ -107,13 +114,62 @@ internal sealed record SkillEffect(uint Record, EffectKind Kind, uint Vital, boo
         return null;
     }
 
+    // Installed movement effects point to a stat list and a matching list of numeric effects with their own values.
+    // The parent sets the duration and class. A child uses the same pair layout as a standalone numeric modifier.
+    private static SkillEffect? ReadMovement(uint record, IReadOnlyList<WStateMember> members, uint[] w)
+    {
+        uint[] List(uint id) => members.FirstOrDefault(m => m.Id == id)?.Native ?? [];
+        static float F(uint value) => BitConverter.UInt32BitsToSingle(value);
+        var stats = List(w[29]);
+        var entries = List(w[33]);
+        if (stats.Length is < 3 or > 4 || stats[0] != stats.Length - 1 || entries.Length != stats.Length ||
+            entries[0] != stats[0] || stats[1] != Velocity || stats[2] != Acceleration ||
+            stats.Length == 4 && stats[3] != CombatAnimation || F(w[30]) is not (> 0 and <= 3600)) return null;
+        var scales = new List<StatScale>();
+        for (var i = 1; i < stats.Length; i++)
+        {
+            var fields = members.FirstOrDefault(m => m.Id == entries[i] && m.Package == 0x15E)?.Fields;
+            if (fields is not { Length: 38 } || (fields[3] & 0x1F) is not (9 or 10) ||
+                !List(fields[29]).SequenceEqual(new uint[] { 1, stats[i] })) return null;
+            var lowLevel = F(fields[37]);
+            var lowValue = F(fields[34]);
+            var highLevel = F(fields[36]);
+            var highValue = F(fields[33]);
+            if (!(lowLevel >= 0 && lowLevel <= highLevel && highLevel <= 10_000 &&
+                  lowValue is >= 0 and <= 4 && highValue is >= 0 and <= 4)) return null;
+            scales.Add(new StatScale(stats[i], lowLevel, lowValue, highLevel, highValue));
+        }
+        return new SkillEffect(record, w[32] == StunClass ? EffectKind.Stun : EffectKind.Modifier, 0,
+            (w[10] & HarmfulFlag) != 0, F(w[30]), 0, 0, 0, 0, 0, w[32])
+            { Stats = stats[1..], Multiplicative = true, Scales = scales.ToArray(), Type = w[0] };
+    }
+
     public static double Modify(IEnumerable<ActiveEffect> effects, uint stat, double value)
     {
-        var matching = effects.Where(e => e.Effect.Kind == EffectKind.Modifier && e.Effect.Stats.Contains(stat)).ToArray();
-        var additive = matching.Where(e => !e.Effect.Multiplicative).Sum(e => (double)e.Magnitude);
-        var multiplier = matching.Where(e => e.Effect.Multiplicative).Aggregate(1.0, (m, e) => m * e.Magnitude);
+        var additive = 0.0;
+        var multiplier = 1.0;
+        foreach (var active in effects)
+        {
+            var effect = active.Effect;
+            if (!effect.Stats.Contains(stat)) continue;
+            var scale = effect.Scales.FirstOrDefault(s => s.Stat == stat);
+            var magnitude = scale is null ? active.Magnitude : ValueAt(active.Rank, scale.LowLevel, scale.LowValue, scale.HighLevel, scale.HighValue);
+            if (effect.Multiplicative) multiplier *= magnitude;
+            else additive += magnitude;
+        }
         return Math.Clamp((value + additive) * multiplier, 0, 1_000_000);
     }
+
+    public static float MovementScale(List<ActiveEffect> effects, uint stat) =>
+        effects.Count == 0 ? 1 : (float)Math.Clamp(Modify(effects, stat, 1), 0, 2);
+
+    /// <summary>Damage multiplier from <c>Combat_DamageMod</c> (0x301F5) buffs and weakening curses (0.25x..5x).</summary>
+    public static double DamageFactor(IEnumerable<ActiveEffect> effects) =>
+        Math.Clamp(Modify(effects, 0x301F5, 1.0), 0.25, 5.0);
+
+    /// <summary>Incoming damage multiplier on a creature from <c>NaturalArmor</c> (0x40125) curses or buffs (up to 2x).</summary>
+    public static double VulnerabilityFactor(IEnumerable<ActiveEffect> effects) =>
+        100.0 / Math.Clamp(Modify(effects, 0x40125, 100), 50, 200);
 
     /// <summary>The records a skill's list member names: its raw words <c>[count][member ids]</c>, each member a reference.</summary>
     public static uint[] ListRecords(IReadOnlyList<WStateMember> members, uint listMember)
@@ -123,4 +179,12 @@ internal sealed record SkillEffect(uint Record, EffectKind Kind, uint Vital, boo
         return raw.Skip(1).Take((int)raw[0]).Select(id => members.FirstOrDefault(m => m.Id == id))
             .Where(m => m is { IsReference: true }).Select(m => m!.Extra).ToArray();
     }
+}
+
+/// <summary>Kingsland's rule against chained stuns on players (CreatureAfflictions.cs): at most 4 seconds, then 6 seconds of immunity.</summary>
+internal static class StunRule
+{
+    public const float Max = 4f, Immunity = 6f;
+    /// <summary>What a stun of <paramref name="requested"/> seconds becomes at <paramref name="now"/> for a player immune until <paramref name="immuneUntil"/>.</summary>
+    public static float Seconds(float now, float immuneUntil, float requested) => now < immuneUntil ? 0 : Math.Clamp(requested, 0, Max);
 }

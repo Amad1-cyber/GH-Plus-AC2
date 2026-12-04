@@ -28,11 +28,13 @@ internal sealed partial class GameServer
         // still have several, e.g. a vault's boss and its shard: each double-click gives the next.)
         // Only people living in a town give them (not a pet or a hermit out in the wild).
         var busy = _huntGivers.ToHashSet();
-        var anyone = population.Actors.Values.Where(a => IsPerson(a) && !busy.Contains(WorldPopulation.NpcIdentity(a)) && NamedLikeAPerson(a)).ToList();
+        // The armsmongers sell (HolyArmsGameplay.cs): a double-click opens their stock, never a quest.
+        var anyone = population.Actors.Values.Where(a => IsPerson(a) && !busy.Contains(WorldPopulation.NpcIdentity(a)) && NamedLikeAPerson(a) &&
+                                                         !_armsmongers.Contains(a.Id)).ToList();
         var townsfolk = anyone.Where(a => TownOf(a.At).Length > 0).ToList();
         var people = townsfolk.Count > 0 ? townsfolk : anyone;
         WorldActor? NearestPerson(Placement at) => people.MinBy(p => WorldPopulation.Distance(p.At, at));
-        int hunts = 0, bosses = 0, shards = 0; var unplaced = new List<string>();
+        int hunts = 0, bosses = 0, shards = 0; var unplaced = new List<string>(); var standIns = new List<string>();
         foreach (var quest in population.RetailQuests.Where(q => q.Kind != RetailQuestKind.Unknown))
         {
             if (population.HuntQuests.Any(h => h.Id == quest.Id)) continue;
@@ -42,11 +44,19 @@ internal sealed partial class GameServer
             {
                 case RetailQuestKind.Hunt:
                 {
-                    var kind = population.Actors.Values.Where(a => a.IsCreature && !a.Temporary && Matches(a.Name, quest.Target)).ToList();
-                    if (kind.Count == 0 || NearestPerson(kind[kind.Count / 2].At) is not { } giver) { unplaced.Add(quest.Name); continue; }
+                    // Where the captures recorded the kind (Kingsland's camps and fills follow it, they do not move its giver).
+                    var kind = population.Actors.Values.Where(a => a.IsCreature && !a.Temporary && !a.Generated && Matches(a.Name, quest.Target)).ToList();
+                    // A kind the 2002 world does not place (Wasp Bane's green wasps, 0.5.3): the recorded kin sharing the target's last
+                    // word, the gentlest of them, stands in, named in the title as the authored hunts' stand-ins are (NpcLifeGameplay).
+                    var standIn = kind.Count == 0 && KinOf(quest.Target) is { Count: > 0 } kin ? kin : null;
+                    if (standIn is not null) kind = standIn;
+                    if (kind.Count == 0 || NearestPerson(kind[kind.Count / 2].At) is not { } giver) { unplaced.Add($"{quest.Name} ({quest.Target})"); continue; }
                     var level = (uint)Math.Max(1, kind.Select(a => (int)a.Level).OrderBy(l => l).ElementAt(kind.Count / 2) - 2);
-                    population.HuntQuests.Add(new HuntQuest(quest.Id, WorldPopulation.NpcIdentity(giver), quest.Name, text, quest.Goal, level,
-                        0, 0, 3600, 6000, 1_000_000, kind.Select(a => a.Entity).Distinct().ToArray()));
+                    var plural = WorldEventsContent.Plural(kind[0].Name);
+                    population.HuntQuests.Add(new HuntQuest(quest.Id, WorldPopulation.NpcIdentity(giver), standIn is null ? quest.Name : $"{quest.Name} (in Kingsland: {plural})",
+                        standIn is null ? text : $"{text} (The {quest.Target} this hunt was written for never came to this world: {plural} stand in for them.)",
+                        quest.Goal, level, 0, 0, 3600, 6000, 1_000_000, kind.Select(a => a.Entity).Distinct().ToArray()));
+                    if (standIn is not null) standIns.Add($"{quest.Name}: {plural} for {quest.Target}");
                     _huntGivers.Add(WorldPopulation.NpcIdentity(giver)); hunts++;
                     break;
                 }
@@ -59,7 +69,9 @@ internal sealed partial class GameServer
                     var boss = quest.Kind == RetailQuestKind.Boss;
                     population.HuntQuests.Add(new HuntQuest(quest.Id, WorldPopulation.NpcIdentity(giver), quest.Name,
                         text + (boss ? $" (In Kingsland the way to {quest.Place switch { "" => "it", var p => p }} leads into {dungeon.Name}: its warden stands for them.)"
-                                     : $" (In Kingsland: open the vault's portal with {VaultGlyphs.WithArticle(vault.Glyph)}.)"),
+                                     : population.Shards.ForGlyph(vault.Glyph) is { } shard
+                                         ? $" (In Kingsland: the {shard.Name} stands {shard.Where}; the vault's door opens for {VaultGlyphs.WithArticle(vault.Glyph)}.)"
+                                         : $" (In Kingsland: open the vault's portal with {VaultGlyphs.WithArticle(vault.Glyph)}.)"),
                         1, level, 0, 0, boss ? 24 * 3600u : 3600u, boss ? 12000u : 4000u, 1_000_000, [],
                         boss ? QuestGoal.Warden : QuestGoal.Vault, Dungeon: boss ? dungeon.Name : vault.Glyph));
                     _huntGivers.Add(WorldPopulation.NpcIdentity(giver));
@@ -70,10 +82,26 @@ internal sealed partial class GameServer
         }
         Log.Info($"Retail quests in play: {hunts} hunts, {bosses} bosses and {shards} shards from the installed data, each offered by the townsperson " +
                  $"living nearest its creatures or vault; {population.RetailQuests.Count(q => q.Kind == RetailQuestKind.Unknown)} without journal text and " +
-                 $"{unplaced.Count} whose creatures or vault this world lacks are not offered{(unplaced.Count > 0 ? $" ({string.Join(", ", unplaced.Take(6))})" : "")}.");
+                 $"{unplaced.Count} whose creatures or vault this world lacks are not offered{(unplaced.Count > 0 ? $" ({string.Join(", ", unplaced.Take(6))})" : "")}" +
+                 $"{(standIns.Count > 0 ? $"; {standIns.Count} hunt(s) with a stand-in kin ({string.Join("; ", standIns)})" : "")}.");
     }
 
     /// <summary>A creature's name matches a quest's target kind (its singular, ignoring case).</summary>
+    /// <summary>
+    /// The recorded creatures standing in for a kind the 2002 world does not place: those whose name holds the target's last word
+    /// ("Green Wasps": the Phyntos Wasps), of the kind with the lowest middle level; none for a one-letter or missing word.
+    /// </summary>
+    private List<WorldActor> KinOf(string target)
+    {
+        var word = RetailQuests.Singular(target.Trim()).Split(' ', StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? "";
+        if (word.Length < 3) return [];
+        return _world!.Population.Actors.Values
+            .Where(a => a.IsCreature && !a.Temporary && !a.Generated &&
+                        a.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Any(w => w.Equals(word, StringComparison.OrdinalIgnoreCase)))
+            .GroupBy(a => a.Name).OrderBy(g => g.Select(a => a.Level).OrderBy(l => l).ElementAt(g.Count() / 2)).ThenByDescending(g => g.Count())
+            .FirstOrDefault()?.ToList() ?? [];
+    }
+
     private static bool Matches(string creature, string target) =>
         creature.Equals(target, StringComparison.OrdinalIgnoreCase) || RetailQuests.Singular(creature).Equals(target, StringComparison.OrdinalIgnoreCase);
 
@@ -89,8 +117,26 @@ internal sealed partial class GameServer
         return null;
     }
 
-    /// <summary>A vault opened with its glyph: a shard quest for that vault is done (OpenVault calls this).</summary>
+    /// <summary>
+    /// A vault opened with its glyph (OpenVault calls this). Where the vault keeps its story shard (VaultShards, 0.4.60) its shard
+    /// quest waits for the shard's vision ("Use the Arwic Shard."); a vault without one finishes it here.
+    /// </summary>
     private void RecordVaultOpened(Connection client, SavedCharacter character, string glyph)
+    {
+        if (_world?.Population.Shards.ForGlyph(glyph) is { } shard)
+        {
+            if (!character.ShardsSeen.Contains(shard.Name, StringComparer.OrdinalIgnoreCase))
+                client.Send(Script2002.Chat($"The {shard.Name} waits {shard.Where}, to show a secret from Dereth's past.", 8));
+            return;
+        }
+        FinishShardQuests(client, character, glyph, "the vault is open");
+    }
+
+    /// <summary>A vault's shard seen: that vault's shard quest is done (VaultShardGameplay calls this).</summary>
+    private void RecordShardSeen(Connection client, SavedCharacter character, string glyph) =>
+        FinishShardQuests(client, character, glyph, "you have seen the shard's vision");
+
+    private void FinishShardQuests(Connection client, SavedCharacter character, string glyph, string done)
     {
         foreach (var (id, progress) in character.ActiveHunts.ToArray())
         {
@@ -98,7 +144,7 @@ internal sealed partial class GameServer
                 progress.Kills >= quest.Goal || !quest.Dungeon.Equals(glyph, StringComparison.OrdinalIgnoreCase)) continue;
             progress.Kills = quest.Goal;
             UpdateJournal(client, quest);
-            client.Send(Script2002.Chat($"{quest.Title}: the vault is open. Return to the one who sent you.", 8));
+            client.Send(Script2002.Chat($"{quest.Title}: {done}. Return to the one who sent you.", 8));
             _characters.Save();
         }
     }

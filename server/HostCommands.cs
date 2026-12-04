@@ -7,7 +7,7 @@ namespace MODAC2.Server;
 internal sealed partial class GameServer
 {
     public const string HostHelp =
-        "Host commands: status; players; broadcast MESSAGE; sendhome CHARACTER; kick CHARACTER; " +
+        "Host commands: status; players; network (each connection: its address, packets awaiting acknowledgement, gaps); broadcast MESSAGE; sendhome CHARACTER; kick CHARACTER; " +
         "teleport CHARACTER to PLACE (another character, a town, a dungeon, or home) or teleport CHARACTER CELL X Y Z; " +
         "ban NAME [because REASON]; unban NAME; bans; reset CHARACTER confirm; password reset NAME; " +
         "admin ACCOUNT, unadmin ACCOUNT, admins (accounts with these commands in game chat as @host); audit (writes world-audit-DATE.md); stop.";
@@ -42,11 +42,12 @@ internal sealed partial class GameServer
                     var free = HostHealth.FreeSpace(_characters.FilePath);
                     Log.Info($"Host: up {HostHealth.Uptime(DateTime.UtcNow)}; storage {(free is { } f ? HostHealth.Megabytes(f) + " free" : "unknown")}" +
                         $"{(HostHealth.SpaceWarning(_characters.FilePath, free) is null ? "" : " (short: see the storage warning)")}; " +
-                        $"development grade 2; {_clients.Count} connection(s), {_clients.Values.Count(c => c.SceneReady)} in the world; " +
+                        $"development grade 3; {_clients.Count} connection(s), {_clients.Values.Count(c => c.SceneReady)} in the world; " +
                         $"{_clients.Values.Sum(c => c.OutstandingPackets)} packet(s) awaiting acknowledgement, {_clients.Values.Sum(c => c.MissingPackets)} receive gap(s). " +
-                        "Player/skills, enemies/combat, quests and networking: grade 2. Graphics: optional grade 1 texture pass.");
+                        "Player/skills, enemies/combat and quests: grade 2. Networking: grade 4 (see: network). Accounts: grade 3 (a player changes their own password in the Player). Graphics: optional grade 1 texture pass.");
                     return;
                 case "players" when argument.Length == 0: ListPlayers(); return;
+                case "network" when argument.Length == 0: ListNetwork(); return;
                 case "audit" when argument.Length == 0:
                     try { Log.Info(WriteWorldAudit()); }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Info("Host: the world audit could not be written: " + ex.Message); }
@@ -73,11 +74,30 @@ internal sealed partial class GameServer
                 case "admins" when argument.Length == 0: ListAdmins(); return;
                 case "admin" when argument.Length > 0: HostAdmin(argument, admin: true); return;
                 case "unadmin" when argument.Length > 0: HostAdmin(argument, admin: false); return;
+                // A development world's character says a line (the real-game check drives the real game with it; SayGameplay.cs).
+                case "as" when argument.Length > 0: HostAs(argument); return;
                 default:
                     Log.Info("Host: unknown or incomplete command. Type help for the command list.");
                     return;
             }
         }
+    }
+
+    /// <summary>
+    /// <c>network</c> (Networking grade 3): each connection as the server sees it: who, from where, how long ago it was heard, what is still
+    /// unacknowledged either way, the packets the game sent twice, and the beat's own record. The latency each player's bridge measures is
+    /// in their game window's caption; the bridge's log tells how each came in (through www.mod-ac2.net, or directly on this network).
+    /// </summary>
+    private void ListNetwork()
+    {
+        if (_clients.Count == 0) { Log.Info("Host: nobody is connected."); return; }
+        foreach (var c in _clients.Values.OrderBy(c => c.Account))
+            Log.Info($"Host: network: '{c.Account}'{(c.Playing is { } who ? $" ({who.Name})" : "")} from {c.Endpoint}, heard {Elapsed - c.LastHeard:0.0} s ago, " +
+                     $"{c.OutstandingPackets} packet(s) unacknowledged by the game, {c.MissingPackets} missing from it, {c.DuplicatePackets} sent twice, {c.StaleMoves} stale move(s)" +
+                     $"{(c.SceneReady ? ", in the world" : "")}.");
+        Log.Info($"Host: network: the world beat is {TickMilliseconds} ms; position reports go on to who sees them as they arrive, and acknowledgements go every 0.5 s. " +
+                 $"Grade 4: a jump a game reports is told to the players who see it (the arc follows as the game sends it), a player just seen is told again six times where they stand, " +
+                 $"and a scene is made {SceneCreatesPerStep} objects at a time, {SceneStepSeconds * 1000:0} ms apart, not all at once.");
     }
 
     private void ListPlayers()
@@ -88,7 +108,7 @@ internal sealed partial class GameServer
         {
             var character = player.Playing!;
             var at = Position(character);
-            Log.Info($"Host: {character.Name}, level {character.Level}, {character.Species}, " +
+            Log.Info($"Host: {character.Name}, level {character.Level}{(character.GameMaster ? " (GM)" : "")}, {character.Species}, " +
                      $"{(character.Health == 0 ? "dead" : "alive")}, cell 0x{at.Cell:X8} ({at.X:F1}, {at.Y:F1}, {at.Z:F1}), account {player.Account}.");
         }
     }

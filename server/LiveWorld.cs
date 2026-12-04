@@ -28,10 +28,20 @@ internal sealed class LiveWorld
 
     internal sealed record Place(string Name, uint Cell, float X, float Y, float Z);
     /// <summary>A camp; <see cref="Level"/> (0: the kind's own) scales its creatures' level, health, damage and experience.</summary>
-    internal sealed record CreatureGroup(string Kind, int Count, string Near, float Metres, string Toward, float Spread, uint Level = 0);
+    /// <summary>
+    /// <see cref="As"/> (optional): the kind whose body and stats a camp of a creature the captures never saw copies, under <see cref="Kind"/>'s own name
+    /// (Eshek, the Barbed One as a Venar Scraven); <see cref="Health"/> (0: the kind's own) is its health in the game's units.
+    /// </summary>
+    internal sealed record CreatureGroup(string Kind, int Count, string Near, float Metres, string Toward, float Spread, uint Level = 0, string As = "", uint Health = 0);
     /// <summary>A person an update brings to a place (0.4.39: Mijeeko in Arwic), drawn like the other rebuilt townsfolk.</summary>
-    internal sealed record PersonPlan(string Name, string Near, float Metres, string Toward, string Species, string Sex, string Text);
-    internal sealed record DungeonPlan(uint Landblock, string Name, List<(string Kind, int Count)> Creatures);
+    internal sealed record PersonPlan(string Name, string Near, float Metres, string Toward, string Species, string Sex, string Text)
+    {
+        /// <summary>The body's sliders by trait name (PhysiqueType: FrillColor, FaceDetail, SkinDetail, Height, ...), 0 to 1 (Build
+        /// and Height 0.5 to 1.5): optional appearance sliders for authored townspeople.</summary>
+        public Dictionary<uint, float> Physique { get; init; } = new();
+    }
+    /// <summary>A new dungeon; <see cref="Warden"/> (optional) names the kind that is its warden instead of its strongest creature.</summary>
+    internal sealed record DungeonPlan(uint Landblock, string Name, List<(string Kind, int Count)> Creatures, string Warden = "", bool Restored = false);
     /// <summary>
     /// A quest an update brings. <see cref="Type"/>: "hunt" (defeat <see cref="Goal"/> of <see cref="Kind"/>), "collect" (bring
     /// <see cref="Goal"/> of <see cref="Item"/>, which corpses of <see cref="Kind"/> hold for whoever is on it, <see cref="Chance"/>
@@ -69,6 +79,10 @@ internal sealed class LiveWorld
     public Update? Current(DateOnly today) => Updates.LastOrDefault(u => u.Starts <= today);
     public Update? Next(DateOnly today) => Updates.FirstOrDefault(u => u.Starts > today);
 
+    /// <summary>The kind an arrived update names as a dungeon's warden, if any (the latest update's word).</summary>
+    public string? WardenKind(uint landblock, DateOnly today) =>
+        Arrived(today).SelectMany(u => u.Dungeons).LastOrDefault(d => d.Landblock == landblock && d.Warden.Length > 0)?.Warden;
+
     /// <summary>The balancing in force: each arrived update's values over the earlier ones (skills merged by name).</summary>
     public Balance BalanceOn(DateOnly today)
     {
@@ -93,8 +107,41 @@ internal sealed class LiveWorld
     public static LiveWorld Load(string path)
     {
         if (!File.Exists(path)) { Log.Info("Live world: no content/updates.json, so there are no content updates."); return Empty; }
-        try { return Parse(File.ReadAllText(path), problem => Log.Warn("Live world: " + problem)); }
+        try
+        {
+            var live = Parse(File.ReadAllText(path), problem => Log.Warn("Live world: " + problem));
+            AddRestoredDungeons(live, Path.Combine(Path.GetDirectoryName(path) ?? "", "dungeon-restore.json"));
+            return live;
+        }
         catch (JsonException ex) { Log.Warn($"Live world: content/updates.json could not be read ({ex.Message}); no content updates."); return Empty; }
+    }
+
+    /// <summary>
+    /// content/dungeon-restore.json (1 December 2026, your "update/restore/refresh all enemies ... for the worlds places"): the dungeons the 2002 data
+    /// has rooms for and the captures never filled, added to the first update's dungeons (the one that arrived first, so they are there from the start).
+    /// </summary>
+    private static void AddRestoredDungeons(LiveWorld live, string path)
+    {
+        if (live.Updates.Count == 0 || !File.Exists(path)) return;
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllText(path));
+            var added = new List<DungeonPlan>();
+            if (document.RootElement.TryGetProperty("dungeons", out var list) && list.ValueKind == JsonValueKind.Array)
+                foreach (var d in list.EnumerateArray())
+                {
+                    var block = uint.TryParse((d.TryGetProperty("landblock", out var b) ? b.GetString() ?? "" : "").Replace("0x", "", StringComparison.OrdinalIgnoreCase), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var v) ? v : 0;
+                    var name = d.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
+                    var creatures = d.TryGetProperty("creatures", out var c) && c.ValueKind == JsonValueKind.Array
+                        ? c.EnumerateArray().Select(x => (Kind: x.TryGetProperty("kind", out var k) ? k.GetString() ?? "" : "", Count: x.TryGetProperty("count", out var q) && q.TryGetInt32(out var count) ? Math.Clamp(count, 0, 60) : 0))
+                            .Where(x => x.Kind.Length > 0 && x.Count > 0).ToList()
+                        : [];
+                    if (block is > 0 and <= 0xFFFF && name.Length > 0 && creatures.Count > 0 && !live.Updates.SelectMany(u => u.Dungeons).Any(x => x.Landblock == block))
+                        added.Add(new DungeonPlan(block, name, creatures, Restored: true));
+                }
+            live.Updates[0] = live.Updates[0] with { Dungeons = [.. live.Updates[0].Dungeons, .. added] };
+        }
+        catch (JsonException ex) { Log.Warn($"Live world: content/dungeon-restore.json could not be read ({ex.Message}); no dungeons are restored."); }
     }
 
     /// <summary>Reads the content file; a malformed part is left out with a warning rather than guessed.</summary>
@@ -128,16 +175,24 @@ internal sealed class LiveWorld
                 return null;
             }
             var creatures = List(u, "creatures").Select(c => (Kind: S(c, "kind"), Count: (int)F(c, "count", 0), Near: S(c, "near"), M: F(c, "metres", 60),
-                    Toward: S(c, "toward"), Spread: F(c, "spread", 12), Level: (uint)Math.Clamp(F(c, "level", 0), 0, 60)))
+                    Toward: S(c, "toward"), Spread: F(c, "spread", 12), Level: (uint)Math.Clamp(F(c, "level", 0), 0, 60), As: S(c, "as"),
+                    Health: (uint)Math.Clamp(F(c, "health", 0), 0, 1_000_000)))
                 .Where(c => c.Kind.Length > 0 && c.Count is > 0 and <= 40 && Known(c.Near, $"the {c.Kind} camp") is not null)
-                .Select(c => new CreatureGroup(c.Kind, c.Count, c.Near, Math.Clamp(c.M, 0, 2000), c.Toward.Length > 0 ? c.Toward : "north", Math.Clamp(c.Spread, 2, 80), c.Level)).ToList();
+                .Select(c => new CreatureGroup(c.Kind, c.Count, c.Near, Math.Clamp(c.M, 0, 2000), c.Toward.Length > 0 ? c.Toward : "north", Math.Clamp(c.Spread, 2, 80), c.Level, c.As, c.Health)).ToList();
             var people = List(u, "people").Select(p => new PersonPlan(S(p, "name").Trim(), S(p, "near"), Math.Clamp(F(p, "metres", 10), 0, 500),
                     S(p, "toward") is { Length: > 0 } toward ? toward : "east", S(p, "species") is { Length: > 0 } species ? species : "Human",
-                    S(p, "sex") is { Length: > 0 } sex ? sex : "male", S(p, "text")))
+                    S(p, "sex") is { Length: > 0 } sex ? sex : "male", S(p, "text"))
+                    { Physique = p.TryGetProperty("physique", out var look) && look.ValueKind == JsonValueKind.Object
+                        ? look.EnumerateObject().Where(t => Enum.TryParse<PhysiqueType>(t.Name, true, out _) && t.Value.ValueKind == JsonValueKind.Number)
+                            .ToDictionary(t => (uint)Enum.Parse<PhysiqueType>(t.Name, true), t => (float)t.Value.GetDouble())
+                        : new() })
                 .Where(p => p.Name.Length is > 0 and <= 40 && Known(p.Near, $"{p.Name}'s place") is not null).ToList();
             var dungeons = List(u, "dungeons").Select(d => new DungeonPlan(Hex(S(d, "landblock")), S(d, "name"),
-                    List(d, "creatures").Select(c => (S(c, "kind"), Math.Clamp((int)F(c, "count", 0), 0, 60))).Where(c => c.Item1.Length > 0 && c.Item2 > 0).ToList()))
+                    List(d, "creatures").Select(c => (S(c, "kind"), Math.Clamp((int)F(c, "count", 0), 0, 60))).Where(c => c.Item1.Length > 0 && c.Item2 > 0).ToList(),
+                    S(d, "warden").Trim()))
                 .Where(d => d.Landblock is > 0 and <= 0xFFFF && d.Name.Length > 0 && d.Creatures.Count > 0).ToList();
+            foreach (var d in dungeons.Where(d => d.Warden.Length > 0 && !d.Creatures.Any(c => c.Kind.Equals(d.Warden, StringComparison.OrdinalIgnoreCase))))
+                problem?.Invoke($"'{title}': {d.Name}'s warden '{d.Warden}' is not one of its creatures, so its strongest creature is its warden");
             var quests = List(u, "quests").Select(q => new QuestPlan(S(q, "giver"), S(q, "title"), S(q, "text"), S(q, "kind"),
                     (uint)Math.Clamp(F(q, "goal", 5), 1, 100), (uint)Math.Clamp(F(q, "level", 1), 1, 60), (uint)Math.Clamp(F(q, "xpPercent", 20), 1, 200),
                     (uint)Math.Clamp(F(q, "repeatMinutes", 0), 0, 100000),
@@ -211,12 +266,14 @@ internal sealed class LiveWorld
     private static WorldActor? Template(WorldPopulation population, string kind) =>
         population.Actors.Values.Where(a => a.IsCreature && !a.Temporary && a.Name.Equals(kind, StringComparison.OrdinalIgnoreCase)).MinBy(a => a.Id);
 
-    private static WorldActor Copy(WorldActor template, ulong id, Placement at) => new()
+    internal static WorldActor Copy(WorldActor template, ulong id, Placement at) => new()
     {
         Id = id, Entity = template.Entity, Visual = template.Visual, Type = template.Type, At = at, SpawnAt = at,
         Orientation = template.Orientation, Scale = template.Scale, Name = template.Name, NativeName = template.NativeName,
         Level = template.Level, Maximum = template.Maximum, Health = template.Maximum, Damage = template.Damage, Xp = template.Xp,
-        Perception = template.Perception, Homesick = template.Homesick, Description = template.Description
+        Perception = template.Perception, Homesick = template.Homesick, Description = template.Description,
+        // A copy of a stand-in (a captured kind restored on its kin's body) is one too: no quest is built on its body's entity.
+        Generated = template.Generated
     };
 
     /// <summary>
@@ -242,7 +299,7 @@ internal sealed class LiveWorld
             for (var g = 0; g < update.Creatures.Count; g++)
             {
                 var group = update.Creatures[g];
-                if (Template(population, group.Kind) is not { } template)
+                if (Template(population, group.As.Length > 0 ? group.As : group.Kind) is not { } template)
                 {
                     // Name the kinds this world does have that share a word with it, so the update can be corrected.
                     var words = group.Kind.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length > 3).ToArray();
@@ -267,9 +324,12 @@ internal sealed class LiveWorld
                     {
                         // A camp of the kind at another level: health, damage and experience in proportion.
                         var scale = (float)group.Level / template.Level;
-                        made.Level = group.Level; made.Maximum = Math.Max(10u, (uint)(template.Maximum * scale)); made.Health = made.Maximum;
+                        made.Level = group.Level; made.Maximum = Math.Max(1u, (uint)Math.Round(template.Maximum * scale)); made.Health = made.Maximum;
                         made.Damage = Math.Max(1u, (uint)(template.Damage * scale)); made.Xp = Math.Max(1u, (uint)(template.Xp * scale));
                     }
+                    // A creature the captures never saw (Eshek, the Barbed One), on its kin's body under its own name, with its own health.
+                    if (group.As.Length > 0) { made.Name = group.Kind; made.NativeName = null; made.Generated = true; }
+                    if (group.Health > 0) { made.Maximum = group.Health; made.Health = made.Maximum; }
                     population.Actors[id] = made;
                     placed++;
                 }
@@ -284,47 +344,115 @@ internal sealed class LiveWorld
                 if (population.Actors.Values.Any(a => a.IsNpc && a.Name.Equals(person.Name, StringComparison.OrdinalIgnoreCase))) continue;
                 var place = PlaceNamed(person.Near)!;
                 var (dx, dy) = Step(person.Toward, person.Metres);
-                var (cell, x, y) = OutdoorGrid.Offset(place.Cell, place.X, place.Y, dx, dy);
-                var at = population.Surfaces.NearestGround(new Placement(cell, x, y, place.Z, 0)) ?? new Placement(cell, x, y, place.Z, 0);
+                Placement at;
+                if (OutdoorGrid.IsIndoor(place.Cell))
+                {
+                    // A room (the Tumeroks' starting hall): the same room, a few paces off, on its floor where the room has one there.
+                    var inRoom = new Placement(place.Cell, place.X + dx, place.Y + dy, place.Z, 0);
+                    at = population.Surfaces.NearestGround(inRoom) is { } floor && floor.Cell == place.Cell ? floor : new Placement(place.Cell, place.X, place.Y, place.Z, 0);
+                }
+                else
+                {
+                    var (cell, x, y) = OutdoorGrid.Offset(place.Cell, place.X, place.Y, dx, dy);
+                    at = population.Surfaces.NearestGround(new Placement(cell, x, y, place.Z, 0)) ?? new Placement(cell, x, y, place.Z, 0);
+                }
                 var species = Enum.TryParse<SpeciesType>(person.Species, true, out var s) && s is SpeciesType.Human or SpeciesType.Lugian or SpeciesType.Tumerok ? s : SpeciesType.Human;
                 var sex = person.Sex.StartsWith("f", StringComparison.OrdinalIgnoreCase) ? SexType.Female : SexType.Male;
                 if (Appearance.Find(species, sex) is not { } look) { problem($"'{update.Title}': no look for a {sex} {species}, so {person.Name} is left out"); continue; }
                 var id = IdOf(update.Number, 0xF00 + p, 0);
                 population.Actors[id] = new WorldActor
                 {
-                    Id = id, Entity = NpcPopulation.CompatibleEntity, Visual = look.Visual, NpcVisual = Appearance.VisualDesc(new SavedCharacter { Species = species, Sex = sex }),
+                    Id = id, Entity = NpcPopulation.CompatibleEntity, Visual = look.Visual,
+                    NpcVisual = Appearance.VisualDesc(new SavedCharacter { Species = species, Sex = sex, Physique = new(person.Physique) }),
                     Type = 0x2004F, Name = person.Name, At = at, SpawnAt = at, RebuiltNpc = true, NpcSourceEntity = 0x4CF00000u | ((uint)update.Number << 8) | (uint)p,
                     Description = person.Text.Length > 0 ? person.Text : "A resident of Kingsland."
                 };
                 placed++;
             }
-            // New dungeons: an unpopulated dungeon landblock of the 2002 data given creatures, spread over its rooms.
+            // New dungeons: an unpopulated dungeon landblock of the 2002 data given creatures, spread over its rooms. One whose
+            // kinds are not in the world yet (kinds the captures restore by name, the Hovel's Gatherers and Filth King) waits for
+            // ApplyDeferredDungeons, after they are restored.
             for (var d = 0; d < update.Dungeons.Count; d++)
             {
-                var plan = update.Dungeons[d];
-                if (population.Actors.Values.Any(a => a.At.Cell >> 16 == plan.Landblock && OutdoorGrid.IsIndoor(a.At.Cell)))
-                { problem($"'{update.Title}': landblock 0x{plan.Landblock:X4} already holds something, so {plan.Name} is left out"); continue; }
-                var rooms = population.Surfaces.RoomFloors(plan.Landblock);
-                var total = plan.Creatures.Sum(c => c.Count);
-                if (rooms.Count < 4) { problem($"'{update.Title}': landblock 0x{plan.Landblock:X4} has {rooms.Count} rooms with a floor, so {plan.Name} is left out"); continue; }
-                var slot = 0; var made = 0;
-                foreach (var (kind, count) in plan.Creatures)
-                {
-                    if (Template(population, kind) is not { } template) { problem($"'{update.Title}': no {kind} is in this world for {plan.Name}"); continue; }
-                    for (var n = 0; n < count; n++, slot++)
-                    {
-                        var room = rooms[(int)((long)slot * rooms.Count / Math.Max(1, total))];
-                        var id = IdOf(update.Number, 0x800 | d, slot);
-                        if (population.Actors.ContainsKey(id)) continue;
-                        population.Actors[id] = Copy(template, id, room);
-                        made++;
-                    }
-                }
-                if (made == 0) continue;
-                DungeonPortals.ExtraNames[plan.Landblock] = plan.Name;
-                placed += made; dungeons++;
+                if (update.Dungeons[d].Creatures.Any(c => Template(population, c.Kind) is null)) { _deferred.Add((update, d)); continue; }
+                if (PlaceDungeon(population, update, d, problem) is var made and > 0) { placed += made; dungeons++; }
             }
         }
         return (camps, placed, dungeons, cleared);
+    }
+
+    /// <summary>The new dungeons <see cref="ApplyPlacements"/> left until the captured creatures are restored.</summary>
+    private readonly List<(Update Update, int Index)> _deferred = new();
+
+    /// <summary>The new dungeons whose kinds the captures restore (after RestoreByName): placed now. Returns what was done.</summary>
+    public (int Creatures, int Dungeons) ApplyDeferredDungeons(WorldPopulation population, Action<string> problem)
+    {
+        int placed = 0, dungeons = 0;
+        foreach (var (update, d) in _deferred)
+            if (PlaceDungeon(population, update, d, problem) is var made and > 0) { placed += made; dungeons++; }
+        _deferred.Clear();
+        return (placed, dungeons);
+    }
+
+    /// <summary>One update's new dungeon: its creatures spread over its rooms, the first near its entrance, the last deepest.</summary>
+    private static int PlaceDungeon(WorldPopulation population, Update update, int d, Action<string> problem)
+    {
+        var plan = update.Dungeons[d];
+        if (population.Actors.Values.Any(a => a.IsCreature && a.At.Cell >> 16 == plan.Landblock && OutdoorGrid.IsIndoor(a.At.Cell)))
+        { problem($"'{update.Title}': landblock 0x{plan.Landblock:X4} already holds creatures, so {plan.Name} is left out"); return 0; }
+        // The rooms with a roof of their own over the floor are the cave; a room that is only the outside of its rock (a floor with nothing over it) is
+        // used only when too few rooms have a roof (1 December 2026: most rooms of the big dungeons the captures never filled).
+        var rooms = population.Surfaces.RoomFloors(plan.Landblock, roofedOnly: true);
+        if (rooms.Count < 4) rooms = population.Surfaces.RoomFloors(plan.Landblock);
+        var total = plan.Creatures.Sum(c => c.Count);
+        if (rooms.Count < 4) { problem($"'{update.Title}': landblock 0x{plan.Landblock:X4} has {rooms.Count} rooms with a floor, so {plan.Name} is left out"); return 0; }
+        var slot = 0; var made = 0;
+        foreach (var (kind, count) in plan.Creatures)
+        {
+            // A missing kind keeps its rooms empty, so the kinds after it still stand as deep as the plan puts them.
+            if (Template(population, kind) is not { } template) { problem($"'{update.Title}': no {kind} is in this world for {plan.Name}"); slot += count; continue; }
+            for (var n = 0; n < count; n++, slot++)
+            {
+                var roomIndex = (int)((long)slot * rooms.Count / Math.Max(1, total));
+                var room = rooms[roomIndex];
+                // Several creatures to one room (fewer rooms than creatures): the others stand in a ring round its point, on its floor, not stacked.
+                var sharing = Enumerable.Range(0, slot).Count(s => (int)((long)s * rooms.Count / Math.Max(1, total)) == roomIndex);
+                if (sharing > 0)
+                {
+                    var angle = sharing * 2.399963f; var radius = 1.5f + 0.5f * (sharing / 6);
+                    var shifted = room with { X = room.X + MathF.Cos(angle) * radius, Y = room.Y + MathF.Sin(angle) * radius, Z = room.Z + 0.3f };
+                    if (population.Surfaces.Ground(shifted) is { } ground && ground.Cell == room.Cell && MathF.Abs(ground.Z - room.Z) < 0.6f) room = ground;
+                }
+                var id = IdOf(update.Number, 0x800 | d, slot);
+                if (population.Actors.ContainsKey(id)) continue;
+                population.Actors[id] = Copy(template, id, room);
+                made++;
+            }
+        }
+        if (made > 0) DungeonPortals.ExtraNames[plan.Landblock] = plan.Name;
+        // MODAC2_DIAG_DUNGEON=76AE: every room of that landblock with its floor and the landscape above it, and each creature placed (1 December
+        // 2026, your "fix the cavern The Hovel ... parked above the grounds of it").
+        if (Environment.GetEnvironmentVariable("MODAC2_DIAG_DUNGEON") is { Length: > 0 } diag && uint.TryParse(diag, System.Globalization.NumberStyles.HexNumber, null, out var want) && want == plan.Landblock)
+        {
+            foreach (var cell in rooms.Select(r => r.Cell))
+            {
+                // the room's upward-facing polygons by height (area m2 per metre of z) and its roof: the lowest downward-facing ones over its floor
+                var tris = population.Surfaces.RoomTriangles(cell);
+                static float Area(SurfacePlacement.Triangle t) => System.Numerics.Vector3.Cross(t.B - t.A, t.C - t.A).Length() / 2;
+                var levels = tris.Where(t => System.Numerics.Vector3.Cross(t.B - t.A, t.C - t.A) is { Z: > 0 } n && n.Z / n.Length() >= 0.57f)
+                    .GroupBy(t => (int)MathF.Floor((t.A.Z + t.B.Z + t.C.Z) / 3)).OrderByDescending(g => g.Sum(Area)).Take(4)
+                    .Select(g => $"z{g.Key}: {g.Sum(Area):0}m2");
+                var roofs = tris.Where(t => System.Numerics.Vector3.Cross(t.B - t.A, t.C - t.A) is { Z: < 0 } n && -n.Z / n.Length() >= 0.57f)
+                    .GroupBy(t => (int)MathF.Floor((t.A.Z + t.B.Z + t.C.Z) / 3)).OrderByDescending(g => g.Sum(Area)).Take(3)
+                    .Select(g => $"z{g.Key}: {g.Sum(Area):0}m2");
+                Log.Info($"Dungeon diag 0x{plan.Landblock:X4}: room 0x{cell:X8} {tris.Length} polygons; floors {string.Join(", ", levels)}; ceilings {string.Join(", ", roofs)}");
+            }
+            foreach (var room in rooms)
+                Log.Info($"Dungeon diag 0x{plan.Landblock:X4}: room 0x{room.Cell:X8} floor ({room.X:0.0}, {room.Y:0.0}, {room.Z:0.0}); landscape above {(population.Surfaces.TerrainHeight(plan.Landblock, room.X, room.Y) is { } h ? $"{h:0.0} (room {room.Z - h:+0.0;-0.0} m)" : "none")}; " +
+                         $"{population.Actors.Values.Count(a => a.At.Cell == room.Cell && a.IsCreature)} creature(s)");
+            foreach (var a in population.Actors.Values.Where(a => a.At.Cell >> 16 == plan.Landblock && a.IsCreature && OutdoorGrid.IsIndoor(a.At.Cell)).OrderBy(a => a.Id))
+                Log.Info($"Dungeon diag 0x{plan.Landblock:X4}: {a.Name} at 0x{a.At.Cell:X8} ({a.At.X:0.0}, {a.At.Y:0.0}, {a.At.Z:0.0}), spawn 0x{a.SpawnAt.Cell:X8} ({a.SpawnAt.X:0.0}, {a.SpawnAt.Y:0.0}, {a.SpawnAt.Z:0.0})");
+        }
+        return made;
     }
 }

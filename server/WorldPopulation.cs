@@ -35,11 +35,22 @@ internal sealed class WorldActor
     public bool IsPortal => Type == 0x70081;
     public bool IsLifestone => Type == 0x50081;
     public float RespawnAt, NextAttack;
+    /// <summary>Seconds before it returns once defeated, set in World Craft; 0 keeps the rule (30 s, a warden 10 minutes).</summary>
+    public float RespawnSeconds;
     /// <summary>The side a creature turned to round an obstacle (1 left, -1 right, 0 none), kept while it is still blocked.</summary>
     public int DetourSide;
+    /// <summary>
+    /// Made by Kingsland to fill the land, the dungeons and the vaults (WorldPopulation.Populace.cs), not recorded by the
+    /// captures: content that follows where a kind of creature lives (the retail quests' givers) looks at the recorded ones.
+    /// </summary>
+    public bool Generated;
+    /// <summary>How a creature's chase indoors is getting on (CreaturePath.Progress).</summary>
+    public CreaturePath.Progress Chase = new();
     /// <summary>Effects of players' skills at work on the creature (damage over time), and until when it is stunned.</summary>
     public List<ActiveEffect> Effects = new();
     public float StunnedUntil;
+    /// <summary>The body parts hard blows have cut off it since it last came back (BodyPartsGameplay.cs).</summary>
+    public List<string> Severed = new();
     /// <summary>
     /// Kingsland's creature behaviour (CreatureAggression): until when it flees (0: it is not fleeing), whether it has fled this
     /// life, since when it has lost sight of its prey (0: in sight), where it last saw them, and (after a retreat) from when it
@@ -71,16 +82,21 @@ internal sealed class WorldActor
     public string? Glyph, RequiredGlyph;
     public List<string> Topics = new();
     public List<StoreOffer> StoreOffers = new();
+    public bool CraftMerchant;
+    public bool CraftPerson, CraftSign;
+    public SavedItem? CraftGroundItem;
+    public uint[]? CraftLoot;
     // Original content identity stays on the server when a later NPC needs a compatible 2002 entity on the wire.
     public uint NpcSourceEntity;
     public string NpcOrigin = "", NpcRole = "";
     public bool RebuiltNpc;
     public byte[]? NpcVisual;
 
-    public RawMessage Create() => new(Op.CreateObject, OrderingType.UNORDERED, Script2002.Build(data =>
+    public RawMessage Create(byte[]? targetGlow = null) => new(Op.CreateObject, OrderingType.UNORDERED, Script2002.Build(data =>
     {
         data.Write(Id);
         if (NpcVisual is not null) data.Write(NpcVisual);
+        else if (IsCreature && targetGlow is not null) TargetGlow.WriteVisual(data, Visual, targetGlow);
         else { data.Write(2u); data.Write(Visual); }
         data.Write(0x8080u); data.Write(Instance); data.Write(VisualStamp); data.Write(Mode);
         data.Write(At.Cell); data.Write(At.X); data.Write(At.Y); data.Write(At.Z);
@@ -93,9 +109,22 @@ internal sealed class WorldActor
     }));
 }
 
-internal sealed class WorldPopulation
+internal sealed partial class WorldPopulation
 {
+    public byte[]? TargetGlowEffect { get; private set; }
     public Dictionary<ulong, WorldActor> Actors { get; } = new();
+    /// <summary>The map's own notes as the data has them: name and the note's two position words (TeleportGameplay places them).</summary>
+    public List<(string Name, uint X, uint Y)> MapNoteRows { get; } = new();
+    /// <summary>The data's own shard and crystal objects: entity, name, model, and the words they hold (stat 258).</summary>
+    public List<(uint Entity, string Name, uint Visual, string Words)> ShardDefinitions { get; } = new();
+    /// <summary>The vaults' shards where the captures saw them in the retail game ("Arwic Shard" in 0x00BD0100, the Arwic Vault's
+    /// inner chamber): VaultShards stands each vault's there when a portal leads into that chamber.</summary>
+    public List<WorldActor> CapturedShards { get; } = new();
+    /// <summary>The wilderness camps' spots (WorldPopulation.Populace.cs), where Kingsland's mining stones stand beside them (MiningGameplay.cs).</summary>
+    public List<Placement> CampSpots { get; } = new();
+    /// <summary>Every mining stone in the world (MiningGameplay.cs), and each mine kind's own 2002 model.</summary>
+    public HashSet<ulong> Mines { get; } = new();
+    public Dictionary<uint, uint> MineLooks { get; } = new();
     public Dictionary<uint, SkillDefinition> Skills { get; } = new();
     /// <summary>The effects the skills name that this server applies (heals, damage, over time, stuns), by record.</summary>
     public Dictionary<uint, SkillEffect> Effects { get; } = new();
@@ -114,6 +143,10 @@ internal sealed class WorldPopulation
     public List<DungeonPortals.Dungeon> DungeonList { get; private set; } = new();
     /// <summary>The vaults' glyphs (see <see cref="VaultGlyphs"/>).</summary>
     public VaultGlyphs Glyphs { get; private set; } = new();
+    /// <summary>The game's own Story scenes, from the installed acts (StoryScenes.cs).</summary>
+    public StoryScenes Scenes { get; private set; } = new();
+    /// <summary>The vaults' story shards, each at the far end of the place its glyph opens (VaultShards.cs).</summary>
+    public VaultShards Shards { get; private set; } = new();
     /// <summary>The live world's content updates (see <see cref="LiveWorld"/>).</summary>
     public LiveWorld Live { get; private set; } = LiveWorld.Empty;
     /// <summary>Hunts whose giver is placed but whose creatures the 2002 world does not have.</summary>
@@ -131,6 +164,8 @@ internal sealed class WorldPopulation
     public HashSet<uint> TradeableItems { get; } = new();
     public Dictionary<uint, SavedItem> ItemTemplates { get; } = new();
     public CraftCatalog Crafting { get; private set; } = new();
+    /// <summary>The 2002 treasure system's item properties (armour, damage, speed, vigor cost), read from the installed data.</summary>
+    public RetailItemProperties ItemProperties { get; private set; } = new();
     /// <summary>Kingsland's treasure: every weapon, armour, shield and jewel the data can draw, in eight grades (0.4.34).</summary>
     public TreasureCatalog Treasure { get; private set; } = new();
     /// <summary>Asheron's Call 2's own quests as the installed data holds them: ids, names, journal lines (0.4.34).</summary>
@@ -154,6 +189,12 @@ internal sealed class WorldPopulation
         using var portal = new DatReader(Path.Combine(gameDirectory, "portal.dat"));
         using var cells = new DatReader(Path.Combine(gameDirectory, "cell_1.dat"));
         using var language = new DatReader(Path.Combine(gameDirectory, "local_English.dat"));
+        // MODAC2_TARGET_GLOW=off leaves the light out of every creature's description (the real-game check compares the two).
+        if (Environment.GetEnvironmentVariable("MODAC2_TARGET_GLOW") is "off")
+            Log.Info("Target glow: off (MODAC2_TARGET_GLOW=off).");
+        else if (portal.contains(new DataId(TargetGlow.LightTable)))
+            population.TargetGlowEffect = TargetGlow.Load(portal);
+        else Log.Warn("The installed game has no target light effect; selected enemies will not be illuminated.");
         population.HealthPotion = LoadDevelopmentPotion(portal);
         var qualities = new Dictionary<uint, CBaseQualities?>();
         var names = new Dictionary<uint, StringTable?>();
@@ -280,11 +321,32 @@ internal sealed class WorldPopulation
                 // (VaultGlyphs.cs). The captures name them ("Oriad Vault Dungeon"); the 2002 data has their rooms.
                 if (placed is { Actor: { IsPortal: true } vaultPortal } && vaultPortal.Name.Contains(" Vault", StringComparison.OrdinalIgnoreCase))
                 { population.Actors.TryAdd(vaultPortal.Id, vaultPortal); continue; }
+                // The vaults' story shards, each in its vault's inner chamber (0.4.60): kept for VaultShards, by the capture's name.
+                if (placed is { Actor: { Type: VaultShards.ShardType } shard } && S(row, "name") is { Length: > 0 } shardName &&
+                    shardName.EndsWith(" Shard", StringComparison.OrdinalIgnoreCase) && DungeonCells.IsIndoor(shard.At.Cell))
+                { shard.Name = shardName; shard.NativeName = null; population.CapturedShards.Add(shard); continue; }
+                // The game's own mining stones the captures saw (0.4.75, MiningGameplay.cs): Crystal, Celestial Matter, Energy Lattice and
+                // Dark Metal Mines, a Stone Quarry, outdoors and in dungeons; drawn with their own 2002 models (the captures' are later ones).
+                if (placed is { Actor: var mine } && GameServer.MineKinds.ContainsKey(mine.Entity))
+                {
+                    mine.Name = GameServer.MineKinds[mine.Entity].Name; mine.NativeName = null;
+                    if (population.Actors.TryAdd(mine.Id, mine)) population.Mines.Add(mine.Id);
+                    continue;
+                }
                 if (placed is not { Actor: { IsNpc: true } actor, Installed: var installed }) continue;
                 var given = S(row, "name");
                 if (given is { Length: > 0 } && given != "-" && !given.StartsWith('%') && Plain(given) != Plain(installed)) continue;
                 if (population.Actors.TryAdd(actor.Id, actor)) captured.Add(actor.Id);
             }
+        // Each mine kind's own 2002 model, for the stones Kingsland places (MiningGameplay.PlaceMiningStones).
+        foreach (var mineEntity in GameServer.MineKinds.Keys)
+            if (portal.contains(new DataId(0x81000000 | (mineEntity & 0xFFFFFF))))
+                try
+                {
+                    using var mineReader = new AC2Reader(new MemoryStream(portal.readFileBytes(new DataId(0x81000000 | (mineEntity & 0xFFFFFF)))));
+                    population.MineLooks[mineEntity] = OwnVisual(portal, new CBaseQualities(mineReader));
+                }
+                catch (Exception) { /* a mine kind without a model is left out */ }
         population.NpcCoverage = NpcPopulation.Add(population.Actors, document.RootElement, portal, cells,
             row => Place(row)?.Actor, Resolve);
         population.Surfaces = new SurfacePlacement(portal, cells);
@@ -311,10 +373,14 @@ internal sealed class WorldPopulation
         // dungeons are found so a new one gets its portal in the halls and its warden like any other.
         population.Live = LiveWorld.Load(Path.Combine(AppContext.BaseDirectory, "content", "updates.json"));
         var liveDone = population.Live.ApplyPlacements(population, LiveWorld.Today, problem => Log.Warn("Live world: " + problem));
+        // Captured creatures whose own entity the 2002 data lacks, by the name of a 2002 creature (WorldPopulation.Populace.cs).
+        population.RestoredByName = RestoreByName(population, document.RootElement, portal, cells, combat);
+        // Then the new dungeons of kinds only those restored creatures have (the Hovel's Gatherers and Filth King).
+        var liveLate = population.Live.ApplyDeferredDungeons(population, problem => Log.Warn("Live world: " + problem));
         if (population.Live.Updates.Count > 0)
             Log.Info($"Live world: {population.Live.Arrived(LiveWorld.Today).Count()} of {population.Live.Updates.Count} content update(s) have arrived " +
-                     $"(today {LiveWorld.Today:yyyy-MM-dd}); {liveDone.Camps} new creature camp(s) with {liveDone.Creatures} creature(s) in all, " +
-                     $"{liveDone.Dungeons} new dungeon(s), {liveDone.Cleared} creature(s) cleared away.");
+                     $"(today {LiveWorld.Today:yyyy-MM-dd}); {liveDone.Camps} new creature camp(s) with {liveDone.Creatures + liveLate.Creatures} creature(s) in all, " +
+                     $"{liveDone.Dungeons + liveLate.Dungeons} new dungeon(s), {liveDone.Cleared} creature(s) cleared away.");
         foreach (var actor in population.Actors.Values)
         {
             var block = actor.At.Cell >> 16;
@@ -325,6 +391,8 @@ internal sealed class WorldPopulation
         var underground = population.Actors.Values.Where(actor => DungeonCells.IsIndoor(actor.At.Cell)).Select(actor => actor.At.Cell >> 16).ToHashSet();
         // Include configured vault entrance rooms even if the later capture's portal definition is unavailable in 2002.
         underground.UnionWith(VaultGlyphs.EntranceLandblocks(Path.Combine(AppContext.BaseDirectory, "content", "glyphs.json")));
+        // And the vaults' inner chambers, where their shards stand (VaultShards).
+        underground.UnionWith(population.CapturedShards.Select(s => s.At.Cell >> 16));
         population.Dungeons = DungeonCells.Load(cells, underground);
         foreach (var row in document.RootElement.GetProperty("routes").EnumerateArray())
         {
@@ -340,6 +408,33 @@ internal sealed class WorldPopulation
         population.DungeonList = DungeonPortals.Add(population, portal, cells, Path.Combine(AppContext.BaseDirectory, "content", "dungeons.json"));
         // Vault glyphs: made from the 2002 Test Glyph, dropped by the creatures the data says hoard them, opening the vaults' portals.
         population.Glyphs = VaultGlyphs.Load(population, portal, Path.Combine(AppContext.BaseDirectory, "content", "glyphs.json"));
+        // The game's own Story scenes (the vault shards' visions): their pictures, music and text keys (StoryScenes.cs).
+        population.Scenes = StoryScenes.Load(portal);
+        // Quiet dungeons and vaults given creatures, now their portals and the vaults' routes are known (WorldPopulation.Populace.cs).
+        FillQuietInteriors(population);
+        // Quest sites reserve their space before camps are generated around unoccupied land.
+        if (QuestPlaces.Place(population, Path.Combine(AppContext.BaseDirectory, "content", QuestPlaces.Origin), portal, Resolve) > 0)
+        {
+            var placed = population.Actors.Values.Where(a => a.IsNpc && a.NpcOrigin == QuestPlaces.Origin).Select(NpcIdentity).ToHashSet();
+            var coverage = population.NpcCoverage;
+            var unplaced = coverage.Unplaced.Where(entry => !placed.Contains(entry.Entity)).ToArray();
+            population.NpcCoverage = coverage with
+            {
+                Unplaced = unplaced,
+                Represented = coverage.Represented + coverage.Unplaced.Count - unplaced.Length,
+                Gathered = population.Actors.Values.Count(a => a.IsNpc && a.NpcOrigin.StartsWith("authored gathering", StringComparison.Ordinal))
+            };
+        }
+        // Enemies of the right level over all the land where none live yet, now every town, portal and hall is placed.
+        population.WildAdded = FillWilderness(population);
+        // And guards outside every vault's door, which the wilderness leaves alone for its portal (WorldPopulation.Populace.cs).
+        var guards = GuardVaultDoors(population);
+        Log.Info($"Enemies: {population.RestoredByName} captured creatures restored by the name of a 2002 creature, " +
+                 $"{population.RestoredByKin.Count} as their kin ({string.Join(", ", population.RestoredByKin.Take(6).Select(k => $"{k.Name} as {k.Kin}"))}" +
+                 $"{(population.RestoredByKin.Count > 6 ? ", ..." : "")}); " +
+                 $"{population.Filled.Values.Sum()} creatures added to {population.Filled.Count} quiet dungeons and vaults " +
+                 $"(about one for every {RoomsPerCreature} rooms; arrival rooms kept clear){(population.Filled.TryGetValue(0x00DE, out var arwicVault) ? $"; the Arwic Vault {arwicVault}" : "")}; " +
+                 $"{guards} guards outside {population.Guarded.Count} vault doors{(population.Guarded.TryGetValue("Arwic Vault Dungeon", out var arwicDoor) ? $" (the Arwic Vault's {arwicDoor})" : "")}.");
         using var scriptReader = portal.getFileReader(new DataId(0x56000005));
         var scriptNames = new WLib(scriptReader, SectionType.VTable).byteStream.vTable.packageNameToType
             .GroupBy(p => (uint)p.Value).ToDictionary(g => g.Key, g => g.First().Key);
@@ -485,6 +580,25 @@ internal sealed class WorldPopulation
         }
         if (population.HealthPotion is { } potion) population.ItemTemplates.TryAdd(potion.Entity, potion);
         LoadWearables(population, portal, Resolve);
+        // MODAC2_DIAG_NAMES=PATTERN: every definition whose name matches (its entity, type and visual), for finding objects to place.
+        if (Environment.GetEnvironmentVariable("MODAC2_DIAG_NAMES") is { Length: > 0 } namePattern)
+        {
+            var wanted = new System.Text.RegularExpressions.Regex(namePattern, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            foreach (var did in portal.dids.Where(d => d.id >> 24 == 0x81))
+            {
+                try
+                {
+                    using var nameReader = new AC2Reader(new MemoryStream(portal.readFileBytes(did)));
+                    var quality = new CBaseQualities(nameReader);
+                    var named = Resolve(quality.weenieDesc?.name);
+                    if (named.Length == 0 || !wanted.IsMatch(named)) continue;
+                    uint Stat(uint key) => quality.ints?.TryGetValue((IntStat)key, out var v) == true ? (uint)v : 0;
+                    Log.Info($"Named: {named} | 0x{0x47000000 | (did.id & 0xFFFFFF):X8} | type 0x{Stat(0x14):X} | visual 0x{OwnVisual(portal, quality):X8} | icon 0x{quality.weenieDesc?.iconDid.id ?? 0:X8}");
+                }
+                catch (Exception) { }
+            }
+        }
+        population.ItemProperties = RetailItemProperties.Load(portal, Resolve);
         population.Crafting = CraftCatalog.Load(portal, Resolve, entity => population.CraftItem(portal, entity, Resolve));
         population.Emotes = EmoteCatalog.Load(portal, Resolve);
         population.Treasure = TreasureCatalog.Load(portal, entity => population.CraftItem(portal, entity, Resolve));
@@ -493,7 +607,13 @@ internal sealed class WorldPopulation
         {
             var qualityId = new DataId(0x81000000 | (template.Entity & 0xFFFFFF));
             if (!portal.contains(qualityId)) continue;
-            try { using var qr = portal.getFileReader(qualityId); template.Requirements = EquipmentRequirements.Read(new CBaseQualities(qr)); }
+            try
+            {
+                using var qr = portal.getFileReader(qualityId);
+                var itemQualities = new CBaseQualities(qr);
+                template.Requirements = EquipmentRequirements.Read(itemQualities);
+                template.ShieldCombatMode = (uint)(itemQualities.ints?.GetValueOrDefault(IntStat.Weapon_WithShieldStance) ?? 0);
+            }
             catch (Exception) { /* Unsupported item metadata remains unavailable. */ }
         }
         var merchantOffers = 0;
@@ -555,6 +675,11 @@ internal sealed class WorldPopulation
         var outdoorBlocks = population.Actors.Values.Where(a => !DungeonCells.IsIndoor(a.At.Cell)).Select(a => a.At.Cell >> 16).ToHashSet();
         DungeonLandblocks = underground.Where(b => !outdoorBlocks.Contains(b) || population.DungeonList.Any(d => d.Landblock == b)).ToHashSet();
         SurfaceRooms = population.Glyphs.Vaults.Where(v => v.Entrance is not null).Select(v => v.Entrance!.At.Cell).ToHashSet();
+        // Rooms one walks into from the street (a building or cave mouth in a landblock that also has a dungeon) see the street:
+        // taking everything outside from view on the step in crashed the game under an open examine panel (30 November 01:11).
+        var walkIn = population.Dungeons.OpenToOutdoors();
+        SurfaceRooms.UnionWith(walkIn);
+        Log.Info($"Sight: {walkIn.Count} rooms in the dungeons' landblocks open onto the outdoors (buildings, cave mouths) and see the street.");
         Log.Info($"Sight: in {DungeonLandblocks.Count} landblocks the indoor cells are dungeons, cut off from the outdoors; elsewhere they are " +
                  $"buildings' rooms, which see the street and are seen from it ({underground.Count - DungeonLandblocks.Count} of them hold something).");
         Log.Info($"Dungeons: {underground.Count} landblocks with something placed underground ({population.Dungeons.Count} rooms read from the installed data), " +
@@ -591,8 +716,79 @@ internal sealed class WorldPopulation
                  $"instead of the roof, rock or treetop nearest that height ({broughtDown.Count(l => population.Actors.TryGetValue(l.Id, out var a) && a.IsNpc)} people, " +
                  $"{broughtDown.Count(l => population.Actors.TryGetValue(l.Id, out var a) && a.IsCreature)} creatures); the most: " +
                  string.Join(", ", broughtDown.OrderByDescending(l => l.Metres).Take(5).Select(l => $"{l.Name} {l.Metres:0.0} m at 0x{l.Cell:X8}")) + ".");
+        // The map's own notes (CMapNoteDesc, 0x5900F000 and up): the named places the game marks on its map, for telling where a
+        // teleport lands ("near the Ruins of Old Cragstone").
+        foreach (var id in portal.dids.Where(d => d.id >= 0x5900F000 && d.id <= 0x59FFFFFF))
+        {
+            try
+            {
+                using var reader = portal.getFileReader(id); var notes = new CMapNoteDesc(reader);
+                foreach (var row in notes.rows)
+                    if (LookupIn(notes.stringTableDid.id, row.stringId, 0) is { Length: > 0 } name)
+                        population.MapNoteRows.Add((System.Text.RegularExpressions.Regex.Replace(name, @"\s*\[[A-Za-z]{1,4}\]", "").Trim(), row.x, row.y));
+            }
+            catch (Exception) { /* a note list this server cannot read is left out */ }
+        }
+        Log.Info($"Map notes: {population.MapNoteRows.Count} named places from the game's map.");
+        // The vaults' shards (0.4.59): the 2002 data's own "… Shard" objects, with their model and their own words (stat 258).
+        foreach (var id in portal.dids.Where(d => d.id >> 24 == 0x47))
+        {
+            var qualityId = new DataId(0x81000000 | (id.id & 0xFFFFFF));
+            if (!portal.contains(qualityId)) continue;
+            try
+            {
+                using var reader = new AC2Reader(new MemoryStream(portal.readFileBytes(qualityId)));
+                var quality = new CBaseQualities(reader);
+                var name = Resolve(quality.weenieDesc?.name);
+                if (!name.EndsWith("Shard", StringComparison.OrdinalIgnoreCase) && !name.Contains("Crystal", StringComparison.OrdinalIgnoreCase)) continue;
+                var words = quality.stringInfos?.TryGetValue((StringInfoStat)258, out var described) == true ? Resolve(described) : "";
+                population.ShardDefinitions.Add((id.id, name, OwnVisual(portal, quality), words));
+                if (Environment.GetEnvironmentVariable("MODAC2_DIAG_SHARDTEXT") == "1" && name.EndsWith("Shard", StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach (var (key, info) in quality.stringInfos ?? new())
+                        Log.Info($"SHARDTEXT {name} string {(uint)key}: {Resolve(info).Replace("\n", " | ")}");
+                    foreach (var (key, value) in quality.ints ?? new()) Log.Info($"SHARDTEXT {name} int {(uint)key} = {value}");
+                    foreach (var (key, value) in quality.dids ?? new()) Log.Info($"SHARDTEXT {name} did {(uint)key} = 0x{value.id:X8}");
+                    Log.Info($"SHARDTEXT {name} entity 0x{id.id:X8}");
+                }
+            }
+            catch (Exception) { /* a record this server cannot read is left out */ }
+        }
+        Log.Info($"Shards in the data: {string.Join("; ", population.ShardDefinitions.Take(40).Select(s => $"{s.Name} 0x{s.Entity:X8} (visual 0x{s.Visual:X8}){(s.Words.Length > 0 ? ": " + s.Words[..Math.Min(90, s.Words.Length)].Replace('\n', ' ') : "")}"))}.");
+        // Each vault's story shard at the far end of the place its glyph opens (0.4.60, VaultShards.cs).
+        population.Shards = VaultShards.Place(population, Path.Combine(AppContext.BaseDirectory, "content", "shards.json"));
+        // Lifestones Kingsland adds (the Arwic start's, 0.4.67; AddedLifestones.cs).
+        AddedLifestones.Place(population, Path.Combine(AppContext.BaseDirectory, "content", "lifestones.json"));
+        // Kingsland's small numbers (KingslandScale): every creature's and person's health a tenth of the game's own, once all are
+        // placed (the captures' profiles, the fills, the wardens, the people). Their damage stays in the game's own units: a blow
+        // is worked out there and scaled as it lands, like the players'.
+        foreach (var actor in population.Actors.Values) { actor.Maximum = KingslandScale.Health(Math.Max(1, actor.Maximum), actor.Level); actor.Health = actor.Maximum; }
+        var drudge = population.Actors.Values.Where(a => a.IsCreature && a.Name == "Drudge Outcast").MaxBy(a => a.Level);
+        if (KingslandScale.Enabled)
+            Log.Info($"Health on Kingsland's curve (KingslandScale: a tenth of the game's own at level 1, {KingslandScale.PerLevel:0.####}x a level after) for " +
+                     $"every creature and person ({(drudge is null ? "" : $"a level {drudge.Level} Drudge Outcast has {drudge.Maximum}; ")}a level 1 character 10, " +
+                     $"a level 10 one {KingslandScale.Health(PlayerProgression.ForNumber(10).Health, 10)}, a level 50 one {KingslandScale.Health(PlayerProgression.ForNumber(50).Health, 50)}).");
+        else
+            Log.Info($"Health and damage are the 2002 game's own (the curve is off: MODAC2_KINGSLAND_SCALE=1 turns it on): {(drudge is null ? "" : $"a level {drudge.Level} Drudge Outcast has {drudge.Maximum} health; ")}" +
+                     $"a level 1 character {PlayerProgression.ForNumber(1).Health} health and {PlayerProgression.ForNumber(1).Vigor} vigor, a level 10 one {PlayerProgression.ForNumber(10).Health}.");
+        // MODAC2_DIAG_HANDHELD=1: every hand-held definition (name, entity, implement, hands, who may use it), for choosing weapons.
+        if (Environment.GetEnvironmentVariable("MODAC2_DIAG_HANDHELD") == "1")
+            foreach (var t in population.ItemTemplates.Values.Where(t => (t.Mask & 0xC0) != 0).OrderBy(t => t.Name))
+                Log.Info($"Handheld: {t.Name} | 0x{t.Entity:X8} | implement 0x{t.Implement:X} | mask 0x{t.Mask:X} | mode 0x{t.CombatMode:X} | by {(t.UsableBy.Length == 0 ? "anyone" : string.Join("/", t.UsableBy))}");
+        // MODAC2_DIAG_ITEMS=1: every item definition (name, entity, slots, who may use it, the bodies its worn table names), for
+        // choosing what a new character is given (the starting kit, 0.4.69).
+        if (Environment.GetEnvironmentVariable("MODAC2_DIAG_ITEMS") == "1")
+            foreach (var t in population.ItemTemplates.Values.OrderBy(t => t.Name))
+                Log.Info($"Item: {t.Name} | 0x{t.Entity:X8} | mask 0x{t.Mask:X} | implement 0x{t.Implement:X} | by {(t.UsableBy.Length == 0 ? "anyone" : string.Join("/", t.UsableBy))} | worn {(t.Worn is { Count: > 0 } w ? Apparel.Wearers(w) + " [" + string.Join(",", w.Keys.Select(k => $"{k:X}")) + "]" : "-")}");
         return population;
     }
+
+    /// <summary>
+    /// One installed item definition (a quest's ingredient, such as Shear Beetle Flesh) as an item template, so a corpse can hold it and a pack show it
+    /// as the game's own (QuestPlaces.cs "items"); null when the installed data cannot give one the game draws.
+    /// </summary>
+    internal SavedItem? InstalledItem(DatReader portal, uint entity, Func<StringInfo?, string> resolve) =>
+        ItemTemplates.TryGetValue(entity, out var known) ? known : CraftItem(portal, entity, resolve);
 
     private SavedItem? CraftItem(DatReader portal, uint entity, Func<StringInfo?, string> resolve)
     {
@@ -775,11 +971,20 @@ internal sealed class WorldPopulation
         if (!float.IsPositiveInfinity(distance)) return distance;
         if (OutdoorGrid.IsIndoor(from.Cell) && !SurfaceRooms.Contains(from.Cell) && DungeonLandblocks.Contains(from.Cell >> 16) ||
             OutdoorGrid.IsIndoor(to.Cell) && !SurfaceRooms.Contains(to.Cell) && DungeonLandblocks.Contains(to.Cell >> 16)) return distance;
+        return FrameDistance(from, to);
+    }
+
+    /// <summary>How far apart two places are in the landblocks' frame, whatever walls or dungeons lie between.</summary>
+    internal static float FrameDistance(Placement from, Placement to)
+    {
         var x = to.X - from.X + ((int)(to.Cell >> 24) - (int)(from.Cell >> 24)) * 160;
         var y = to.Y - from.Y + ((int)((to.Cell >> 16) & 255) - (int)((from.Cell >> 16) & 255)) * 160;
         var z = to.Z - from.Z;
         return MathF.Sqrt(x * x + y * y + z * z);
     }
+
+    /// <summary>How far apart two places are over the ground (the landblocks' frame, heights left out).</summary>
+    internal static float GroundDistance(Placement from, Placement to) => FrameDistance(from, to with { Z = from.Z });
 
     internal static float Distance(Placement from, Placement to)
     {
@@ -810,15 +1015,32 @@ internal sealed record HuntQuest(uint Id, uint Npc, string Title, string Text, u
     int Chapter = 0, string Kingdom = "", string RewardName = "", string RewardText = "", int RewardArmour = -1, int RewardXpBonus = 0, bool Once = false,
     uint Receiver = 0, string ReceiverName = "", bool RequireCompleted = false)
 {
+    public ulong CraftGiver { get; init; }
+    public bool From(WorldActor actor) => actor.IsNpc && (CraftGiver != 0 ? actor.Id == CraftGiver :
+        !actor.CraftPerson && WorldPopulation.NpcIdentity(actor) == Npc);
     /// <summary>An escort's destination (0.4.52, <see cref="QuestGoal.Escort"/>): the giver walks with the player to it.</summary>
     public Placement? Destination { get; init; }
     public string DestinationName { get; init; } = "";
     /// <summary>How near the destination the giver must come for the escort to be done.</summary>
     public float Radius { get; init; } = 8;
+    /// <summary>
+    /// A story quest's parts (<see cref="QuestGoal.Story"/>, 0.4.75): the quests whose hand-in, after the story was taken, counts
+    /// toward it (RestoredQuestGameplay.cs).
+    /// </summary>
+    public uint[] Parts { get; init; } = [];
+    public VaultGlyphs.Vault[] RewardGlyphs { get; init; } = [];
+    /// <summary>
+    /// A collect quest's item as the 2002 data has it (2 December 2026, your "restore quest Cauldron of Tanacha"): the installed item's entity
+    /// (Shear Beetle Flesh 0x47000F79), so what a corpse holds and the pack shows is the game's own item, not a token with a name.
+    /// </summary>
+    public uint ItemEntity { get; init; }
+    /// <summary>A reward that is one of content/consumables.json's items by name (the Broth of Tanacha), given on the hand-in.</summary>
+    public string RewardConsumable { get; init; } = "";
 }
 
-/// <summary>Escort (0.4.52): the giver walks with the player to a place (EscortGameplay.cs).</summary>
-internal enum QuestGoal { Kill, Collect, Warden, Vault, Delivery, Escort }
+/// <summary>Escort (0.4.52): the giver walks with the player to a place (EscortGameplay.cs). Story (0.4.75): done when its
+/// <see cref="HuntQuest.Parts"/> are (RestoredQuestGameplay.cs).</summary>
+internal enum QuestGoal { Kill, Collect, Warden, Vault, Delivery, Escort, Story }
 
 internal sealed record ObservedLootBundle(uint Weight, SavedItem[] Items);
 internal sealed record StoreOffer(uint Definition, double Price, string Name, uint Remaining = uint.MaxValue);

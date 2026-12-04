@@ -14,20 +14,19 @@ namespace MODAC2.Server;
 /// </summary>
 internal sealed partial class GameServer
 {
-    private const int PackRoom = 42;
+    private const int PackRoom = Backpack.Capacity; // 250 since 0.4.69 (it stayed 42 until 0.4.72: parcels, rewards and taking things off were refused past 42)
 
     /// <summary>How many quests a character can be on at once.</summary>
     internal const int MaxActiveQuests = 12;
 
     private bool UseHuntNpc(Connection client, WorldActor npc)
     {
-        var giver = WorldPopulation.NpcIdentity(npc);
         if (_world is null || client.Playing is not { } character) return false;
         var now = DateTimeOffset.UtcNow;
         ExpireQuests(client, character, now);
-        if (ReceiveCourierDelivery(client, npc)) return true;
+        if (!npc.CraftPerson && ReceiveCourierDelivery(client, npc)) return true;
         // In the order the world lists them: Kingsland's own work first, then the monthly updates', then the game's own quests.
-        var offered = _world.Population.HuntQuests.Where(quest => quest.Npc == giver).ToArray();
+        var offered = _world.Population.HuntQuests.Where(quest => quest.From(npc)).ToArray();
         if (offered.Length == 0) return false;
 
         // 1. The quests of theirs you have finished are handed in, each with its reward.
@@ -53,7 +52,9 @@ internal sealed partial class GameServer
 
         // 2. Otherwise each double-click gives the next quest they have for you.
         bool Open(HuntQuest quest) => !character.ActiveHunts.ContainsKey(quest.Id) && WhyNot(character, quest, now) is null;
-        if (offered.FirstOrDefault(Open) is { } next)
+        // A chain's next quest comes before another family's first: a person who sends you on (Matto of the Olvidan farm, in three of the wiki's errands) gives the leg you have earned,
+        // not the start of another quest of theirs. (The sort is stable: within each kind the world's order stands.)
+        if (offered.Where(Open).OrderBy(quest => quest.Prerequisite == 0 ? 1 : 0).FirstOrDefault() is { } next)
         {
             if (character.ActiveHunts.Count >= MaxActiveQuests)
             {
@@ -127,7 +128,9 @@ internal sealed partial class GameServer
     {
         var reward = quest.RewardItem != 0 && _world!.Population.ItemTemplates.TryGetValue(quest.RewardItem, out var template) ? template : null;
         var freed = quest.Kind is QuestGoal.Collect or QuestGoal.Delivery ? (int)quest.Goal : 0;
-        if (reward is not null && character.Items.Count(i => i.Equipped == 0) - freed >= PackRoom)
+        var consumable = quest.RewardConsumable.Length > 0 ? ConsumableTemplate(quest.RewardConsumable) : null;
+        var rewardSlots = (reward is null ? 0 : 1) + (consumable is null ? 0 : 1) + quest.RewardGlyphs.Length;
+        if (rewardSlots > 0 && character.Items.Count(i => i.Equipped == 0) - freed + rewardSlots > PackRoom)
         {
             client.Send(Script2002.Chat("Your backpack is full: make room for your reward, then speak to me again."));
             return false;
@@ -137,14 +140,26 @@ internal sealed partial class GameServer
         character.HuntCompletions[quest.Id] = now;
         UpdateJournal(client, quest, 0x30000000);
         var experience = HuntReward(quest, character);
-        var given = reward is not null ? GiveItem(client, character, reward, quest) : null;
-        // AwardExperience saves: include the reward before that first commit so a
-        // restart cannot retain completion while losing its equipment reward.
-        AwardExperience(client, character, experience);
+        var given = new List<string>();
+        if (reward is not null) given.Add(GiveItem(client, character, reward, quest).Name);
+        if (consumable is not null) given.Add(GiveItem(client, character, consumable).Name);
+        foreach (var vault in quest.RewardGlyphs)
+        {
+            var glyph = _world!.Population.Glyphs.Make(vault, NextCharacterItemId(character));
+            character.Items.Add(glyph);
+            client.Send(Script2002.Item(character, glyph));
+            given.Add(glyph.Name);
+        }
+        if (quest.RewardGlyphs.Length > 0) client.Send(Script2002.Initialize(character));
+        var rewards = string.Join(", ", given);
+        // Persist the reward, pass-up, story progress and Kingdom Points in one save.
+        experience = AwardExperience(client, character, experience, save: false);
         client.Send(Script2002.Chat($"{(quest.Kind == QuestGoal.Kill ? "Hunt" : "Quest")} complete: {quest.Title}. You receive {experience} experience" +
-                                    (given is null ? "." : $" and {given.Name}."), 8));
-        Log.Info($"{character.Name} completed '{quest.Title}' ({experience} experience{(given is null ? "" : $", {given.Name}")}).");
+                                    (given.Count == 0 ? "." : $" and {rewards}."), 8));
+        StoryPartDone(client, character, quest);
+        AwardKingdomPoints(client, character, KingdomContent.Quest, "a quest done"); // KingdomGameplay.cs
         _characters.Save();
+        Log.Info($"{character.Name} completed '{quest.Title}' ({experience} experience{(given.Count == 0 ? "" : $", {rewards}")}).");
         return true;
     }
 
@@ -172,17 +187,22 @@ internal sealed partial class GameServer
     }
 
     /// <summary>How far along a quest is: kills, quest items in the pack, or the warden (1 once defeated).</summary>
-    private static uint Progress(SavedCharacter character, HuntQuest quest, ActiveHunt progress) => quest.Kind == QuestGoal.Collect
-        ? (uint)character.Items.Count(i => i.Quest == quest.Id && i.Equipped == 0)
-        : progress.Kills;
+    private static uint Progress(SavedCharacter character, HuntQuest quest, ActiveHunt progress) => quest.Kind switch
+    {
+        QuestGoal.Collect => (uint)character.Items.Count(i => i.Quest == quest.Id && i.Equipped == 0),
+        // A story's parts handed in since the story was taken (each counted once, however often it is done).
+        QuestGoal.Story => (uint)Math.Min(quest.Goal, quest.Parts.Count(part => character.HuntCompletions.TryGetValue(part, out var at) && at >= progress.StartedAt)),
+        _ => progress.Kills
+    };
 
     private static string Objective(HuntQuest quest, uint done) => quest.Kind switch
     {
         QuestGoal.Collect => $"{done}/{quest.Goal} {(quest.Goal == 1 ? quest.Item : WorldEventsContent.Plural(quest.Item))} collected",
         QuestGoal.Warden => done >= quest.Goal ? $"the warden of {quest.Dungeon} is defeated" : $"the warden of {quest.Dungeon} still stands",
-        QuestGoal.Vault => done >= quest.Goal ? "the vault is open" : $"open the vault's portal with {VaultGlyphs.WithArticle(quest.Dungeon)}",
+        QuestGoal.Vault => done >= quest.Goal ? "the vault is open and its secret seen" : $"open the vault's portal with {VaultGlyphs.WithArticle(quest.Dungeon)} and find its shard",
         QuestGoal.Delivery => done >= quest.Goal ? $"delivered to {quest.ReceiverName}" : $"deliver {quest.Item} to {quest.ReceiverName}",
         QuestGoal.Escort => done >= quest.Goal ? $"safely at {quest.DestinationName}" : $"walk to {quest.DestinationName}, with your companion close behind",
+        QuestGoal.Story => $"{done}/{quest.Goal} parts of the story done",
         _ => $"{done}/{quest.Goal} creatures defeated"
     };
 
@@ -231,11 +251,18 @@ internal sealed partial class GameServer
             if (quest is not { Kind: QuestGoal.Collect } || !quest.Targets.Contains(creature.Entity)) continue;
             var pending = _corpseLoot.TryGetValue(creature.Id, out var loot) && loot.Owner == owner.Id ? loot.Items.Count(i => i.Quest == quest.Id) : 0;
             if (Progress(owner, quest, owner.ActiveHunts[id]) + pending >= quest.Goal || Random.Shared.NextDouble() >= quest.Chance) continue;
-            var item = new SavedItem
-            {
-                Id = 0x8191000000000000UL | (++_nextCorpseItem & 0x0000FFFFFFFFFFFFUL), Entity = VaultGlyphs.GlyphEntity,
-                Visual = model.Visual, Icon = model.Icon, Mask = 0, Hand = 1, Name = quest.Item, Quest = quest.Id, Authored = true
-            };
+            // The game's own item when the quest names one (Shear Beetle Flesh: its model, icon and name), else a token with the item's name.
+            var item = quest.ItemEntity != 0 && _world.Population.ItemTemplates.TryGetValue(quest.ItemEntity, out var real)
+                ? new SavedItem
+                {
+                    Id = 0x8191000000000000UL | (++_nextCorpseItem & 0x0000FFFFFFFFFFFFUL), Entity = real.Entity, Visual = real.Visual, Icon = real.Icon,
+                    Mask = real.Mask, Hand = real.Hand == 0 ? 1 : real.Hand, Name = real.Name, NativeName = real.NativeName, Quest = quest.Id
+                }
+                : new SavedItem
+                {
+                    Id = 0x8191000000000000UL | (++_nextCorpseItem & 0x0000FFFFFFFFFFFFUL), Entity = VaultGlyphs.GlyphEntity,
+                    Visual = model.Visual, Icon = model.Icon, Mask = 0, Hand = 1, Name = quest.Item, Quest = quest.Id, Authored = true
+                };
             if (_corpseLoot.TryGetValue(creature.Id, out var existing) && existing.Owner == owner.Id) existing.Items.Add(item);
             else _corpseLoot[creature.Id] = new PendingCorpseLoot(owner.Id, [item]);
             client.Send(Script2002.Chat($"{quest.Title}: {VaultGlyphs.WithArticle(quest.Item)} lies on its corpse.", 8));
@@ -272,6 +299,8 @@ internal sealed partial class GameServer
             // A quest's own piece given once (the Hollow Crown) is attuned to whoever earned it (0.4.52).
             item.Bonded = from.Once;
         }
+        // One of content/consumables.json's own (the Broth of Tanacha): it is used by its name and says its own words.
+        else if (template.Authored) { item.Authored = true; item.Text = template.Text; }
         character.Items.Add(item);
         client.Send(Script2002.Item(character, item));
         client.Send(Script2002.Initialize(character));
@@ -285,6 +314,7 @@ internal sealed partial class GameServer
     private bool HandleQuestCommand(Connection client, string text)
     {
         if (HandleCourierCommand(client, text)) return true;
+        if (HandleRestoredQuestCommand(client, text)) return true; // @culling, @stories (RestoredQuestGameplay.cs)
         if (text.Trim().Equals("@journal", StringComparison.OrdinalIgnoreCase) && client.Playing is not null)
         { TellJournal(client); return true; }
         // @quests retail [WORD]: Asheron's Call 2's own quests in play (RetailQuestGameplay.cs) and who offers each.
@@ -300,7 +330,8 @@ internal sealed partial class GameServer
                 $"(of {_world.Population.RetailQuests.Count} in the game's data). Double-click the one who offers it:", 8));
             foreach (var quest in offered.Take(12))
             {
-                var giver = _world.Population.Actors.Values.FirstOrDefault(a => a.IsNpc && WorldPopulation.NpcIdentity(a) == quest.Npc);
+                // One that stands in a town first (a giver can be placed in several places), then by id: the same answer whatever order the world was built in.
+                var giver = _world.Population.Actors.Values.Where(quest.From).OrderBy(a => TownOf(a.At).Length == 0).ThenBy(a => a.Id).FirstOrDefault();
                 client.Send(Script2002.Chat($"{quest.Title} (level {quest.Level}): {giver?.Name ?? "someone"}{(giver is null ? "" : $", {TownOf(giver.At)}")}.", 8));
             }
             if (offered.Count > 12) client.Send(Script2002.Chat($"…and {offered.Count - 12} more (@quests retail WORD narrows the list).", 8));
@@ -337,7 +368,7 @@ internal sealed partial class GameServer
         foreach (var (id, progress) in character.ActiveHunts)
         {
             if (_world.Population.HuntQuests.FirstOrDefault(q => q.Id == id) is not { } quest) continue;
-            var giver = _world.Population.Actors.Values.FirstOrDefault(a => a.IsNpc && WorldPopulation.NpcIdentity(a) == quest.Npc);
+            var giver = _world.Population.Actors.Values.FirstOrDefault(quest.From);
             var done = Progress(character, quest, progress);
             // One short line per quest (0.4.38, "unclutter the journal"): the full text is in the game's Quest window.
             client.Send(Script2002.Chat($"{quest.Title}: {Objective(quest, done)}" + (done >= quest.Goal ? $". Return to {giver?.Name ?? "the one who sent you"}." : "."), 8));

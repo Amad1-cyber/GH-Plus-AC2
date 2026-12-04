@@ -46,7 +46,7 @@ client check. Audit: `WorldProbe GAME craft-audit OUTPUT.json`.
 | **Equip / unequip acknowledgement** `0x820E0051` / `0x820E0056` | Same 18/6 layout. State word 0xCE main hand, 0x8E off hand, 0x9E unworn. The profile is sent as six zeros (which of the later seven words is missing is not known). **Word 17** is the pack position the game's scripts use: an unequip inserts the item there, an equip must name where the game has the item (see below) | Layout of the recorded request; state words from Pyrealium captures; word 17 from the 2002 scripts (0.4.16) |
 | **Loot window** `0x820E005D` (OpenContainer_Done) | Four arguments and nothing else: `[1][status]`, the packs list, the items list, `[2][container id]`. Each list is a one-object graph of the native id list 0x3B: `[5][1][1][0x44000100][0][0xFFFF003B][count][count ids][0]`, the closing 0 being the field count every native payload ends with (the backpack list in Initialize is the same). **Until 0.4.16 each list carried one extra 0**, which the game read as the start of the next argument: it could not unpack the reply and never opened the window | The 2002 handler (WM_Inventory 0x5D → CPlayer 0x8C → CInventorySystem fn 0xF) takes (int, ref, ref, long); Pyrealium's retail captures; the replays now read the call strictly and fail on the old layout |
 | **Examine request** `0x820A0007` | `[kind][object id lo][object id hi]` (no admin word, no trailing word); clear is `[0]` | Recorded from the real game |
-| **Examine profile** `0x820A0009` | `[request (inline)][count][nodes]` and nothing after. **Every node** is `[type][order][appearance]` then its value; a break/tab has no value but still has the appearance word. String nodes carry a StringInfo | Read from the client's code: `ExaminationProfile` method at 0x59B6D0, `ExaminationDataNode` at 0x59B720, `ExaminationRequest` at 0x59C840. (The 2017/Pyrealium break node has no appearance word; sending it that way made the game keep "Waiting for response from server") |
+| **Examine profile** `0x820A0009` | `[request (inline)][count][nodes]` and nothing after. **Every node** is `[type][order][appearance]` then its value; a break/tab has no value but still has the appearance word. The appearance word is the node's **colour** (RGBAColor, read at 0x5BC7A0 → 0x45C180: alpha, red, green, blue from the high byte; 0xFFFFFFFF opaque white), not a text-style key. String nodes carry a StringInfo | Read from the client's code: `ExaminationProfile` method at 0x59B6D0, `ExaminationDataNode` at 0x59B720, `ExaminationRequest` at 0x59C840. (The 2017/Pyrealium break node has no appearance word; sending it that way made the game keep "Waiting for response from server") |
 | **Gameplay options object** (native 0x9B) in the login data | A 64-bit mask, then parts in bit order: 0x01 value, **0x02 the quickslot array**, **0x04 number of quickslot rows** (default 0), 0x08 damage range (float, default -1), 0x10 UI layout part, **0x20 radar categories**, 0x40 value, 0x80 value | Read from the client's code, `GameplayOptionsProfile` at 0x594CF0 |
 | **Quickslot array** | `[count]` then one `ShortcutInfo` per slot, read inline: `0` empty, `0x40000001` + skill id, `0x40000002` + item id (2 words), `0x40000003` + text, `0x40000004` + value | Client code: array at 0x428A40, `ShortcutInfo` at 0x59B450 |
 | **SetShortcut** `0x82120018` | A `ShortcutInfo` graph (native 0xAC), a zero field count, then the slot as an integer | Pyrealium, consistent with the client's `ShortcutInfo` reader. **The 2002 game has not yet been recorded sending one** |
@@ -226,6 +226,16 @@ the native buttons work.
   positions only (creatures glide).
 - The 2002 game's map is not in its script library (no map package; `RadarControl` 0xA9 is the radar) and no request from a map
   click has ever reached the server.
+
+## The map's coordinates (0.4.55)
+
+- The map writes a place as "30.5N, 5.6W". In world terms: **east = (landblock x · 160 + x) / 204 − 100** and **north =
+  (landblock y · 160 + y) / 204 − 100** (landblock x and y are the cell id's top two bytes; x and y metres from its corner).
+  One map unit is 204 m; the world's 256 × 160 m runs from 100.0S/W to 100.7N/E.
+- Fitted to the 21 quest-givers whose map coordinates and world cells are both recorded (Pyrealium's placement hints): every
+  one is reproduced to the tenth. It also gives the map note "Ruins of Old Cragstone (Point of Interest)" (portal.dat
+  0x5900F000-range map notes; its x, y 963, 1331 are 20 m cells: 19,260 m, 26,620 m) exactly as the map shows it: 30.5N, 5.6W.
+- `@tp 30.5N 5.6W` (the host's teleport) uses it, landing on the landscape there (`SurfacePlacement.LandscapeNear`).
 
 ## The loot window, empty lists and the 0x3F72D/0x3F74B crashes (0.4.53)
 

@@ -101,7 +101,17 @@ internal static class NpcLifeScenario
         void StandBy(Npc n) { client.SendPosition(n.Cell, n.X + 1.5f, n.Y, n.Z); }
 
         // ---- a greeting and a resident's talk -------------------------------------------------------------------
-        var resident = npcs.Where(n => quiet.Contains(n.Name) && !vendorNames.Contains(n.Name) && !giverNames.Contains(n.Name)).OrderBy(FromStart).FirstOrDefault();
+        // The nearest such person that is only a resident: since the culling bounties (RestoredQuestGameplay) a town's bounty keeper is one of its rebuilt
+        // people chosen at start-up ("Keeps the town's bounties"), which no content file names, so each candidate is examined and the keepers are passed over.
+        Npc? resident = null;
+        foreach (var candidate in npcs.Where(n => quiet.Contains(n.Name) && !vendorNames.Contains(n.Name) && !giverNames.Contains(n.Name)).OrderBy(FromStart).Take(8))
+        {
+            client.Drain();
+            client.Script(Wire.ExamineRequestFunction, Wire.ExamineRequest(candidate.Id));
+            client.WaitFor(() => Wire.ExamineProfiles(client.Inbox).Any(), 3);
+            var look = Wire.ExamineProfiles(client.Inbox).FirstOrDefault();
+            if (look.WellFormed && look.Texts is not null && !look.Texts.Any(t => t.StartsWith("Keeps the town's bounties"))) { resident = candidate; break; }
+        }
         Check(resident is not null, resident is null ? "a resident stands near Arwic" : $"{resident.Name} stands {FromStart(resident):0} m from the arrival point");
         if (resident is not null)
         {

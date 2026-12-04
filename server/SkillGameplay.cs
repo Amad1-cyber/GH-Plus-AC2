@@ -66,12 +66,14 @@ internal sealed partial class GameServer
         SendSkills(client);
         Script2002.SendExperience(client, character);
         if (info is not null) client.Send(Script2002.Chat(info, 8));
+        if (function == 0x82140002) OfferTrainedTechnique(client, character); // a trained technique goes on the bar (QuickslotGameplay.cs)
     }
 
     private (string? Error, string? Info) TrainSkill(SavedCharacter character, SkillDefinition skill)
     {
         if (character.Skills.ContainsKey(skill.Id)) return ("You already know this skill.", null);
-        if (skill.NotTrainableByPlayer) return ("This skill cannot be trained; it comes from an item, a creature or a quest.", null);
+        if (skill.NotTrainableByPlayer || skill.Name.Equals("Monster Skill", StringComparison.OrdinalIgnoreCase)) // a creatures' template (CannotTrain)
+            return ("This skill cannot be trained; it comes from an item, a creature or a quest.", null);
         foreach (var barring in skill.Forbidden.Keys)
             if (character.Skills.ContainsKey(barring))
                 return ($"{skill.Name} cannot be trained together with {SkillName(barring)}.", null);
@@ -150,7 +152,7 @@ internal sealed partial class GameServer
     /// one, before it counts towards levels. The paid-back part can be spent again at once. When nothing is left the
     /// skill is gone and its credits return. Returns how much of <paramref name="amount"/> was used to pay back.
     /// </summary>
-    private uint RepayUntraining(Connection client, SavedCharacter character, uint amount)
+    private uint RepayUntraining(Connection? client, SavedCharacter character, uint amount)
     {
         if (character.UntrainingSkill == 0) return 0;
         if (_world?.Population.Skills.TryGetValue(character.UntrainingSkill, out var skill) != true || skill is null ||
@@ -168,11 +170,11 @@ internal sealed partial class GameServer
             character.Skills.Remove(skill.Id);
             character.SkillExperience.Remove(skill.Id);
             character.SkillCredits += skill.Credits;
-            client.Send(Script2002.Chat($"{skill.Name} is untrained. The experience and {skill.Credits} skill credit(s) you spent on it are yours again.", 8));
+            client?.Send(Script2002.Chat($"{skill.Name} is untrained. The experience and {skill.Credits} skill credit(s) you spent on it are yours again.", 8));
         }
         else SetSpent(character, skill, spent);
         RefreshProfession(character);
-        SendSkills(client);
+        if (client is not null) SendSkills(client);
         return paid;
     }
 }

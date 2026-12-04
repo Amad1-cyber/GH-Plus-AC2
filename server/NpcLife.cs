@@ -19,6 +19,8 @@ internal sealed class NpcLifeContent
     /// <summary>Lines by place: a town's name, or <c>anywhere</c>. <c>{player}</c>, <c>{npc}</c> and <c>{town}</c> are filled in.</summary>
     public Dictionary<string, string[]> Greetings { get; } = new(StringComparer.OrdinalIgnoreCase);
     public string[] VendorGreetings { get; private set; } = [];
+    /// <summary>What a vendor says in its shop window (its Quote title, ShopWindowGameplay.cs); <c>{player}</c> and <c>{vendor}</c> are filled in.</summary>
+    public string[] ShopQuotes { get; private set; } = [];
     public string[] GiverGreetings { get; private set; } = [];
     /// <summary>What a hunt giver says to someone it has no hunt for yet (too low a level, or the previous hunt unfinished).</summary>
     public string[] GiverNotReady { get; private set; } = [];
@@ -50,6 +52,7 @@ internal sealed class NpcLifeContent
                 else problem?.Invoke($"greetings for '{place.Name}' are left out: they need a list of lines");
             }
         if (root.TryGetProperty("vendorGreetings", out var vendor)) content.VendorGreetings = Lines(vendor);
+        if (root.TryGetProperty("shopQuotes", out var quotes)) content.ShopQuotes = Lines(quotes);
         if (root.TryGetProperty("giverGreetings", out var giver)) content.GiverGreetings = Lines(giver);
         if (root.TryGetProperty("giverNotReady", out var notReady)) content.GiverNotReady = Lines(notReady);
         if (root.TryGetProperty("residentLines", out var resident)) content.ResidentLines = Lines(resident);

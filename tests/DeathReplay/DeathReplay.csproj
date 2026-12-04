@@ -7,4 +7,5 @@
     <Compile Include="../GameplayReplay/LootMoveWire.cs" Link="LootMoveWire.cs" />
     <Compile Include="../GameplayReplay/ScriptLibrary.cs" Link="ScriptLibrary.cs" />
   </ItemGroup>
+  <ItemGroup><Compile Include="..\KingslandMode.cs" Link="KingslandMode.cs" /></ItemGroup>
 </Project>

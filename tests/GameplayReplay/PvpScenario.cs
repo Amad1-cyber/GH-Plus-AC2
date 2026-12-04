@@ -14,12 +14,20 @@ internal static class PvpScenario
         void Check(bool ok, string what) { Console.WriteLine($"{(ok ? "PASS" : "FAIL")}  {what}"); if (!ok) failures++; }
         using var a = new ReplayClient(port);
         using var b = new ReplayClient(port);
-        var error = a.Connect() ?? b.Connect();
-        Check(error is null, "two clients log in");
-        if (error is not null) return failures + 1;
-        var idA = a.CreateCharacter("Shadowfang"); var idB = b.CreateCharacter("Lightward");
-        Check(idA.id != 0 && idB.id != 0 && a.EnterWorld(idA) && b.EnterWorld(idB), "two characters enter the world at Arwic");
-        a.SceneRenderingComplete(); b.SceneRenderingComplete();
+        var errorA = a.Connect();
+        var idA = errorA is null ? a.CreateCharacter("Shadowfang") : default;
+        var enteredA = idA.id != 0 && a.EnterWorld(idA);
+        Check(enteredA, $"Shadowfang enters Arwic ({errorA ?? $"character 0x{idA.id:X}"})");
+        if (!enteredA) return failures;
+        a.SceneRenderingComplete();
+        a.Collect(1.0);
+
+        var errorB = b.Connect();
+        var idB = errorB is null ? b.CreateCharacter("Lightward") : default;
+        var enteredB = idB.id != 0 && b.EnterWorld(idB);
+        Check(enteredB, $"Lightward enters Arwic ({errorB ?? $"character 0x{idB.id:X}"})");
+        if (!enteredB) return failures;
+        b.SceneRenderingComplete();
         void Settle(double seconds) { var until = DateTime.UtcNow.AddSeconds(seconds); while (DateTime.UtcNow < until) { a.Collect(0.05); b.Collect(0.05); } }
         bool Wait(Func<bool> done, double seconds = 4) { var until = DateTime.UtcNow.AddSeconds(seconds); while (!done() && DateTime.UtcNow < until) Settle(0.1); return done(); }
         bool Heard(ReplayClient c, string text) => Wire.Chats(c.Inbox).Any(t => t.Contains(text, StringComparison.Ordinal));
@@ -46,7 +54,9 @@ internal static class PvpScenario
         Wait(() => Heard(a, "You pledge yourself to the Shadow") && Heard(b, "You pledge yourself to the Dominion"));
         a.Drain(); b.Drain();
         Say(a, "@goto Crownless"); Say(b, "@goto Crownless");
-        Check(Wait(() => Heard(a, "You travel to the Crownless Field") && Heard(b, "You travel to the Crownless Field")), "both go to the Crownless Field");
+        // Since the fort stones (0.4.75) @goto finds "Fort Stone of the Crownless Field" first, at the field's heart.
+        bool Arrived(ReplayClient c) => Heard(c, "You travel to the Crownless Field") || Heard(c, "You travel to Fort Stone of the Crownless Field");
+        Check(Wait(() => Arrived(a) && Arrived(b)), $"both go to the Crownless Field ({First(a, "You travel to")})");
         Settle(3.0); a.Drain(); b.Drain();
         Attack(a, idB.id);
         var slain = Wait(() => Heard(a, "You have slain Lightward."), 60);
@@ -71,6 +81,9 @@ internal static class PvpScenario
         Check(taken, "holding the field alone for the claim time, the Shadow takes it, and everyone hears");
         Check(Wait(() => Heard(a, "Your kingdom holds the Crownless Field: you gain") && Heard(b, "Your kingdom holds the Crownless Field: you gain")),
             $"and its members gain experience ({First(a, "Your kingdom holds")})");
+        Check(Wait(() => Heard(a, "Kingdom Points (your kingdom took the Crownless Field)") &&
+                         Heard(b, "Kingdom Points (your kingdom took the Crownless Field)")),
+            "both members receive the capture's Kingdom Points");
         a.Drain(); Say(a, "@territories");
         Check(Wait(() => Heard(a, "the Crownless Field: held by the Shadow.")), $"@territories says who holds it ({First(a, "Crownless")})");
 
@@ -81,6 +94,61 @@ internal static class PvpScenario
             c.Logoff();
         }
         Console.WriteLine(failures == 0 ? "ALL PASSED" : $"{failures} FAILED");
+        return failures;
+    }
+
+    public static int Resume(int port)
+    {
+        var failures = 0;
+        void Check(bool ok, string what) { Console.WriteLine($"{(ok ? "PASS" : "FAIL")}  {what}"); if (!ok) failures++; }
+        using var client = new ReplayClient(port);
+        var error = client.Connect();
+        Check(error is null, "a fresh client connects after the restart");
+        if (error is not null) return failures;
+        var id = client.CreateCharacter("Fortwatch");
+        var entered = id.id != 0 && client.EnterWorld(id);
+        Check(entered, "a fresh character enters after the restart");
+        if (!entered) return failures;
+        client.SceneRenderingComplete();
+        client.Collect(1.0);
+        bool Heard(string text) => Wire.Chats(client.Inbox).Any(t => t.Contains(text, StringComparison.Ordinal));
+        void Say(string text)
+        {
+            client.Drain();
+            client.Script(Wire.SayRequest, Wire.Text(text));
+        }
+
+        Say("@territories");
+        Check(client.WaitFor(() => Heard("the Crownless Field: held by the Shadow."), 4),
+            "the restarted server retains Crownless Field ownership");
+        Say("@forts");
+        Check(client.WaitFor(() => Heard("the Crownless Field: held by the Shadow; its fort stone"), 4),
+            "the restored territory has a fort stone listed for the Shadow");
+        Say("@goto Crownless");
+        var fortFound = client.WaitFor(() => Heard("You travel to Fort Stone of the Crownless Field (Shadow)"), 6);
+        Check(fortFound, "the fort placement is dressed for its saved holder after startup");
+        if (fortFound)
+        {
+            client.SceneRenderingComplete();
+            client.Collect(2.0);
+            Say("@level 20");
+            client.WaitFor(() => Heard("level"), 4);
+            Say("@pledge Shadow");
+            var pledged = client.WaitFor(() => Heard("You pledge yourself to the Shadow"), 4);
+            Check(pledged, "a member can pledge while standing beside the restored Shadow fort");
+            if (pledged)
+            {
+                Say("@use Fort Stone of the Crownless Field");
+                Check(client.WaitFor(() => Heard("Kingdom Points with the Shadow"), 4),
+                    "the restored fort serves the holder's members as a Shadow shrine");
+            }
+        }
+        client.LeaveWorld();
+        client.Collect(0.8);
+        client.DeleteCharacter(id);
+        client.Collect(0.5);
+        client.Logoff();
+        Console.WriteLine(failures == 0 ? "ALL FORT RESTART CHECKS PASSED" : $"{failures} FAILED");
         return failures;
     }
 }

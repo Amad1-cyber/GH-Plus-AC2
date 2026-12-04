@@ -86,7 +86,9 @@ internal sealed partial class GameServer
             if (elapsed >= escort.NextStep && apart > EscortKeep)
             {
                 escort.NextStep = elapsed + EscortStepSeconds;
-                if (CreaturePath.Step(_world.Population.Surfaces, giver.At, player, Math.Min(EscortStep, apart - EscortKeep + 0.5f), ref escort.DetourSide) is { } step)
+                var population = _world.Population;
+                if (CreaturePath.Step(population.Surfaces, population.Dungeons, giver.At, player,
+                    Math.Min(EscortStep, apart - EscortKeep + 0.5f), ref escort.DetourSide) is { } step)
                 {
                     giver.At = step.At;
                     var half = step.Heading * MathF.PI / 255;

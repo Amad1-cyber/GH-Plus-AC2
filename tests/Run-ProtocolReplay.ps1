@@ -9,6 +9,13 @@ param(
     [switch]$Headless
 )
 $ErrorActionPreference = 'Stop'
+# The replays count on the start every character had before 0.4.69 (10 health and 25 vigor, no experience, a weapon of each
+# kind, and no Beginner's Manual): their servers keep it (StartingRoll.Classic). The new start is checked by LinkTests and the real-game check.
+$env:MODAC2_CLASSIC_START = '1'
+$env:MODAC2_KINGSLAND_SCALE = '1'; $env:MODAC2_ATTRIBUTES = '1'; $env:MODAC2_START_AREA_OBJECTS = '1' # (the Crafting Hall and the start's forges, left out of the shipped server since 0.4.94) # the replays count on Kingsland's low-point vitals and attributes (the shipped default since 0.4.93 is the 2002 vitals, no attributes)
+# The crafting checks count on a recipe making exactly what it names: their servers roll no failures or mutations (0.4.75's rolls;
+# GameServer.SteadyCrafting).
+$env:MODAC2_STEADY_CRAFT = '1'
 $project = Split-Path -Parent $PSScriptRoot
 $evidence = Join-Path ([IO.Path]::GetTempPath()) ('modac2-replay-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $evidence | Out-Null
@@ -18,7 +25,6 @@ $packageDist = Join-Path $project 'dist'
 $candidateHashes = @{}
 if ($CandidateDirectory) {
     $packageDist = (Resolve-Path -LiteralPath $CandidateDirectory).Path
-    $serverOutput = Join-Path $packageDist 'server'
     $playerOutput = Join-Path $packageDist 'player'
     $version = $null
     foreach ($program in @('MOD-AC2S.exe', 'server\MODAC2.Server.exe', 'player\MOD-AC2S Player.exe')) {
@@ -31,7 +37,20 @@ if ($CandidateDirectory) {
     foreach ($program in Get-ChildItem -LiteralPath $packageDist -Recurse -File | Where-Object Extension -in '.exe', '.dll') {
         $candidateHashes[$program.FullName] = (Get-FileHash -LiteralPath $program.FullName -Algorithm SHA256).Hash
     }
-    Write-Output "CANDIDATE=$packageDist; VERSION=$version; SERVER_SHA256=$($candidateHashes[(Join-Path $serverOutput 'MODAC2.Server.exe')])"
+    $serverSource = Join-Path $packageDist 'server'
+    # The server writes its editor catalog and terrain beside the executable, even with an isolated character store.
+    # Run a byte-for-byte copy so replay runs cannot change that state in the supplied build or in another replay.
+    $scratchContent = Join-Path $serverOutput 'content'
+    New-Item -ItemType Directory -Path $scratchContent | Out-Null
+    Get-ChildItem -LiteralPath $serverSource -File | Where-Object {
+        $_.Extension -in '.exe', '.dll', '.txt' -or $_.Name -like '*.deps.json' -or $_.Name -like '*.runtimeconfig.json'
+    } | Copy-Item -Destination $serverOutput
+    Get-ChildItem -LiteralPath (Join-Path $serverSource 'content') -Filter '*.json' -File | Copy-Item -Destination $scratchContent
+    $serverHash = $candidateHashes[(Join-Path $serverSource 'MODAC2.Server.exe')]
+    if ((Get-FileHash -LiteralPath (Join-Path $serverOutput 'MODAC2.Server.exe') -Algorithm SHA256).Hash -ne $serverHash) {
+        throw 'The isolated replay server does not match the candidate.'
+    }
+    Write-Output "CANDIDATE=$packageDist; VERSION=$version; SERVER_SHA256=$serverHash"
 } else {
     & dotnet build (Join-Path $project 'server\MODAC2.Server.csproj') -c Release -o $serverOutput --nologo -v quiet
     if ($LASTEXITCODE -ne 0) { throw 'Server build failed.' }
@@ -48,11 +67,24 @@ if ($LASTEXITCODE -ne 0) { throw 'Replay build failed.' }
 & dotnet build (Join-Path $PSScriptRoot 'GameplayReplay\GameplayReplay.csproj') -c Release -o "$evidence\gameplay" --nologo -v quiet
 if ($LASTEXITCODE -ne 0) { throw 'Gameplay replay build failed.' }
 $server = $null
-$phases = @('keep', 'names', 'resume', 'gameplay', 'loot-use', 'skills', 'skills-resume', 'hotbar', 'multiplayer', 'equipment', 'travel', 'creature', 'aggression', 'casters', 'places', 'npcs', 'npc-life', 'chat-npcs', 'dungeons', 'events', 'movement', 'penalties', 'effects', 'social', 'society', 'kin-loot', 'live', 'quests', 'pvp', 'admin', 'recall-save', 'recall-resume')
+$phases = @('keep', 'names', 'resume', 'gameplay', 'loot-use', 'skills', 'skills-resume', 'hotbar', 'multiplayer', 'equipment', 'travel', 'creature', 'aggression', 'casters', 'places', 'npcs', 'npc-life', 'chat-npcs', 'dungeons', 'events', 'movement', 'penalties', 'effects', 'social', 'society', 'kin-loot', 'live', 'quests', 'wiki', 'hovel', 'pvp', 'pvp-resume', 'admin', 'recall-save', 'recall-resume')
 $startIndex = [Array]::IndexOf($phases, $StartPhase)
 if ($startIndex -lt 0) { throw "Unknown starting phase '$StartPhase'." }
 foreach ($requested in $OnlyPhases) { if ($phases -notcontains $requested) { throw "Unknown phase '$requested'." } }
 $selectedPhases = @($phases[$startIndex..($phases.Count - 1)] | Where-Object { $OnlyPhases.Count -eq 0 -or $OnlyPhases -contains $_ })
+if ($selectedPhases -contains 'casters') {
+    # The installed world used by replays has no huntable Gurog Warlock. In the isolated server copy only, give the placed
+    # Drudge Mystic the Warlock's Flame Bolt affliction so CasterScenario exercises the live player-effect path every run.
+    # This does not touch server/content or a supplied candidate package.
+    $rolesPath = Join-Path $serverOutput 'content\creature-roles.json'
+    $roleConfig = [IO.File]::ReadAllText($rolesPath) | ConvertFrom-Json
+    $replayRole = [PSCustomObject]@{
+        kind = 'replay-flame-bolt'; words = @('Drudge Mystic'); range = 18; armour = 0.5
+        hit = 'casts a spell at you'; miss = "'s spell misses you"; skill = '0x60'; afflicts = '0x59'
+    }
+    $roleConfig.roles = @($replayRole) + @($roleConfig.roles)
+    [IO.File]::WriteAllText($rolesPath, (ConvertTo-Json -InputObject $roleConfig -Depth 16), (New-Object Text.UTF8Encoding($false)))
+}
 # Windows PowerShell 5.1 writes a UTF-8 byte-order mark into a redirected child's stdin as soon as the child starts
 # when the console is in code page 65001. The server would then read "<BOM>stop" instead of "stop" and never
 # shut down, so the child gets BOM-free UTF-8 for the duration of the test.
@@ -79,7 +111,8 @@ foreach ($phase in $selectedPhases) {
     $moveCheck = if ($phase -eq 'movement') { '' } else { ' --movecheck log' }
     # The live world (content/updates.json) follows the date: every phase runs on a fixed one, before the first update, so its
     # results do not change with the calendar; 'live' runs on 5 December 2026 (update 1 in force, the Double Experience Weekend on).
-    $liveNow = if ($phase -in 'live', 'quests') { ' --live-now "2026-12-05 12:00"' } else { ' --live-now "2026-11-01 12:00"' }
+    # The dungeon replay also covers the Isle of Tears Dungeon restored by the first live update (5 December 2026).
+    $liveNow = if ($phase -in 'live', 'quests', 'hovel', 'dungeons') { ' --live-now "2026-12-05 12:00"' } else { ' --live-now "2026-11-01 12:00"' }
     $info.Arguments = "--bind 127.0.0.1 --port $Port --dats `"$GameDirectory`" --data `"$evidence\characters.json`" --dev$moveCheck$liveNow"
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
@@ -98,7 +131,7 @@ foreach ($phase in $selectedPhases) {
         $ready = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveUdpListeners().Port -contains ($Port + 1)
     } until ($ready -or [DateTime]::UtcNow -gt $deadline)
     if (-not $ready) { throw 'Test server did not start in time.' }
-    if ($phase -in @('names', 'gameplay', 'loot-use', 'skills', 'skills-resume', 'hotbar', 'multiplayer', 'equipment', 'travel', 'creature', 'aggression', 'casters', 'places', 'npcs', 'npc-life', 'chat-npcs', 'dungeons', 'events', 'movement', 'penalties', 'effects', 'social', 'society', 'kin-loot', 'live', 'quests', 'pvp', 'admin', 'recall-save', 'recall-resume')) {
+    if ($phase -in @('names', 'gameplay', 'loot-use', 'skills', 'skills-resume', 'hotbar', 'multiplayer', 'equipment', 'travel', 'creature', 'aggression', 'casters', 'places', 'npcs', 'npc-life', 'chat-npcs', 'dungeons', 'events', 'movement', 'penalties', 'effects', 'social', 'society', 'kin-loot', 'live', 'quests', 'wiki', 'hovel', 'pvp', 'pvp-resume', 'admin', 'recall-save', 'recall-resume')) {
       # 'names': a character with stale item names must have them repaired on entry.
       # 'gameplay': combat, experience, corpse loot and regeneration against creatures from the packaged world content.
       # 'loot-use': repeat the corpse pickup checks through the real client's double-click/use path.
@@ -202,6 +235,8 @@ if ($LASTEXITCODE -ne 0) { throw 'NPC catalog/terrain checks failed.' }
 if ($LASTEXITCODE -ne 0) { throw 'Vault glyph replay failed.' }
 & dotnet run --project (Join-Path $PSScriptRoot 'CraftingReplay\CraftingReplay.csproj') -c Release -- (Join-Path $serverOutput 'MODAC2.Server.exe') $GameDirectory ($Port + 160)
 if ($LASTEXITCODE -ne 0) { throw 'Crafting replay failed.' }
+& dotnet run --project (Join-Path $PSScriptRoot 'CraftingReplay\CraftingReplay.csproj') -c Release -- --progression (Join-Path $serverOutput 'MODAC2.Server.exe') $GameDirectory ($Port + 160)
+if ($LASTEXITCODE -ne 0) { throw 'Crafting progression replay failed.' }
 & dotnet run --project (Join-Path $PSScriptRoot 'AdvancedReplay\AdvancedReplay.csproj') -c Release -- (Join-Path $serverOutput 'MODAC2.Server.exe') $GameDirectory ($Port + 180)
 if ($LASTEXITCODE -ne 0) { throw 'Advanced gameplay replay failed.' }
 foreach ($contentReplay in @('DeathReplay', 'Grade2Replay', 'CombatMusicReplay', 'PlayerCombatReplay', 'ContentReplay')) {
@@ -210,7 +245,8 @@ foreach ($contentReplay in @('DeathReplay', 'Grade2Replay', 'CombatMusicReplay',
 }
 # The launcher: its name, version and build count, and a window that draws at any size.
 if (-not $SkipLauncherCheck -and -not $Headless) {
-    & (Join-Path $PSScriptRoot 'Run-LauncherCheck.ps1') -OutputDir "$evidence\launcher"
+    & (Join-Path $PSScriptRoot 'Run-LauncherCheck.ps1') -OutputDir "$evidence\launcher" -CandidateDirectory $CandidateDirectory
+    if ($LASTEXITCODE -ne 0) { throw 'Launcher check failed.' }
 }
 # The package for another PC, made from the built dist\ folder: the program and nothing of this PC's own.
 if (Test-Path (Join-Path $packageDist 'MOD-AC2S.exe')) {

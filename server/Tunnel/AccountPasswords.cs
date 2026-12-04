@@ -108,6 +108,19 @@ internal sealed class AccountPasswords
         return (true, true);
     });
 
+    /// <summary>
+    /// A player changes its own password (account grade 3). <paramref name="provenStoredKey"/> is the stored key the player just proved it knew the
+    /// password of: the change is made only while that is still the account's key, so two changes at once, or a Password reset between the proof and the
+    /// new key, cannot be overwritten by an old proof. False when the account has no password or it is no longer the one proven.
+    /// </summary>
+    public bool Replace(string account, byte[] provenStoredKey, byte[] salt, int iterations, byte[] storedKey, DateTimeOffset now) => Update(a =>
+    {
+        if (!a.TryGetValue(Key(account), out var existing) || !existing.HasPassword) return (false, false);
+        if (!CryptographicOperations.FixedTimeEquals(Convert.FromBase64String(existing.StoredKey), provenStoredKey)) return (false, false);
+        a[Key(account)] = new Entry { Salt = Convert.ToBase64String(salt), Iterations = iterations, StoredKey = Convert.ToBase64String(storedKey), Changed = now };
+        return (true, true);
+    });
+
     private FileStream Lock()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);

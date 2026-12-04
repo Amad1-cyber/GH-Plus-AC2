@@ -24,6 +24,7 @@ var sentPackets = new Dictionary<uint, byte[]>();
 var failures = 0;
 var partial = new Dictionary<NetBlobId, NetBlob>();
 var inbox = new List<byte[]>();
+OrderingType? exitOrdering = null;
 
 void Check(bool ok, string what) { Console.WriteLine($"{(ok ? "PASS" : "FAIL")}  {what}"); if (!ok) failures++; }
 
@@ -82,7 +83,12 @@ void Collect(double seconds)
         foreach (var frag in p.frags)
         {
             if (seenBlobs.Contains(frag.blobId.id)) continue;
-            if (frag.fragCount == 1) { inbox.Add(new NetBlob(frag).payload); seenBlobs.Add(frag.blobId.id); continue; }
+            if (frag.fragCount == 1)
+            {
+                var payload = new NetBlob(frag).payload;
+                if (BitConverter.ToUInt32(payload, 0) == 0x10027) exitOrdering = frag.blobId.orderingType;
+                inbox.Add(payload); seenBlobs.Add(frag.blobId.id); continue;
+            }
             if (partial.TryGetValue(frag.blobId, out var b)) b.addFragment(frag); else partial[frag.blobId] = b = new NetBlob(frag);
             if (b.payload is not null) { inbox.Add(b.payload); seenBlobs.Add(frag.blobId.id); partial.Remove(frag.blobId); }
         }
@@ -103,7 +109,10 @@ CharacterIdentity Identity2002(AC2Reader r) => new() { id = r.ReadInstanceId(), 
 List<CharacterIdentity> List2002(byte[] payload) { var r = Body(payload); var list = r.ReadList(() => Identity2002(r)); r.ReadUInt32(); r.ReadUInt32(); r.ReadUInt32(); var account = r.ReadString(); if (account != "modactest" || r.BaseStream.Position != r.BaseStream.Length) throw new InvalidDataException("character list layout"); return list; }
 
 socket.Send(logon, logon.Length, logonEnd);
+// The server binds its ports before it places the world's content, and answers once that is done; the login waits in the bound
+// socket meanwhile, so it is not sent again.
 var connect = Receive();
+for (var until = DateTime.UtcNow.AddSeconds(15); connect is null && DateTime.UtcNow < until;) connect = Receive();
 Check(connect?.connectHeader is not null, "login is answered with a connect header");
 if (connect?.connectHeader is null) return 1;
 netId = (ushort)connect.connectHeader.netId;
@@ -195,7 +204,8 @@ if (id.id != 0)
     SendMessage(Words(0x100D1), NetQueue.EVENT);
     SendMessage(Words(0x10027, (uint)id.id, (uint)(id.id >> 32)), NetQueue.LOGON);
     Collect(1);
-    Check(Take((MessageOpcode)0x10027) is not null, "leaving the world is confirmed");
+    Check(Take((MessageOpcode)0x10027) is not null && exitOrdering == OrderingType.UNORDERED,
+          $"leaving the world is confirmed independently of the departing character's message stream ({exitOrdering})");
     var back = Take(MessageOpcode.Login__CharacterSet);
     Check(back is not null && List2002(back).Count == 1, "the character list returns");
 
@@ -206,6 +216,28 @@ if (id.id != 0)
     var savedAt = false;
     if (again is not null) { var r = Body(again); r.ReadUInt64(); new VisualDesc(r); r.ReadUInt32(); r.ReadUInt16(); r.ReadUInt16(); r.ReadUInt32(); r.ReadUInt32(); savedAt = r.ReadSingle() == 140f && r.ReadSingle() == 20f; }
     Check(savedAt, "re-entering starts where the character was left");
+    Check(Take((MessageOpcode)0x10068) is not null, "re-entry has its own private player description");
+    inbox.Clear();
+    SendMessage(Words(0x1008F, (uint)id.id, (uint)(id.id >> 32)), NetQueue.EVENT);
+    Collect(.5);
+    var retried = Take((MessageOpcode)0x10058);
+    Check(retried is not null && again is not null && retried.AsSpan().SequenceEqual(again) && Take((MessageOpcode)0x10068) is null,
+          "before the scene is ready the client can recover its missing avatar without restarting login");
+    SendMessage(Words(0x10027, (uint)id.id + 1, (uint)(id.id >> 32)), NetQueue.LOGON);
+    Collect(.4);
+    Check(Take(MessageOpcode.Login__CharacterSet) is null && Take((MessageOpcode)0x10027) is null,
+          "an exit for another character cannot interrupt the current character's world entry");
+    SendMessage(Words(0x100D1), NetQueue.EVENT);
+    Collect(.5);
+    Check(inbox.Any(p => BitConverter.ToUInt32(p, 0) == 0x10058), "the re-entered character receives its surroundings after rendering completes");
+    uint[] Recipes() => inbox.Where(p => p.Length >= 20 && BitConverter.ToUInt32(p, 0) == 0x10066 &&
+        BitConverter.ToUInt32(p, 4) == 0x8206001B).Select(p => BitConverter.ToUInt32(p, 16)).ToArray();
+    var firstRecipes = Recipes().Length;
+    SendMessage(Words(0x100D1), NetQueue.EVENT);
+    Collect(7);
+    var recipes = Recipes();
+    Check(firstRecipes <= 36 && recipes.Length > 100 && recipes.Length == recipes.Distinct().Count(),
+        $"re-entry delivers the Craft tab in batches without re-sending recipes after a second scene completion ({firstRecipes} early, {recipes.Length} total)");
     SendMessage(Words(0x10027, (uint)id.id, (uint)(id.id >> 32)), NetQueue.LOGON);
     Collect(1);
 

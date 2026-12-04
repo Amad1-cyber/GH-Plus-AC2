@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 // Wire layouts follow Pyrealium combat_visual.rs and AC2RE; keys are checked against installed animation tables.
 using AC2RE.Definitions;
 namespace MODAC2.Server;
@@ -54,6 +54,9 @@ internal sealed partial class GameServer
     private static uint WeaponMode(SavedCharacter c)
     {
         var weapon = c.Items.FirstOrDefault(i => i.Equipped == 0x40);
+        if (weapon is { ShieldCombatMode: > 0 } && c.Items.Any(i => i.Equipped == 0x80 &&
+            ((i.Implement & (uint)ImplementType.Shield) != 0 || i.Implement == 0 && ArmourRule.IsShield(i.Name))))
+            return weapon.ShieldCombatMode;
         if (OffhandWeapon(c) is not null && weapon?.Implement is > 0 &&
             weapon.CombatMode is not (0x41000010 or 0x41000011 or 0x41000015)) return 0x4100000E;
         return weapon?.CombatMode is > 0 ? weapon.CombatMode : weapon?.Implement switch
@@ -81,13 +84,13 @@ internal sealed partial class GameServer
     /// the type in the low four bits; 0x100 an instance id, 0x20 another, 0x80, 0x200, 0x400, 0x800, 0x1000 a word each). The
     /// game draws it with its own damage-text option; the health itself still goes in its own update.
     /// </summary>
-    internal static RawMessage DamageStory(ulong victim, ushort instance, ushort stamp, ulong attacker, int change) =>
+    internal static RawMessage DamageStory(ulong victim, ushort instance, ushort stamp, ulong attacker, int change, uint result = HealthResult) =>
         new(0x100A8, OrderingType.VISUAL_ORDERED, Script2002.Build(w =>
         {
             w.Write(victim); w.Write(instance); w.Write(stamp);
             w.Write(2u); w.Write(attacker != 0 ? attacker : victim);
             w.Write(1u);
-            w.Write(0x981u); w.Write(victim); w.Write(HealthResult); w.Write(change);
+            w.Write(0x981u); w.Write(victim); w.Write(result); w.Write(change);
         }));
 
     /// <summary>A creature's damage (or healing) number, for everyone who sees it; it takes the creature's next visual number.</summary>
@@ -113,11 +116,16 @@ internal sealed partial class GameServer
     private void SendBodyAppearance(Connection client)
     {
         var character = client.Playing!;
-        BroadcastPlayer(client, new RawMessage(0x1009F, OrderingType.VISUAL_ORDERED, Script2002.Build(w =>
+        var stamp = ++client.BehaviorStamp;
+        RawMessage Update(bool crown) => new(0x1009F, OrderingType.VISUAL_ORDERED, Script2002.Build(w =>
         {
-            w.Write(character.Id); w.Write(character.Instance); w.Write(++client.BehaviorStamp);
-            w.Write(Appearance.VisualDesc(character));
-        })));
+            w.Write(character.Id); w.Write(character.Instance); w.Write(stamp);
+            w.Write(Appearance.VisualDesc(character, crown));
+        }));
+        // The crown's look only to games that have its records (Crownless).
+        RawMessage? withCrown = null, without = null;
+        foreach (var viewer in _clients.Values.Where(c => c == client || c.Visible.Contains(character.Id)))
+            viewer.Send(Crownless(viewer) ? without ??= Update(false) : withCrown ??= Update(true));
     }
     private void SetPlayerMode(Connection client, uint mode)
     {
@@ -166,14 +174,14 @@ internal sealed partial class GameServer
     /// no health change: the number still comes from the target's own story (<see cref="DamageStory"/>), so it is never drawn twice.
     /// </summary>
     internal static RawMessage SpellStory(ulong attacker, ushort instance, ushort stamp, uint behavior, ulong target, SkillDefinition skill,
-        uint result, ulong weapon = 0) =>
+        uint result, ulong weapon = 0, int healthChange = 0) =>
         new(0x100A8, OrderingType.VISUAL_ORDERED, Script2002.Build(w =>
         {
             w.Write(attacker); w.Write(instance); w.Write(stamp);
             w.Write(0x16u); w.Write(attacker);
             w.Write(0x2601u); w.Write(behavior); w.Write(target); w.Write(1u); w.Write(0u);
             w.Write(skill.Id);
-            WriteHooks(w, skill, target, result, weapon);
+            WriteHooks(w, skill, target, result, weapon, healthChange);
         }));
 
     /// <summary>
@@ -182,35 +190,49 @@ internal sealed partial class GameServer
     /// The game plays the effects the hooks name for the result on the one struck: the hit sparks and flinch, the critical flinch,
     /// or the evade of a blow that missed or was blocked or parried.
     /// </summary>
-    internal static RawMessage HookStory(ulong attacker, ushort instance, ushort stamp, ulong target, SkillDefinition skill, uint result) =>
+    internal static RawMessage HookStory(ulong attacker, ushort instance, ushort stamp, ulong target, SkillDefinition skill, uint result, int healthChange = 0) =>
         new(0x100A8, OrderingType.VISUAL_ORDERED, Script2002.Build(w =>
         {
             w.Write(attacker); w.Write(instance); w.Write(stamp);
             w.Write(0x12u); w.Write(attacker);
             w.Write(skill.Id);
-            WriteHooks(w, skill, target, result, 0);
+            WriteHooks(w, skill, target, result, 0, healthChange);
         }));
 
     /// <summary>The hooks of a skill's story, one for each of its attack hooks, in the retail server's order (see <see cref="SpellStory"/>).</summary>
-    private static void WriteHooks(AC2Writer w, SkillDefinition skill, ulong target, uint result, ulong weapon)
+    /// <remarks>
+    /// The first damage hook carries the blow's health change (StoryHookData's TARGET_HEALTH, 0x800: <c>m_targetHealthChange</c>)
+    /// when there is one (0.4.67, your "the damage is doing more than indicated in the chat box"): without it the game wrote
+    /// "hits you with Melee Auto Attack for 0 points of damage" (and "You hit X with Unpredictable Blow for 0 points") over every
+    /// blow that took health. The hook's number is the one the game floats and tells, as the blow lands; that blow sends no
+    /// separate damage story (<see cref="CarriesHealth"/>), so the number is drawn once.
+    /// </remarks>
+    private static void WriteHooks(AC2Writer w, SkillDefinition skill, ulong target, uint result, ulong weapon, int healthChange = 0)
     {
-        var hooks = new List<(uint Type, bool Target, bool Weapon, bool Result, uint Number)>();
+        var hooks = new List<(uint Type, bool Target, bool Weapon, bool Result, uint Number, int Health)>();
+        var told = healthChange == 0;
         for (var i = 0; i < skill.AttackHooks.Count; i++)
         {
             var hook = skill.AttackHooks[i];
-            if (hook.Projectile) { hooks.Add((2, false, false, false, 0)); hooks.Add((3, true, weapon != 0, false, (uint)i)); }
-            hooks.Add((hook.Damaging ? 1u : 0u, true, hook.Damaging && weapon != 0, true, (uint)i));
+            if (hook.Projectile) { hooks.Add((2, false, false, false, 0, 0)); hooks.Add((3, true, weapon != 0, false, (uint)i, 0)); }
+            var health = hook.Damaging && !told ? healthChange : 0;
+            if (health != 0) told = true;
+            hooks.Add((hook.Damaging ? 1u : 0u, true, hook.Damaging && weapon != 0, true, (uint)i, health));
         }
         w.Write((uint)hooks.Count);
-        foreach (var (type, hasTarget, hasWeapon, hasResult, number) in hooks)
+        foreach (var (type, hasTarget, hasWeapon, hasResult, number, health) in hooks)
         {
-            w.Write(type | (hasTarget ? 0x100u : 0) | (hasWeapon ? 0x20u : 0) | (hasResult ? 0x80u : 0) | (number != 0 ? 0x400u : 0));
+            w.Write(type | (hasTarget ? 0x100u : 0) | (hasWeapon ? 0x20u : 0) | (hasResult ? 0x80u : 0) | (number != 0 ? 0x400u : 0) | (health != 0 ? 0x800u : 0));
             if (hasTarget) w.Write(target);
             if (hasWeapon) w.Write(weapon);
             if (hasResult) w.Write(result);
             if (number != 0) w.Write(number);
+            if (health != 0) w.Write(health);
         }
     }
+
+    /// <summary>Whether a skill's story can carry a blow's health change (it has a damage hook): then no separate damage story is sent.</summary>
+    internal static bool CarriesHealth(SkillDefinition? skill) => skill is not null && skill.AttackHooks.Any(h => h.Damaging);
 
     /// <summary>
     /// The skill a basic attack in magic mode is (0.4.51): the species' own magic auto-attack of the installed data, the three in
@@ -284,12 +306,13 @@ internal sealed partial class GameServer
     /// hooks with the cast's result (<see cref="SpellStory"/>), so the game draws the spell's own effects on the creature and
     /// on the player it hits.
     /// </summary>
-    private void CreatureCast(WorldActor actor, ulong target, uint skill, uint result = HitResult)
+    /// <returns>Whether the blow's health change went with the spell's story (then no separate damage story is to be sent).</returns>
+    private bool CreatureCast(WorldActor actor, ulong target, uint skill, uint result = HitResult, int healthChange = 0)
     {
         var animation = _world!.Population.Animations;
         uint[] motions = [0x410000B0, 0x41000077, 0x41000089];
         var behavior = motions.FirstOrDefault(b => animation.Supports(actor.Visual, MonsterMode, b));
-        if (behavior == 0) return;
+        if (behavior == 0) return false;
         if (actor.Mode != MonsterMode)
         {
             actor.Mode = MonsterMode;
@@ -298,8 +321,9 @@ internal sealed partial class GameServer
         }
         if (skill != 0 && _world.Population.Skills.TryGetValue(skill, out var spell) && spell.AttackHooks.Count > 0)
         {
-            Broadcast(actor, SpellStory(actor.Id, actor.Instance, ++actor.VisualStamp, behavior, target, spell, result));
-            return;
+            var carried = healthChange != 0 && CarriesHealth(spell);
+            Broadcast(actor, SpellStory(actor.Id, actor.Instance, ++actor.VisualStamp, behavior, target, spell, result, 0, carried ? healthChange : 0));
+            return carried;
         }
         Broadcast(actor, new RawMessage(0x100A8, OrderingType.VISUAL_ORDERED, Script2002.Build(w =>
         {
@@ -309,6 +333,7 @@ internal sealed partial class GameServer
             if (skill != 0) w.Write(skill);
             w.Write(0u);
         })));
+        return false;
     }
 
     /// <summary>
@@ -316,11 +341,12 @@ internal sealed partial class GameServer
     /// the blow's result as a story of the generic melee auto-attack (<see cref="HookStory"/>), so the game draws on the one struck
     /// the 2002 data's own hit sparks and flinch, the critical flinch, or the evade of a blow that missed or was blocked or parried.
     /// </summary>
-    private void CreatureSwing(WorldActor actor, ulong target, uint result = HitResult)
+    /// <returns>Whether the blow's health change went with the story (then no separate damage story is to be sent).</returns>
+    private bool CreatureSwing(WorldActor actor, ulong target, uint result = HitResult, int healthChange = 0)
     {
         var animation = _world!.Population.Animations;
         var behavior = animation.Supports(actor.Visual, MonsterMode, 0x41000077) ? 0x41000077u : 0x41000089u;
-        if (!animation.Supports(actor.Visual, MonsterMode, behavior)) return;
+        if (!animation.Supports(actor.Visual, MonsterMode, behavior)) return false;
         if (actor.Mode != MonsterMode)
         {
             actor.Mode = MonsterMode;
@@ -329,7 +355,12 @@ internal sealed partial class GameServer
         }
         Broadcast(actor, Behavior(actor.Id, actor.Instance, ++actor.VisualStamp, behavior, target: target));
         if (_world.Population.Skills.TryGetValue(CreatureMeleeSkill, out var melee) && melee.AttackHooks.Count > 0)
-            Broadcast(actor, HookStory(actor.Id, actor.Instance, ++actor.VisualStamp, target, melee, result));
+        {
+            var carried = healthChange != 0 && CarriesHealth(melee);
+            Broadcast(actor, HookStory(actor.Id, actor.Instance, ++actor.VisualStamp, target, melee, result, carried ? healthChange : 0));
+            return carried;
+        }
+        return false;
     }
     private void PlayerDied(Connection client)
     {

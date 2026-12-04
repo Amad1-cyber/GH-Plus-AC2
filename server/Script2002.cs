@@ -60,10 +60,12 @@ internal static class Script2002
     /// sent, without a line break of its own, so every line ends with one (your screenshot: "…the conversation.Wait a moment…"
     /// ran into each other).
     /// </summary>
-    internal static RawMessage Chat(string text, uint kind = 1) => Call(0x82050011, Build(data =>
+    internal static RawMessage Chat(string text, uint kind = 1)
     {
-        Text(data, text.EndsWith('\n') ? text : text + "\n"); Integer(data, kind);
-    }));
+        var message = Call(0x82050011, Build(data => { Text(data, text.EndsWith('\n') ? text : text + "\n"); Integer(data, kind); }));
+        message.Text = text; // for a development world's chat log (--log-chat)
+        return message;
+    }
 
     internal static string ReadText(AC2Reader data)
     {
@@ -116,13 +118,13 @@ internal static class Script2002
     {
         character.SkillDisplayNeedsRefresh = true;
         Integer(data, character.Gold);
-        Graph(data, Object(0x1A4, Int(0), Ref(2)), Native(0x11, 0));
+        Graph(data, ActRegistry(character));
         QuestJournalWire.List(data, character);
         Graph(data, Native(0x9B, OptionsWords(character)));
         WriteSkills(data, character);
         Graph(data, Object(0x14F, Ref(Null), Ref(Null), Int(2), Ref(Null), Ref(Null),
             Ref(Null), Int(1), Ref(Null), Ref(Null), Ref(Null)));
-        Integer(data, 42); // old client takes backpack capacity here, not a sequence stamp
+        Integer(data, Backpack.Capacity); // the backpack's size (Backpack: 250 from 0.4.69, 42 before), not a sequence stamp
         InventoryMap(data, character, true);
         InventoryMap(data, character, false);
         Graph(data, Native(0x3B, 0));
@@ -130,6 +132,22 @@ internal static class Script2002
         Graph(data, Native(0x3B, new uint[] { (uint)bag.Length }.Concat(bag.SelectMany(i => new uint[] { (uint)i.Id, (uint)(i.Id >> 32) })).ToArray()));
         Integer(data, 1); Integer(data, 0);
     }));
+
+    /// <summary>
+    /// The act registry (package 0x1A4, AC2RE's ActRegistry: the viewing-protection effect, then a hash of act to its list of
+    /// scenes): the Story scenes the character has earned, by act, so the Quest panel's Story page lists them checked at every
+    /// session start (0.4.64). Empty, it is the object this server always sent.
+    /// </summary>
+    internal static Heap[] ActRegistry(SavedCharacter character)
+    {
+        var acts = character.StoryScenes.Where(s => VaultShards.ActOf(s).Act != 0).Distinct()
+            .GroupBy(s => VaultShards.ActOf(s).Act).OrderBy(g => g.Key).ToList();
+        var table = new List<uint> { acts.Count == 0 ? 0u : 0x02000000u | (uint)acts.Count };
+        for (var i = 0; i < acts.Count; i++) { table.Add(acts[i].Key); table.Add((uint)i + 3); }
+        var heaps = new List<Heap> { Object(0x1A4, Int(0), Ref(2)), Native(0x11, table.ToArray()) };
+        foreach (var act in acts) heaps.Add(Native(0x0A, new uint[] { (uint)act.Count() }.Concat(act.OrderBy(s => s)).ToArray()));
+        return heaps.ToArray();
+    }
 
     /// <summary>The three basic attack skills of a species, which a new character's quickslot bar starts with.</summary>
     internal static uint[] StarterSkills(SpeciesType species) => species switch
@@ -159,10 +177,24 @@ internal static class Script2002
     /// quickslot rows (the client's own default is 0), bit 0x10 the saved window and HUD layout (UiLayout.cs; read at 0x594DFA),
     /// bit 0x20 the radar categories (without them the radar shows nothing).
     /// </summary>
+    /// <summary>The game's option flags for a character that has not chosen its own: damage numbers over the one hit, for your
+    /// own blows and others' (GameplayOptionsProfile GOP_SHOW_DAMAGE_TEXT 0x04 | GOP_SHOW_DAMAGE_OTHER 0x08), and accepting
+    /// allegiance, fellowship and trade requests (<see cref="AcceptOptions"/>).</summary>
+    internal const uint DefaultGameOptions = 0x04 | 0x08 | AcceptOptions;
+
+    /// <summary>
+    /// GOP_ACCEPT_ALLEGIENCE 0x40, GOP_ACCEPT_FELLOWSHIP 0x80 and GOP_ACCEPT_TRADE 0x100 (0.4.74). Off, the game turns those requests
+    /// away by itself: told a trade was registered, it closes it at once (TradeSystem 0x48 asks CPlayer 0x59, which reads the
+    /// option; the real-game check of 1 December: the trade window never showed). Until 0.4.74 the default left them off, and the
+    /// game kept that off in every character's saved options, so a character saved before then gets them once
+    /// (SavedCharacter.OptionsVersion); one turned off in the game's Options afterwards stays off.
+    /// </summary>
+    internal const uint AcceptOptions = 0x40 | 0x80 | 0x100;
+
     internal static uint[] OptionsWords(SavedCharacter character)
     {
-        var layout = character.UiLayout.Count > 0;
-        var words = new List<uint> { 0x02 | 0x04 | (layout ? 0x10u : 0) | 0x20 | 0x40, 0, (uint)HotbarSlots };
+        var layout = character.UiLayout.Count > 0 || Environment.GetEnvironmentVariable("MODAC2_DIAG_OPEN_WINDOWS") is { Length: > 0 };
+        var words = new List<uint> { 0x02 | 0x04 | (layout ? 0x10u : 0) | 0x20 | 0x40 | 0x80, 0, (uint)HotbarSlots };
         for (uint slot = 0; slot < HotbarSlots; slot++)
         {
             switch (ShortcutIn(character, slot))
@@ -173,7 +205,8 @@ internal static class Script2002
             }
         }
         words.Add(1);    // one row of quickslots
-        if (layout) words.AddRange(UiLayout.Words(character.UiLayout)); // bit 0x10 comes before the radar (bit 0x20)
+        // Bit 0x10 comes before the radar (bit 0x20); the Compass is open unless the character turned it off (@compass off).
+        if (layout) words.AddRange(UiLayout.Words(character.UiLayout, !character.CompassOff));
         words.Add(0x1F); // all five native radar categories
         // The 6330 decoder at 0x594E3E reads FILTER_HASH into GameplayOptionsProfile+0x5C.
         // An absent/empty filter map leaves the four chat panes without any text categories.
@@ -184,8 +217,15 @@ internal static class Script2002
         // combat log, tab 3 conversation and channels only, tab 4 everything. The damage itself floats over the target.
         const uint Combat = 0x2, Log = 0x80, Conversation = 0x10 | 0x20 | 0x40 | 0x10000 | 0x20000 | 0x40000 | 0x80000 | 0x100000 | 0x200000 | 0x400000;
         words.Add(4);
-        foreach (var (pane, mask) in new (uint, uint)[] { (0, uint.MaxValue & ~(Combat | Log)), (1, Combat | Log), (2, Conversation), (3, uint.MaxValue) })
+        // Broadcast text (0x100) shows in every tab (0.4.61: a vault shard's vision, your "the shard is ... not use-able").
+        const uint Broadcast = 0x100;
+        foreach (var (pane, mask) in new (uint, uint)[] { (0, uint.MaxValue & ~(Combat | Log)), (1, Combat | Log | Broadcast), (2, Conversation | Broadcast), (3, uint.MaxValue) })
         { words.Add(pane); words.Add(mask); }
+        // Bit 0x80, the game's own option flags (0.4.67, your "add accurate damage floating numbers"): the 2002 reader sets them to
+        // 0 at every login (ac2client.exe 0x594D14) and reads them only from this part (0x594E77, into +0x78), so without it the
+        // game never showed the numbers floating over the one hit (GOP_SHOW_DAMAGE_TEXT 0x04, and others' blows 0x08). The
+        // player's own choice from the game's Options comes back (GameOptions, from its settings upload 0x8212000C).
+        words.Add((character.GameOptions ?? DefaultGameOptions) | (character.OptionsVersion < 1 ? AcceptOptions : 0));
         return words.ToArray();
     }
 
@@ -210,18 +250,44 @@ internal static class Script2002
         Graph(data, objects.ToArray());
     }
 
+    /// <summary>An item definition's icon by its entity (set when the world loads).</summary>
+    internal static Func<uint, uint>? IconFor;
+
+    /// <summary>An item's own VisualDesc where it has one (the armoury's swords and shields, 0.4.77: their metal's colour and glow).</summary>
+    internal static Func<SavedItem, byte[]?>? ItemLook;
+
+    /// <summary>The item's VisualDesc: its own look, else flags 2 and its visual.</summary>
+    private static void WriteLook(AC2Writer data, SavedItem item)
+    {
+        if (ItemLook?.Invoke(item) is { } look) data.Write(look);
+        else { data.Write(2u); data.Write(item.Visual); }
+    }
+
+    /// <summary>
+    /// The item's icon: its own, else its definition's, kept on the item from then on. The icon is not saved, so an item read
+    /// back from the save and sent before anything filled it in drew an hourglass in the pack (30 November, "restore all the
+    /// item icon images").
+    /// </summary>
+    internal static uint IconOf(SavedItem item)
+    {
+        if (item.Icon == 0 && IconFor?.Invoke(item.Entity) is { } icon and not 0) item.Icon = icon;
+        return item.Icon;
+    }
+
     internal static RawMessage Item(SavedCharacter owner, SavedItem item) => new(Op.CreateObject, OrderingType.UNORDERED, Build(data =>
     {
+        IconOf(item);
         // Only a held item is parented to its holding location on the body; worn clothing has no object of its own in the
         // world (it shows on the body, Appearance.VisualDesc) and would otherwise be drawn in the hand its location word names.
         var held = Apparel.IsHand(item.Equipped);
-        data.Write(item.Id); data.Write(2u); data.Write(item.Visual);
+        data.Write(item.Id); WriteLook(data, item);
         data.Write(held ? 0xA2u : 0u); data.Write(item.InstanceFor(owner)); data.Write((ushort)0);
         if (held) {
             data.Write(0x40000001u); data.Write(1u); data.Write(0x4000000Au); data.Write(1f); data.Write(0f);
-            data.Write(owner.Id); data.Write(HoldingLocation(item));
+            data.Write(owner.Id); data.Write(item.HeldAt = HoldingLocation(owner, item));
             data.Write(owner.Instance); data.Write((ushort)0);
         }
+        else item.HeldAt = 0;
         data.Write(0UL);
         // The weenie description's fields come in the order of its flags: entity, name, icon (0x10), container (0x20) or
         // wielder (0x40), quantity (0x800). The icon is what the pack draws; without it the slot shows an hourglass.
@@ -233,11 +299,35 @@ internal static class Script2002
 
     /// <summary>
     /// Where on the body a held item's model hangs (AC2RE HoldingLocation; the 2002 enum 0x2300005E: RHand 1, LHand 2, LHand2
-    /// 0x11, RHand2 0x12): the off hand's own location for a shield or an off-hand weapon, else the item's main location (a
-    /// bow's is the left hand).
+    /// 0x11, RHand2 0x12). In the slot its definition prefers (IntStat 0x11A) an item hangs at its primary location (0x114), in
+    /// the other hand at its secondary one (0x115). A sword's primary is the right hand and its secondary the left, so carried in
+    /// the off hand it goes to the left; a bow's primary is the left hand. A shield's own slot is the off hand and its primary the
+    /// left hand, its secondary the right: the off hand had always taken the secondary location, so a shield was drawn in the
+    /// weapon's hand (0.4.66, your "they appear both with sword and shield on one hand").
     /// </summary>
-    internal static uint HoldingLocation(SavedItem item) =>
-        item.Equipped == 0x80 ? (item.Secondary != 0 ? item.Secondary : 2u) : item.Hand;
+    /// <remarks>
+    /// The two hands never share a place (your "solve shield and weapons to be individual and not glued to each other"): a few
+    /// weapons are left-handed like a bow (the Monouga Club and the Sclavus Axe: primary the left hand, preferred slot the main
+    /// hand), and beside a shield they would take its place. The off hand's item keeps its own location (a shield stays on the
+    /// left arm) and the main hand's takes its other one.
+    /// </remarks>
+    internal static uint HoldingLocation(SavedCharacter owner, SavedItem item)
+    {
+        var own = OwnHoldingLocation(item);
+        if (item.Equipped == 0x40 && owner.Items.FirstOrDefault(other => other != item && other.Equipped == 0x80) is { } offHand &&
+            OwnHoldingLocation(offHand) == own)
+            foreach (var other in new[] { item.Hand, item.Secondary, own == 1 ? 2u : 1u })
+                if (other != 0 && other != own) return other;
+        return own;
+    }
+
+    /// <summary>An item's location by its own definition alone: its primary one in its preferred slot, else its secondary one.</summary>
+    private static uint OwnHoldingLocation(SavedItem item)
+    {
+        var preferred = item.Preferred is 0x40 or 0x80 ? item.Preferred : 0x40u;
+        if (item.Equipped == preferred || item.Equipped is not (0x40 or 0x80)) return item.Hand;
+        return item.Secondary != 0 ? item.Secondary : item.Equipped == 0x80 ? 2u : 1u;
+    }
 
     /// <summary>
     /// Puts an item's model in its holder's hand (<c>Physics__Parent</c> 0x10087, AC2RE ParentMsg: the item with its lifetime
@@ -249,7 +339,7 @@ internal static class Script2002
     {
         data.Write(item.Id); data.Write(item.InstanceFor(owner)); data.Write((ushort)0);
         data.Write(owner.Id); data.Write(owner.Instance); data.Write(++item.PositionStamp);
-        data.Write(HoldingLocation(item)); data.Write(0u);
+        data.Write(item.HeldAt = HoldingLocation(owner, item)); data.Write(0u);
     }));
 
     /// <summary>
@@ -261,15 +351,29 @@ internal static class Script2002
     {
         data.Write(owner.Id); data.Write(owner.Instance); data.Write((ushort)0);
         data.Write(item.Id); data.Write(item.InstanceFor(owner)); data.Write(++item.PositionStamp);
+        item.HeldAt = 0;
     }));
 
     internal static RawMessage CorpseItem(WorldActor corpse, SavedItem item) => new(Op.CreateObject, OrderingType.UNORDERED, Build(data =>
     {
-        data.Write(item.Id); data.Write(2u); data.Write(item.Visual);
+        IconOf(item);
+        data.Write(item.Id); WriteLook(data, item);
         data.Write(0u); data.Write((ushort)1); data.Write((ushort)0); data.Write(0UL);
         data.Write(0x02000824u | (item.Icon != 0 ? 0x10u : 0u)); data.Write(item.Entity); (item.NativeName ?? new StringInfo(item.Name)).write(data);
         if (item.Icon != 0) data.Write(item.Icon);
         data.Write(corpse.Id); data.Write(item.Quantity);
+    }));
+
+    /// <summary>An item as one another object holds (a trade partner's offer, TradeGameplay.cs): the corpse item's layout with the
+    /// holder as its container.</summary>
+    internal static RawMessage HeldBy(ulong holder, SavedItem item) => new(Op.CreateObject, OrderingType.UNORDERED, Build(data =>
+    {
+        IconOf(item);
+        data.Write(item.Id); WriteLook(data, item);
+        data.Write(0u); data.Write((ushort)1); data.Write((ushort)0); data.Write(0UL);
+        data.Write(0x02000824u | (item.Icon != 0 ? 0x10u : 0u)); data.Write(item.Entity); (item.NativeName ?? new StringInfo(item.Name)).write(data);
+        if (item.Icon != 0) data.Write(item.Icon);
+        data.Write(holder); data.Write(item.Quantity);
     }));
 
     internal static RawMessage OpenedLoot(ulong container, IEnumerable<ulong> ids) => Call(0x820E005D, Build(data =>
@@ -432,7 +536,7 @@ internal static class Script2002
     internal static void SendVitals(Connection client, SavedCharacter character)
     {
         foreach (var (key, value) in new (uint, uint)[] {
-            (0x100, character.MaxHealth), (0x101, character.MaxVigor),
+            (0x100, character.RawHealth), (0x101, character.RawVigor),
             (0x102, character.Health), (0x103, character.Vigor),
             (0x107, character.HealthCap), (0x108, character.VigorCap), (0x12E, character.Level), (0xC1C, character.Gold) })
             client.Send(new RawMessage(0x10069, OrderingType.PRIVATE_ORDERED,

@@ -3,7 +3,8 @@ param(
     [string]$ServerDir = '',
     [double]$Seconds = 14400,
     [int]$Port = 29430,
-    [string]$EvidenceDirectory = ''
+    [string]$EvidenceDirectory = '',
+    [ValidateSet(3, 4)][int]$PlayerCount = 3
 )
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
@@ -15,10 +16,25 @@ $EvidenceDirectory = (Resolve-Path -LiteralPath $EvidenceDirectory).Path
 $build = Join-Path $EvidenceDirectory 'replay'
 & dotnet build (Join-Path $PSScriptRoot 'GameplayReplay\GameplayReplay.csproj') -c Release -o $build --no-restore --nologo -v quiet
 if ($LASTEXITCODE -ne 0) { throw 'Replay build failed.' }
+$candidateExe = Join-Path $ServerDir 'MODAC2.Server.exe'
+$candidateVersion = (Get-Item -LiteralPath $candidateExe).VersionInfo.FileVersion
+$candidateHash = (Get-FileHash -LiteralPath $candidateExe -Algorithm SHA256).Hash
+# The server writes its World Craft cache beside the executable, even with an isolated character store.
+$scratchServer = Join-Path $EvidenceDirectory 'server'
+$scratchContent = Join-Path $scratchServer 'content'
+New-Item -ItemType Directory -Path $scratchContent | Out-Null
+Get-ChildItem -LiteralPath $ServerDir -File | Where-Object {
+    $_.Extension -in '.exe', '.dll', '.txt' -or $_.Name -like '*.deps.json' -or $_.Name -like '*.runtimeconfig.json'
+} | Copy-Item -Destination $scratchServer
+Get-ChildItem -LiteralPath (Join-Path $ServerDir 'content') -Filter '*.json' -File | Copy-Item -Destination $scratchContent
+$scratchExe = Join-Path $scratchServer 'MODAC2.Server.exe'
+if ((Get-FileHash -LiteralPath $scratchExe -Algorithm SHA256).Hash -ne $candidateHash) {
+    throw 'The isolated soak server does not match the candidate.'
+}
 $savedEncoding = [Console]::InputEncoding
 [Console]::InputEncoding = New-Object Text.UTF8Encoding($false)
 $info = New-Object Diagnostics.ProcessStartInfo
-$info.FileName = (Resolve-Path (Join-Path $ServerDir 'MODAC2.Server.exe')).Path
+$info.FileName = $scratchExe
 $save = Join-Path $EvidenceDirectory 'characters.json'
 $info.Arguments = "--bind 127.0.0.1 --port $Port --dats `"$GameDirectory`" --data `"$save`" --dev --movecheck log --live-now `"2026-11-01 12:00`""
 $info.UseShellExecute = $false
@@ -28,25 +44,44 @@ $info.RedirectStandardOutput = $true
 $info.RedirectStandardError = $true
 $server = New-Object Diagnostics.Process
 $server.StartInfo = $info
+$startupLog = New-Object Text.StringBuilder
+$startupLine = $null
+$started = $false
+$stdout = $null
+$stderr = $null
 try {
-    $server.Start() | Out-Null
-    $stdout = $server.StandardOutput.ReadToEndAsync()
+    $started = $server.Start()
     $stderr = $server.StandardError.ReadToEndAsync()
     $deadline = [DateTime]::UtcNow.AddSeconds(40)
-    while ([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveUdpListeners().Port -notcontains ($Port + 1)) {
-        if ($server.HasExited) { throw 'Soak server exited during startup.' }
+    $readyMessage = "listening on 127.0.0.1, UDP $Port and $($Port + 1)."
+    do {
+        $startupLine = $server.StandardOutput.ReadLineAsync()
+        while (-not $startupLine.Wait(100)) {
+            if ([DateTime]::UtcNow -gt $deadline) { throw 'Soak server did not become ready.' }
+        }
+        $line = $startupLine.Result
+        $startupLine = $null
+        if ($null -eq $line) { throw 'Soak server closed its output before startup finished.' }
+        [void]$startupLog.AppendLine($line)
         if ([DateTime]::UtcNow -gt $deadline) { throw 'Soak server did not become ready.' }
-        Start-Sleep -Milliseconds 100
-    }
+    } until ($line.Contains($readyMessage))
+    $stdout = $server.StandardOutput.ReadToEndAsync()
     Write-Output "EVIDENCE=$EvidenceDirectory"
-    & dotnet (Join-Path $build 'GameplayReplay.dll') soak $Port (Join-Path $ServerDir 'content\world.json') $save $Seconds
+    "CANDIDATE $candidateVersion; server SHA-256 $candidateHash; $PlayerCount simulated clients; $Seconds seconds requested." |
+        Tee-Object -FilePath (Join-Path $EvidenceDirectory 'soak.log')
+    & dotnet (Join-Path $build 'GameplayReplay.dll') soak $Port (Join-Path $scratchContent 'world.json') $save $Seconds $PlayerCount |
+        Tee-Object -FilePath (Join-Path $EvidenceDirectory 'soak.log') -Append
     $result = $LASTEXITCODE
 } finally {
-    if ($server.Id -and -not $server.HasExited) {
+    if ($started -and -not $server.HasExited) {
         $server.StandardInput.WriteLine('stop'); $server.StandardInput.Flush()
-        if (-not $server.WaitForExit(15000)) { $server.Kill($true); $server.WaitForExit() }
+        if (-not $server.WaitForExit(15000)) { $server.Kill(); $server.WaitForExit() }
     }
-    if ($stdout) { [IO.File]::WriteAllText((Join-Path $EvidenceDirectory 'server.log'), $stdout.Result + $stderr.Result) }
+    if ($stderr) {
+        if ($startupLine -and $null -ne $startupLine.Result) { [void]$startupLog.AppendLine($startupLine.Result) }
+        $remainingOutput = if ($stdout) { $stdout.Result } else { $server.StandardOutput.ReadToEnd() }
+        [IO.File]::WriteAllText((Join-Path $EvidenceDirectory 'server.log'), $startupLog.ToString() + $remainingOutput + $stderr.Result)
+    }
     [Console]::InputEncoding = $savedEncoding
     $server.Dispose()
 }

@@ -14,8 +14,13 @@ internal sealed class NativeDatWriter : IDisposable
     {
         if (source.header.transactInfo.type != 0) throw new InvalidDataException("Source DAT has an unfinished transaction.");
         _blockSize = source.header.fileInfo.blockSize;
-        if (_blockSize is < 512 or > 65536) throw new InvalidDataException("Unsupported DAT block size.");
-        source.data.BaseStream.Position = 0; _header = source.data.ReadBytes((int)_blockSize);
+        if (_blockSize is < 256 or > 65536 || (_blockSize & (_blockSize - 1)) != 0)
+            throw new InvalidDataException("Unsupported DAT block size.");
+        // The cell archive uses 256-byte data blocks, while its disk header extends beyond the first block.
+        source.data.BaseStream.Position = 0;
+        var headerSize = (int)Math.Max(512u, _blockSize);
+        _header = source.data.ReadBytes(headerSize);
+        if (_header.Length != headerSize) throw new InvalidDataException("The source DAT header is incomplete.");
         _file = new FileStream(path, append ? FileMode.Open : FileMode.Create, FileAccess.ReadWrite, FileShare.None);
         if (!append) _file.Write(_header);
     }

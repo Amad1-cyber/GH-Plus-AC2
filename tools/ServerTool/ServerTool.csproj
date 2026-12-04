@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>MODAC2.ServerTool</RootNamespace>
+    <AssemblyName>MOD-AC2Server Tool</AssemblyName>
+    <Product>MOD-AC2Server Tool</Product>
+    <AssemblyTitle>MOD-AC2Server Tool</AssemblyTitle>
+    <Description>Create a server for Asheron's Call 2: Fallen Kings</Description>
+    <ApplicationIcon>..\..\src\Assets\modac2.ico</ApplicationIcon>
+    <VersionPrefix>$([System.Text.RegularExpressions.Regex]::Replace($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\..\src\MODAC2.csproj')), '(?s)^.*?&lt;VersionPrefix&gt;([^&lt;]+)&lt;/VersionPrefix&gt;.*$', '$1'))</VersionPrefix>
+    <BuildNumber Condition="'$(BuildNumber)' == ''">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\..\build.number').Trim())</BuildNumber>
+    <FileVersion>$(VersionPrefix).$(BuildNumber)</FileVersion>
+    <InformationalVersion>$(VersionPrefix)+build.$(BuildNumber)</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="..\..\src\Assets\modac2.ico" Link="modac2.ico" />
+    <Compile Include="..\..\player\OnlineStatus.cs" Link="OnlineStatus.cs" />
+    <Compile Include="..\..\server\CharacterBackups.cs" Link="CharacterBackups.cs" />
+    <Compile Include="..\AppUpdater.cs" Link="AppUpdater.cs" />
+    <Compile Include="..\DesktopShortcut.cs" Link="DesktopShortcut.cs" />
+  </ItemGroup>
+</Project>

@@ -126,10 +126,25 @@ internal static class CreatureScenario
             c.Drain();
             c.Script(Wire.EnterCombatRequest, Wire.Identity(v.Iid));
             var outcome = ""; var deadline = DateTime.UtcNow.AddSeconds(60); var nextReport = DateTime.UtcNow.AddSeconds(2);
+            var holding = false;
             while (DateTime.UtcNow < deadline && outcome == "")
             {
                 c.Collect(0.4);
-                if (DateTime.UtcNow >= nextReport) { c.SendPosition(v.Cell, v.X + 8f, v.Y, v.Z); nextReport = DateTime.UtcNow.AddSeconds(2); }
+                // Low on health a creature flees (0.4.53), straight away from the shooter: back along the way it came, over its spawn
+                // point (one run shot it there: 4.5 m in, two 2.25 m flight steps back). Its death place must not be its spawn point,
+                // or the respawn check below proves nothing. So the character holds its fire and keeps after it, 6 m behind: at the end
+                // of its flight it turns at bay, away from home, and the fight is finished there.
+                var said = Wire.Chats(c.Inbox).ToList();
+                var fled = said.Any(t => t.EndsWith(" turns and flees!"));
+                var atBay = said.Any(t => t.EndsWith(" turns at bay!"));
+                if (fled && !atBay)
+                {
+                    if (!holding) { c.Script(Wire.LeaveCombatRequest, []); holding = true; }
+                    if (Wire.PositionsOf(c.Inbox, v.Iid).LastOrDefault() is { Cell: not 0 } running)
+                        c.SendPosition(running.Cell, running.X < 150 ? running.X + 6f : running.X - 6f, running.Y, running.Z);
+                }
+                else if (holding && atBay) { c.Script(Wire.EnterCombatRequest, Wire.Identity(v.Iid)); holding = false; }
+                else if (!fled && DateTime.UtcNow >= nextReport) { c.SendPosition(v.Cell, v.X + 8f, v.Y, v.Z); nextReport = DateTime.UtcNow.AddSeconds(2); }
                 var chats = Wire.Chats(c.Inbox).ToList();
                 if (chats.Any(t => t.StartsWith("You defeated "))) outcome = "defeated";
                 else if (chats.Any(t => t.StartsWith("You have died"))) outcome = "died";
@@ -143,12 +158,15 @@ internal static class CreatureScenario
         {
             ushort? InstanceOf(IEnumerable<byte[]> messages) => messages
                 .Where(p => p.Length >= 48 && BitConverter.ToUInt32(p, 0) == CreateObject && BitConverter.ToUInt64(p, 4) == victim.Iid)
-                .Select(p => (ushort?)BitConverter.ToUInt16(p, 24)).LastOrDefault();
+                .Select(p => Wire.Description(p)?.Instance).LastOrDefault();
             var before = InstanceOf(c.Transcript);
             // The control for the spawn-point check below: it really was drawn away from where it was placed.
             var lastSeen = Wire.PositionsOf(c.Inbox, victim.Iid).LastOrDefault();
             var drawnAway = MathF.Sqrt((lastSeen.X - victim.X) * (lastSeen.X - victim.X) + (lastSeen.Y - victim.Y) * (lastSeen.Y - victim.Y));
-            Check(drawnAway >= 1f, $"the creature died {drawnAway:0.0} m from its spawn point, having come towards the shooter");
+            var path = Wire.PositionsOf(c.Inbox, victim.Iid).Select(p => MathF.Sqrt((p.X - victim.X) * (p.X - victim.X) + (p.Y - victim.Y) * (p.Y - victim.Y)).ToString("0.0"));
+            var fightWords = Wire.Chats(c.Inbox).Where(t => !t.StartsWith("You hit") && !t.Contains(" hits you")).Take(12);
+            Check(drawnAway >= 1f, $"the creature died {drawnAway:0.0} m from its spawn point, having come towards the shooter" +
+                (drawnAway >= 1f ? "" : $" (its reports from the spawn point: {string.Join(" ", path)}; said: {string.Join(" | ", fightWords)})"));
             var foundLoot = Wire.Chats(c.Inbox).Any(t => t.Contains("found loot on its corpse"));
             c.Drain();
             // With loot on the corpse, the killer opens it; the window and the corpse's items must be cleaned up at the respawn.
@@ -189,9 +207,9 @@ internal static class CreatureScenario
                 Check(InstanceOf(c.Inbox) == (ushort)(before + 1), $"it is a new instance ({before} then {InstanceOf(c.Inbox)}), so the game does not confuse it with the corpse");
                 // Where it stands is the recorded spawn point; the server stands it on the installed ground there (SurfacePlacement),
                 // so the height may differ a little from the capture.
-                Check(Math.Abs(BitConverter.ToSingle(created, 36) - victim.X) < 0.01f && Math.Abs(BitConverter.ToSingle(created, 40) - victim.Y) < 0.01f &&
-                      Math.Abs(BitConverter.ToSingle(created, 44) - victim.Z) < 3f && BitConverter.ToUInt32(created, 32) == victim.Cell,
-                    $"it appears at the spawn point, on the ground there (height {BitConverter.ToSingle(created, 44):0.00}, recorded {victim.Z:0.00})");
+                var place = Wire.Description(created);
+                Check(place is { } d && Math.Abs(d.X - victim.X) < 0.01f && Math.Abs(d.Y - victim.Y) < 0.01f && Math.Abs(d.Z - victim.Z) < 3f && d.Cell == victim.Cell,
+                    $"it appears at the spawn point, on the ground there (height {place?.Z:0.00}, recorded {victim.Z:0.00})");
             }
             c.Collect(0.5);
             if (corpseItems.Count > 0)
@@ -205,9 +223,11 @@ internal static class CreatureScenario
                 var removedAt = inbox.FindIndex(p => p.Length >= 12 && BitConverter.ToUInt32(p, 0) == 0x100C2 && BitConverter.ToUInt64(p, 4) == victim.Iid);
                 Check(closedAt >= 0 && removedAt > closedAt, $"the killer's open loot window is closed before the corpse is removed (messages {closedAt}, {removedAt})");
             }
-            Check(Wire.ObjectStatValues(c.Inbox, victim.Iid, 0x102).Contains(victim.Health), $"it has its full {victim.Health} health");
+            // Its profile's health on Kingsland's curve at its level (0.4.59).
+            var full = MODAC2.Server.KingslandScale.Health(victim.Health, victim.Level);
+            Check(Wire.ObjectStatValues(c.Inbox, victim.Iid, 0x102).Contains(full), $"it has its full {full} health");
             c.Drain();
-            Check(Select(victim.Iid) && Wire.Selections(c.Inbox).Any(s => s.Id == victim.Iid && s.Health == victim.Health && s.Maximum == victim.Health),
+            Check(Select(victim.Iid) && Wire.Selections(c.Inbox).Any(s => s.Id == victim.Iid && s.Health == full && s.Maximum == full),
                 "selecting it shows it alive and unhurt");
             c.Drain();
             c.Script(Wire.OpenLootRequest, Wire.Identity(victim.Iid));

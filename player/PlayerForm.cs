@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Drawing;
 using System.Reflection;
 using System.Windows.Forms;
@@ -13,7 +14,7 @@ namespace MODAC2.Player;
 /// no world: it creates the player's account on the world (account name, password, PIN), keeps the sign-in sealed on this PC,
 /// signs in over the encrypted connection to www.mod-ac2.net and starts the game pointed at its bridge.
 /// </summary>
-internal sealed class PlayerForm : Form
+internal sealed partial class PlayerForm : Form
 {
     private readonly PlayerVault _vault;
     private readonly Bridge _bridge = new();
@@ -23,8 +24,8 @@ internal sealed class PlayerForm : Form
     /// <summary>GH+ AC2, the open edition: the host's world link, pasted.</summary>
     private readonly TextBox _link = Field();
     private string WorldLink => TunnelLink.OpenEdition ? _link.Text.Trim() : _worldLink;
-    private readonly Panel _setup = new() { Dock = DockStyle.Fill, BackColor = Palette.Black, Padding = new Padding(24, 8, 24, 8) };
-    private readonly Panel _play = new() { Dock = DockStyle.Fill, BackColor = Palette.Black, Padding = new Padding(24, 8, 24, 8) };
+    private readonly Panel _setup = new BackdropPanel { Dock = DockStyle.Fill, BackColor = Palette.Black, Padding = new Padding(24, 8, 24, 8) };
+    private readonly Panel _play = new BackdropPanel { Dock = DockStyle.Fill, BackColor = Palette.Black, Padding = new Padding(24, 8, 24, 8) };
     private readonly Label _status = new() { Dock = DockStyle.Bottom, Height = 54, ForeColor = Palette.Silver, BackColor = Palette.Panel, Padding = new Padding(14, 8, 14, 6) };
     private readonly TextBox _log = new() { Dock = DockStyle.Bottom, Height = 0, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BackColor = Palette.Ink, ForeColor = Palette.Silver, BorderStyle = BorderStyle.None };
 
@@ -51,10 +52,29 @@ internal sealed class PlayerForm : Form
     private string? _staged;
     private Updater.Manifest? _published;
     private bool _applied, _restarting;
+    /// <summary>The Update button (0.4.88), top right of the window on both pages: the start-up check's work done when the player asks for it.</summary>
+    private readonly Button _update = Plain("Update");
+    /// <summary>The start-up check is asking the site or downloading (so the button waits), or the button's own update is under way.</summary>
+    private bool _checking, _updating;
+    private readonly bool _pressUpdate;
     private string UpdateFolder => Path.Combine(_vault.Folder, "updates");
 
-    public PlayerForm(PlayerVault? vault = null, string? world = null, bool autoUpdate = false, int? updatedFrom = null, string[]? restartArgs = null)
+    // Remastery Grade 7 (0.4.90, Grade7.cs): the copy is made from the player's own installed game, with the graphics layer pack from the site.
+    private readonly Button _grade7Setup = Plain("Get Grade 9…"), _grade7Play = Plain("Get Grade 9…");
+    private bool _building, _closeAfterBuild;
+    private CancellationTokenSource? _buildCancel;
+    private string _buildNote = "";
+    private readonly string? _pressGrade7, _grade7Output;
+    /// <summary>Show the "What's new" window of the patches this PC has not seen (PatchNotes.cs): on a player's own start, never in the tests.</summary>
+    private readonly bool _showPatchNotes;
+
+    public PlayerForm(PlayerVault? vault = null, string? world = null, bool autoUpdate = false, int? updatedFrom = null, string[]? restartArgs = null, bool pressUpdate = false,
+        string? pressGrade7 = null, string? grade7Output = null, bool showPatchNotes = false)
     {
+        _showPatchNotes = showPatchNotes;
+        _pressUpdate = pressUpdate && Updater.Enabled; // --press-update: the tests press the Update button once the window is shown
+        _pressGrade7 = Grade7.Enabled && !string.IsNullOrEmpty(pressGrade7) ? pressGrade7 : null; // --press-grade7 SOURCE: likewise the Grade 7 button
+        _grade7Output = string.IsNullOrEmpty(grade7Output) ? null : grade7Output;
         _vault = vault ?? new PlayerVault();
         _bridge.Disconnected += reason =>
         {
@@ -71,7 +91,15 @@ internal sealed class PlayerForm : Form
         _restartArgs = restartArgs ?? [];
         _worldLink = world is not null && PlayerVault.CheckLink(world, out _) is null ? world : TunnelLink.SiteLink;
         TunnelLink.TryParse(_worldLink, out var worldEndpoint, out _);
-        _worldName.Text = worldEndpoint.IsLoopback ? $"A world on this PC ({worldEndpoint.Authority})" : $"Kingsland at {TunnelLink.SiteHost} · encrypted";
+        _worldName.Text = _worldBase = worldEndpoint.IsLoopback ? $"A world on this PC ({worldEndpoint.Authority})" : $"Kingsland at {TunnelLink.SiteHost} · encrypted";
+        // How many players are in (OnlineStatus.cs): asked of the site at start and each minute, for Kingsland itself (not for a world on this PC, which the tests use).
+        if (!TunnelLink.OpenEdition && worldEndpoint.Host.Equals(TunnelLink.SiteHost, StringComparison.OrdinalIgnoreCase))
+        {
+            _worldName.Text += " · " + _worldStatus;
+            _onlineTimer.Tick += async (_, _) => await RefreshOnlineAsync();
+            Shown += async (_, _) => { await RefreshOnlineAsync(); _onlineTimer.Start(); };
+            FormClosed += (_, _) => _onlineTimer.Dispose();
+        }
         if (TunnelLink.OpenEdition && world is not null) _link.Text = world.Trim();
         Text = $"{PlayerInfo.Name} — Version {VersionText}";
         BackColor = Palette.Black; ForeColor = Palette.Silver;
@@ -81,19 +109,54 @@ internal sealed class PlayerForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         try { Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!); } catch (Exception) { /* cosmetic */ }
 
-        var header = new Panel { Dock = DockStyle.Top, Height = 118, BackColor = Palette.Ink };
+        var header = new Panel { Dock = DockStyle.Top, Height = 122, BackColor = Palette.Ink };
         header.Paint += (_, e) =>
         {
             e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            Crest.Draw(e.Graphics, new RectangleF(22, 12, 78, 94), detailed: true);
+            // Kingsland background art (Art\header.jpg): a player raising a glowing staff into golden sunbeams, framed in the
+            // open header zone between the title and the right-side controls, fading smoothly into dark ink behind text.
+            if (HeaderArt is { } art)
+            {
+                var area = new Rectangle(header.Width - 310, 0, 310, header.Height);
+                var source = new RectangleF(art.Width * 0.34f, art.Height * 0.03f, art.Width * 0.62f, art.Height * 0.49f);
+                e.Graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                e.Graphics.DrawImage(art, area, source, GraphicsUnit.Pixel);
+                using var leftFade = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(area.Left - 1, 0, 140, header.Height), Palette.Ink, Color.FromArgb(0, Palette.Ink), 0f);
+                e.Graphics.FillRectangle(leftFade, new Rectangle(area.Left - 1, 0, 140, header.Height));
+                using var bottomFade = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(area.Left - 1, 64, 195, header.Height - 64), Color.FromArgb(0, Palette.Ink), Color.FromArgb(195, Palette.Ink), 90f);
+                e.Graphics.FillRectangle(bottomFade, new Rectangle(area.Left - 1, 64, 195, header.Height - 64));
+                using var rightVeil = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(header.Width - 145, 0, 146, header.Height), Color.FromArgb(0, Palette.Ink), Color.FromArgb(95, Palette.Ink), 0f);
+                e.Graphics.FillRectangle(rightVeil, new Rectangle(header.Width - 145, 0, 146, header.Height));
+            }
+            Crest.DrawInsignia(e.Graphics, new RectangleF(22, 12, 78, 94), detailed: true); // the MOD-AC2 insignia (0.4.59), as the icon
             using var title = new Font("Segoe UI Semibold", 19f);
             using var small = new Font("Segoe UI", 9.5f);
             using var gold = Palette.GoldBrush(new RectangleF(116, 16, 300, 34));
             e.Graphics.DrawString(PlayerInfo.Name, title, gold, 114, 14);
             using var silver = new SolidBrush(Palette.Silver);
-            e.Graphics.DrawString($"Version {VersionText}", small, silver, 118, 54);
-            e.Graphics.DrawString(PlayerInfo.Tagline, small, silver, 118, 76);
+            e.Graphics.DrawString($"Version {VersionText}", small, silver, 118, 52);
+            e.Graphics.DrawString(PlayerInfo.Tagline, small, silver, new RectangleF(118, 72, 235, 42));
         };
+        // The Update button (0.4.88): asks www.mod-ac2.net for a newer Player now (the start-up check does it by itself at each start), downloads it, checks it, puts it in place
+        // and starts it; says plainly when this is the newest, or why it cannot (the game running, the site not answering). Not in the open edition, which does not update from the site.
+        _update.AutoSize = false; _update.Size = new Size(110, 30); _update.Location = new Point(ClientSize.Width - 24 - 110, 10);
+        _update.Margin = new Padding(0); _update.Visible = Updater.Enabled; // (no Anchor: the window has a fixed size, and a right anchor is measured against the panel's width before it is docked)
+        var headerTips = new ToolTip();
+        Disposed += (_, _) => headerTips.Dispose();
+        headerTips.SetToolTip(_update, $"Ask {TunnelLink.SiteHost} for a newer Player and update now");
+        _update.Click += async (_, _) => await UpdateNowAsync();
+        header.Controls.Add(_update);
+        // The Messenger button (0.4.94, MessengerForm.cs), under the Update button: friends and messages, before the game is started and while it is played.
+        _messengerButton.AutoSize = false; _messengerButton.Size = new Size(110, 30); _messengerButton.Location = new Point(ClientSize.Width - 24 - 110, 46); _messengerButton.Margin = new Padding(0);
+        _messengerButton.Click += async (_, _) => await OpenMessengerAsync();
+        headerTips.SetToolTip(_messengerButton, TunnelLink.OpenEdition ? "Open your friends list and messages" : MessengerForm.GameMasterHelp);
+        header.Controls.Add(_messengerButton);
+        var directServers = Plain("Direct Servers…");
+        directServers.AutoSize = false; directServers.Size = new Size(110, 30);
+        directServers.Location = new Point(ClientSize.Width - 24 - directServers.Width, 82);
+        directServers.Margin = new Padding(0);
+        directServers.Click += (_, _) => OpenDirectServers();
+        header.Controls.Add(directServers);
 
         BuildSetup();
         BuildPlay();
@@ -104,13 +167,206 @@ internal sealed class PlayerForm : Form
         ShowView(_vault.Current is { Sealed.Length: > 0 } && !moved ? View.Play : View.Setup);
         if (moved) Say($"Kingsland is now at {TunnelLink.SiteHost}: sign in once more with your password (your account is kept).");
         FormClosing += OnClosing;
+        // An Xbox controller plays the game while its window is in front (0.4.70, ui/ControllerBridge.cs).
+        Shown += (_, _) =>
+        {
+            var controller = new MODAC2.UI.ControllerBridge();
+            controller.Changed += message => { if (IsHandleCreated && !IsDisposed) BeginInvoke(() => Note(message, false)); };
+            FormClosed += (_, _) => controller.Dispose();
+        };
         if (_autoUpdate || _updatedFrom is not null)
             Shown += async (_, _) =>
             {
                 try { await KeepUpToDateAsync(); }
                 catch (Exception ex) { Note($"The update check stopped: {ex.Message}", true); } // never more than a note: the Player carries on
+                ShowPatchNotes(); // (after the check: a Player that updated itself and restarted shows its notes, once, in the new one)
+            };
+        else if (_showPatchNotes)
+            Shown += (_, _) => BeginInvoke(ShowPatchNotes);
+        if (_pressUpdate)
+            Shown += async (_, _) =>
+            {
+                try { await UpdateNowAsync(); }
+                catch (Exception ex) { Note($"The update stopped: {ex.Message}", true); }
+            };
+        if (_pressGrade7 is not null)
+            Shown += async (_, _) =>
+            {
+                try { await GetGrade7Async(_pressGrade7, _grade7Output, ask: false); }
+                catch (Exception ex) { Note($"The Grade 9 build stopped: {ex.Message}", true); }
             };
     }
+
+    // ---------- Remastery Grade 7 ----------
+
+    /// <summary>
+    /// The Get Grade 7 button (0.4.90): makes Remastery Grade 7 from the player's own installed game (<see cref="Grade7.BuildAsync"/>: the game is not changed, the copy is made beside it at
+    /// <see cref="Grade7.DefaultFolder"/>, with the graphics layer pack from the site) and takes the copy as this Player's game folder. Nothing of the game is downloaded: the site has only the
+    /// layer. A finished copy already at that place is taken as it is. Never while another one is being made.
+    /// </summary>
+    internal async Task GetGrade7Async(string? sourceFolder = null, string? output = null, bool ask = true)
+    {
+        if (!Grade7.Enabled) { Say("This edition does not make Grade 9 copies from the site.", bad: true); return; }
+        if (_building || _restarting) return;
+        var target = output ?? Grade7.DefaultFolder;
+        var current = (sourceFolder ?? (_setup.Visible ? _folder.Text : _vault.Current?.GameFolder ?? "")).Trim();
+        if (Grade7.IsFinished(current)) { Say("This game folder is already a Remastery Grade 9 copy."); return; }
+        var finished = Grade7.IsFinished(target);
+        // The installed game to make it from: the folder shown, else the usual one.
+        var source = new[] { current, GameClient.Find() }.FirstOrDefault(candidate => candidate.Length > 0 && Grade7.CheckSource(candidate) is null);
+        if (source is null && !finished)
+        {
+            var why = current.Length > 0 ? Grade7.CheckSource(current) : "Choose the folder Asheron's Call 2 is installed in.";
+            Say($"{why} Use Choose… (or Game folder…) for the game's own folder, then press Get Grade 9 again.", bad: true);
+            return;
+        }
+        if (ask && !finished)
+        {
+            var gb = Grade7.CopyBytes(source!) / (1024.0 * 1024 * 1024);
+            if (MessageBox.Show(this, $"Remastery Grade 9 makes a separate copy of your game at\n{target}\n(about {gb:0.0} GB) with sharper textures, better lighting, rounder models, grass and flowers on the ground and the graphics layer. " +
+                    $"Your installed game is not changed.\n\nThe Player downloads a small graphics layer from {TunnelLink.SiteHost} (the game itself is never downloaded). It takes several minutes. Make it now?",
+                    "Get Grade 9", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+        }
+        _building = true; _buildCancel = new CancellationTokenSource();
+        _grade7Setup.Enabled = _grade7Play.Enabled = _update.Enabled = false; UseWaitCursor = true;
+        var clock = Stopwatch.StartNew(); _buildNote = "Starting…";
+        using var timer = new System.Windows.Forms.Timer { Interval = 1000 };
+        timer.Tick += (_, _) => { _status.ForeColor = Palette.SilverBright; _status.Text = $"{_buildNote} ({clock.Elapsed:m\\:ss})"; };
+        timer.Start();
+        try
+        {
+            var outcome = await Grade7.BuildAsync(source ?? "", target, Path.Combine(_vault.Folder, "grade7"), line =>
+            {
+                if (IsHandleCreated && !IsDisposed) BeginInvoke(() => { _buildNote = line; Note(line, line.StartsWith('!')); });
+            }, _buildCancel.Token);
+            _folder.Text = outcome.Folder;
+            if (_vault.Current is not null) _vault.SetGameFolder(outcome.Folder);
+            Say((outcome.AlreadyThere ? $"A Remastery Grade 9 copy was already at {outcome.Folder}: the Player now uses it. " : $"Remastery Grade 9 is ready at {outcome.Folder} and is now this Player's game folder. ") +
+                (outcome.Warnings.Count > 0 ? $"Not added: {string.Join("; ", outcome.Warnings)}. " : "") + (_setup.Visible ? "Create your account, then Play." : "Enter your PIN and press Play."),
+                bad: outcome.Warnings.Count > 0);
+        }
+        catch (Grade7Exception ex) { Say(ex.Message, bad: true); }
+        catch (OperationCanceledException) { Say("The Grade 9 build was stopped; nothing of it was kept."); }
+        finally
+        {
+            timer.Stop(); _building = false; _buildCancel?.Dispose(); _buildCancel = null;
+            if (!IsDisposed)
+            {
+                UseWaitCursor = false; _grade7Setup.Enabled = _grade7Play.Enabled = _update.Enabled = true;
+                if (_closeAfterBuild) BeginInvoke(Close);
+            }
+        }
+    }
+
+    /// <summary>The header's picture (Art\header.jpg, embedded); null when it cannot be read.</summary>
+    private static readonly Image? HeaderArt = LoadHeaderArt();
+
+    private static Image? LoadHeaderArt()
+    {
+        try
+        {
+            using var stream = typeof(PlayerForm).Assembly.GetManifestResourceStream("header.jpg");
+            if (stream is null) return null;
+            using var loaded = Image.FromStream(stream);
+            return new Bitmap(loaded); // (a copy: the stream goes)
+        }
+        catch (Exception ex) when (ex is ArgumentException or ExternalException or IOException) { return null; }
+    }
+
+    // ---------- the messenger ----------
+
+    private readonly Button _messengerButton = Plain("Messenger");
+    private MessengerForm? _messenger;
+
+    /// <summary>Opens the Messenger window (once: a second press brings it forward). It needs the account's password, so the PIN is asked for unless it is typed on the play page already.</summary>
+    private async Task OpenMessengerAsync()
+    {
+        if (_messenger is { IsDisposed: false } open)
+        {
+            if (open.WindowState == FormWindowState.Minimized) open.WindowState = FormWindowState.Normal;
+            open.Activate();
+            return;
+        }
+        if (_vault.Current is not { Sealed.Length: > 0 } profile) { Say("Create your account first: the Messenger is for the account you play with.", bad: true); return; }
+        var pin = _playPin.Text.Length > 0 ? _playPin.Text : AskPin();
+        if (string.IsNullOrEmpty(pin)) return;
+        PlayerVault.Secret secret;
+        try { secret = await Task.Run(() => _vault.Unlock(pin)); }
+        catch (Exception ex) when (ex is PlayerVault.WrongPinException or PlayerVault.LockedException) { Say(ex.Message, bad: true); return; }
+        _playPin.Text = "";
+        var window = new MessengerForm(secret, profile.Account, _vault.Folder);
+        window.NewMessage += (from, text) => Note($"Messenger: {from}: {(text.Length > 80 ? text[..80] + "…" : text)}", false);
+        window.FormClosed += (_, _) => _messenger = null;
+        _messenger = window;
+        window.Show();
+    }
+
+    private string? AskPin()
+    {
+        using var ask = new Form
+        {
+            Text = "Messenger", FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false, StartPosition = FormStartPosition.CenterParent,
+            ClientSize = new Size(360, 124), BackColor = Palette.Black, ForeColor = Palette.Silver, Font = Font
+        };
+        var label = new Label { Text = "Your PIN opens the saved sign-in for the Messenger:", AutoSize = false, Location = new Point(14, 12), Size = new Size(332, 24) };
+        var box = new TextBox { Location = new Point(14, 42), Size = new Size(332, 26), UseSystemPasswordChar = true, BackColor = Palette.Field, ForeColor = Palette.SilverBright, BorderStyle = BorderStyle.FixedSingle, MaxLength = 16 };
+        var ok = new Button { Text = "Open", DialogResult = DialogResult.OK, Location = new Point(156, 82), Size = new Size(90, 30), FlatStyle = FlatStyle.Flat, BackColor = Palette.GoldDark, ForeColor = Palette.Black };
+        var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Location = new Point(256, 82), Size = new Size(90, 30), FlatStyle = FlatStyle.Flat, BackColor = Palette.Panel, ForeColor = Palette.Silver };
+        ask.Controls.AddRange([label, box, ok, cancel]);
+        ask.AcceptButton = ok; ask.CancelButton = cancel;
+        return ask.ShowDialog(this) == DialogResult.OK ? box.Text : null;
+    }
+
+    // ---------- players online ----------
+
+    private readonly System.Windows.Forms.Timer _onlineTimer = new() { Interval = 60000 };
+    private string _worldBase = "";
+    private string _worldStatus = "Checking status…";
+
+    private async Task RefreshOnlineAsync()
+    {
+        if (IsDisposed || Disposing) return;
+        var status = await OnlineStatus.FetchAsync(TunnelLink.SiteHost, CancellationToken.None);
+        if (IsDisposed || Disposing) return;
+        _worldStatus = OnlineStatus.Describe(status);
+        _worldName.Text = _worldBase + " · " + _worldStatus;
+        if (_vault.Current is { } profile) UpdateSavedWorldLabel(profile.World);
+    }
+
+    private void UpdateSavedWorldLabel(string host)
+    {
+        var local = Uri.CheckHostName(host) is UriHostNameType.IPv4 && host.StartsWith("127.", StringComparison.Ordinal) ||
+            host.Equals("localhost", StringComparison.OrdinalIgnoreCase);
+        _world.Text = $"{host} · {(local ? "this PC" : "encrypted (TLS)")}";
+        if (!TunnelLink.OpenEdition && host.Equals(TunnelLink.SiteHost, StringComparison.OrdinalIgnoreCase))
+            _world.Text += "\n" + _worldStatus;
+    }
+
+    // ---------- the patch notes ----------
+
+    /// <summary>
+    /// The window of the patches this PC has not been shown yet (PatchNotes.cs), once, when a new version first runs; what it showed is logged in patch-log.txt in the data folder.
+    /// Not while an update is about to restart the Player, and never in the tests (they start the Player with --data).
+    /// </summary>
+    private void ShowPatchNotes()
+    {
+        if (!_showPatchNotes || _restarting || _applied || IsDisposed || Disposing || !IsHandleCreated) return;
+        try
+        {
+            var running = Updater.Current;
+            var seen = PatchNotes.LastSeen(_vault.Folder);
+            var pending = PatchNotes.Pending(PatchNotes.Load(Updater.ProgramFolder), seen, running);
+            if (pending.Count == 0) return;
+            var log = PatchNotes.Record(_vault.Folder, pending, running, seen);
+            using var dialog = PatchNotes.BuildDialog(pending, running, log, Font);
+            dialog.ShowDialog(this);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Note($"The patch notes could not be shown: {ex.Message}", true); } // never more than a note
+    }
+
+    /// <summary>For the layout check (<c>--snapshot-patches FILE.png</c>): the "What's new" window of the notes beside the program.</summary>
+    internal static Form PatchNotesSample() =>
+        PatchNotes.BuildDialog(PatchNotes.Load(Updater.ProgramFolder).Take(PatchNotes.MostShown).ToList(), Updater.Current, Path.Combine(PlayerVault.DefaultFolder, PatchNotes.LogFileName));
 
     // ---------- keeping up to date ----------
 
@@ -131,16 +387,21 @@ internal sealed class PlayerForm : Form
         if (!_autoUpdate) return;
 
         Updater.Manifest? published;
-        try { published = await Updater.FetchAsync(CancellationToken.None); }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
-        { Note($"Could not ask {TunnelLink.SiteHost} for a newer Player ({ex.Message}); trying again at the next start.", true); return; }
-        if (published is null) { Note($"{TunnelLink.SiteHost} gave no usable update information.", true); return; }
-        if (!Updater.IsNewer(published, Updater.Current)) { Note($"This is the newest Player published at {TunnelLink.SiteHost} ({published.Text}).", false); return; }
+        _checking = true; // the Update button waits while this asks and downloads
+        try
+        {
+            try { published = await Updater.FetchAsync(CancellationToken.None); }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
+            { Note($"Could not ask {TunnelLink.SiteHost} for a newer Player ({ex.Message}); trying again at the next start (or press Update).", true); return; }
+            if (published is null) { Note($"{TunnelLink.SiteHost} gave no usable update information.", true); return; }
+            if (!Updater.IsNewer(published, Updater.Current)) { Note($"This is the newest Player published at {TunnelLink.SiteHost} ({published.Text}).", false); return; }
 
-        Say($"A newer Player is published at {TunnelLink.SiteHost}: version {published.Text}. Downloading it…");
-        try { _staged = await Updater.DownloadAsync(published, work, CancellationToken.None); _published = published; }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or InvalidDataException or UnauthorizedAccessException)
-        { Say($"The newer Player could not be taken: {ex.Message}. This one carries on and tries again at the next start.", bad: true); return; }
+            Say($"A newer Player is published at {TunnelLink.SiteHost}: version {published.Text}. Downloading it…");
+            try { _staged = await Updater.DownloadAsync(published, work, CancellationToken.None); _published = published; }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or InvalidDataException or UnauthorizedAccessException)
+            { Say($"The newer Player could not be taken: {ex.Message}. This one carries on and tries again at the next start (or press Update).", bad: true); return; }
+        }
+        finally { _checking = false; }
         Note($"Version {published.Text} is downloaded and its SHA-256 and version are checked.", false);
         if (Busy) Say($"Version {published.Text} is ready: it is put in place as soon as you are not playing or signing in (or when you close this window).");
         while (Busy) await Task.Delay(1000);
@@ -148,8 +409,50 @@ internal sealed class PlayerForm : Form
         Restart();
     }
 
+    /// <summary>
+    /// The Update button (0.4.88): what the start-up check does, when the player asks. The newest Player is read from the site; if it is newer it is downloaded, its size, SHA-256
+    /// and version are checked, its files go over this program's own (all put back if a step fails) and the new Player starts in this one's place. Never while the game plays
+    /// through this window (its bridge signs in again after a dropped connection) or a sign-in is under way. A Player the start-up check already downloaded is put in place at once.
+    /// </summary>
+    internal async Task UpdateNowAsync()
+    {
+        if (!Updater.Enabled) { Say("This edition does not update from the site.", bad: true); return; }
+        if (_restarting || _updating) return;
+        if (_game is { HasExited: false } || _bridge.Running || !_go.Enabled)
+        { Say("Close the game first, then press Update: the Player is never replaced while the game plays through it.", bad: true); return; }
+        if (_checking) { Say($"The start-up check is still asking {TunnelLink.SiteHost}; press Update again in a moment."); return; }
+        _updating = true; _update.Enabled = false; UseWaitCursor = true;
+        try
+        {
+            if (_staged is null || _published is null || _applied)
+            {
+                Say($"Asking {TunnelLink.SiteHost} for the newest Player…");
+                Updater.Manifest? published;
+                try { published = await Updater.FetchAsync(CancellationToken.None); }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
+                { Say($"Could not ask {TunnelLink.SiteHost} for the newest Player ({ex.Message}). Check the connection and press Update again.", bad: true); return; }
+                if (published is null) { Say($"{TunnelLink.SiteHost} gave no usable update information.", bad: true); return; }
+                if (!Updater.IsNewer(published, Updater.Current))
+                { Say($"This is the newest Player published at {TunnelLink.SiteHost}: version {published.Text}. Nothing to update."); return; }
+                Say($"Version {published.Text} is published (this is version {VersionText}). Downloading it…");
+                try { _staged = await Updater.DownloadAsync(published, UpdateFolder, CancellationToken.None); _published = published; }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or InvalidDataException or UnauthorizedAccessException)
+                { Say($"The newer Player could not be taken: {ex.Message}. This one carries on; press Update to try again.", bad: true); return; }
+                Note($"Version {published.Text} is downloaded and its SHA-256 and version are checked.", false);
+            }
+            if (!ApplyUpdate()) return;
+            Say($"Updated to version {_published?.Text}. Starting it…");
+            Restart();
+        }
+        finally
+        {
+            _updating = false;
+            if (!IsDisposed && !_restarting) { UseWaitCursor = false; _update.Enabled = true; }
+        }
+    }
+
     /// <summary>Not to be interrupted: a sign-in under way, the game running through this window, or something typed.</summary>
-    private bool Busy => _game is { HasExited: false } || !_go.Enabled || !_create.Enabled || _bridge.Running ||
+    private bool Busy => _building || _choosingDirectServer || _game is { HasExited: false } || !_go.Enabled || !_create.Enabled || _bridge.Running ||
                          _password.Text.Length > 0 || _password2.Text.Length > 0 || _pin.Text.Length > 0 || _pin2.Text.Length > 0 ||
                          _playPin.Text.Length > 0 || _setup.Visible && !_account.ReadOnly && _account.Text.Length > 0;
 
@@ -240,13 +543,23 @@ internal sealed class PlayerForm : Form
         Row(table, "Asheron's Call 2 folder", _folder, 9);
         var browse = Plain("Choose…");
         browse.Click += (_, _) => { if (ChooseFolder(_folder.Text) is { } chosen) _folder.Text = chosen; };
-        table.Controls.Add(browse, 1, 10);
+        // Choose… and, since 0.4.90, Get Grade 7…: the sharper, better-lit copy of the player's own game, made on this PC (Grade7.cs).
+        var folderButtons = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = false, BackColor = Color.Transparent, Margin = new Padding(0) };
+        folderButtons.Controls.Add(browse);
+        if (Grade7.Enabled)
+        {
+            new ToolTip().SetToolTip(_grade7Setup, "Make Remastery Grade 9 (sharper textures, better lighting, rounder models, grass and flowers) from your installed game, on this PC");
+            _grade7Setup.Click += async (_, _) => await GetGrade7Async();
+            folderButtons.Controls.Add(_grade7Setup);
+        }
+        table.Controls.Add(folderButtons, 1, 10);
         table.Controls.Add(_create, 0, 11); table.SetColumnSpan(_create, 2);
-        var note = Hint("A new account name is created on the world at its first sign-in; an existing one signs in with its password. " +
+        var note = Hint((Grade7.Enabled ? "Get Grade 9… makes the sharper, better-lit copy of your own game on this PC (your installed game is not changed). " : "") +
+                        "A new account name is created on the world at its first sign-in; an existing one signs in with its password. " +
                         "The password never leaves this PC: the world checks a proof made from it. The PIN unlocks the sign-in saved here " +
                         "(sealed for your Windows account). " + (TunnelLink.OpenEdition
                             ? "Only encrypted worlds (wss://) are joined."
-                            : $"The Player joins only Kingsland at {TunnelLink.SiteHost}, over an encrypted connection."));
+                            : $"Sign in to Kingsland at {TunnelLink.SiteHost} or open Direct Servers to join by IP."));
         table.Controls.Add(note, 0, 12); table.SetColumnSpan(note, 2);
         _create.Click += async (_, _) => await CreateAsync();
         _folder.Text = GameClient.Find();
@@ -263,15 +576,26 @@ internal sealed class PlayerForm : Form
         Pair(table, "Last played", _last, 3);
         Row(table, "PIN", _playPin, 4);
         table.Controls.Add(_go, 0, 6); table.SetColumnSpan(_go, 2);
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, BackColor = Palette.Black, Margin = new Padding(0, 14, 0, 0) };
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, BackColor = Color.Transparent, Margin = new Padding(0, 14, 0, 0) };
         var changePin = Plain("Change PIN"); var folder = Plain("Game folder…"); var forget = Plain("Sign out of this PC");
-        buttons.Controls.AddRange([changePin, folder, forget]);
+        var changePassword = Plain("Change password…"); // account grade 3 (0.4.84): the account's own password, on the world and here
+        var manual = Plain("Beginner's Manual"); // every key of the game on a parchment (0.4.75, ui/BeginnersManualForm.cs)
+        manual.Click += (_, _) => MODAC2.UI.BeginnersManualForm.ShowManual(this);
+        buttons.Controls.AddRange([changePin, changePassword, folder, forget, manual]);
+        if (Grade7.Enabled)
+        {
+            // Remastery Grade 7 (0.4.90): the same button as on the setup page.
+            new ToolTip().SetToolTip(_grade7Play, "Make Remastery Grade 9 (sharper textures, better lighting, rounder models, grass and flowers) from your installed game, on this PC");
+            _grade7Play.Click += async (_, _) => await GetGrade7Async();
+            buttons.Controls.Add(_grade7Play);
+        }
         table.Controls.Add(buttons, 0, 7); table.SetColumnSpan(buttons, 2);
         var note = Hint("The game connects to the world through this window: keep it open while you play (it can stay minimised).");
         table.Controls.Add(note, 0, 8); table.SetColumnSpan(note, 2);
         _go.Click += async (_, _) => await PlayAsync();
         _playPin.KeyDown += async (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; await PlayAsync(); } };
         changePin.Click += (_, _) => ChangePin();
+        changePassword.Click += async (_, _) => await ChangePasswordAsync();
         folder.Click += (_, _) =>
         {
             if (ChooseFolder(_vault.Current?.GameFolder ?? "") is not { } chosen) return;
@@ -315,8 +639,7 @@ internal sealed class PlayerForm : Form
         if (view == View.Play && profile is not null)
         {
             _who.Text = profile.Account;
-            var local = Uri.CheckHostName(profile.World) is UriHostNameType.IPv4 && profile.World.StartsWith("127.") || profile.World == "localhost";
-            _world.Text = $"{profile.World} · {(local ? "this PC" : "encrypted (TLS)")}";
+            UpdateSavedWorldLabel(profile.World);
             _last.Text = profile.LastPlayed is { } when ? when.ToLocalTime().ToString("d MMM yyyy, HH:mm") : "not yet";
             _playPin.Text = ""; ActiveControl = _playPin;
         }
@@ -359,6 +682,7 @@ internal sealed class PlayerForm : Form
         // What the player fixes on the play page itself (the game folder, the PIN) is said in the status line, and the
         // progress does not cover that page: it shows only once the sign-in is under way.
         if (GameClient.Check(profile.GameFolder) is { } missing) { Say(missing + " Use Game folder… below.", bad: true); return; }
+        MODAC2.UI.BeginnersManualForm.ShowOnce(this); // the first game on this PC starts with the Beginner's Manual open (0.4.75)
         PlayerVault.Secret secret;
         try { secret = _vault.Unlock(_playPin.Text); }
         catch (Exception ex) when (ex is PlayerVault.WrongPinException or PlayerVault.LockedException)
@@ -379,12 +703,17 @@ internal sealed class PlayerForm : Form
             if (!File.Exists(Path.Combine(profile.GameFolder, "remaster-grade1.json")))
                 _connectionProgress.Set("Client files", 100, "The installed game's own files");
             else
+            {
+                // A copy made by an earlier release lacks the newest records (0.4.93: the Grade 8 models): brought up to date first, as the launcher does at its Play.
+                if (await Grade7.EnsureArmorEthicsAsync(profile.GameFolder, text => _connectionProgress.Set("Client files", 1, text), CancellationToken.None) is { } note)
+                    Say(note, bad: true);
                 try { await Task.Run(() => ClientArchiveCheck.Verify(profile.GameFolder, (percent, detail) => _connectionProgress.Set("Client files", percent, detail))); }
                 catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
                 {
                     Say($"The Remastery copy's file check found something to look at ({ex.Message}). Starting anyway.", bad: true);
                     _connectionProgress.Set("Client files", 100, "Checked (see the message below)");
                 }
+            }
             _connectionProgress.Set("Local PIN", 100, "Saved sign-in unlocked");
             _connectionProgress.Set("Encrypted connection", 1, "Connecting to the world");
             Say($"Signing in to {profile.World} as {profile.Account}…");
@@ -393,16 +722,11 @@ internal sealed class PlayerForm : Form
             _connectionProgress.Set("Encrypted connection", 100, "World bridge ready");
             _connectionProgress.Set("Account authentication", 100, "Sign-in accepted by the world");
             _connectionProgress.Set("Game startup", 1, "Starting the client process");
-            _game = GameClient.Start(profile.GameFolder, _bridge.Port, profile.Account);
+            TrackGame(GameClient.Start(profile.GameFolder, _bridge.Port, profile.Account, profile.World), bridged: true);
             _connectionProgress.Set("Game startup", 100, "Game process started");
-            _game.EnableRaisingEvents = true;
-            _game.Exited += (_, _) => BeginInvoke(() =>
-            {
-                _bridge.Stop(); _go.Enabled = true;
-                Say("The game has closed; you are signed out of the world.");
-            });
             _vault.Played();
-            Say("Signed in. The game is starting (if it shows its Configuration window first, press OK). Keep this window open while you play.");
+            Say($"Signed in to Kingsland at {profile.World}. The game is starting and connects to {profile.World} (if it shows its " +
+                "Configuration window first, press OK). Keep this window open while you play.");
             WindowState = FormWindowState.Minimized;
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or IOException)
@@ -437,9 +761,87 @@ internal sealed class PlayerForm : Form
         else if (_vault.Current is { Sealed.Length: 0 }) ShowView(View.Setup);
     }
 
+    /// <summary>
+    /// A new password for the account (account grade 3), on the world and in the sign-in saved here. The PIN opens the current password, which the Player proves to
+    /// the world (it is never sent); the world then keeps a check value of the new one. A wrong PIN or a wrong current password changes nothing.
+    /// </summary>
+    private async Task ChangePasswordAsync()
+    {
+        if (_vault.Current is not { } profile) return;
+        // The bridge of a game in play signs in again, after a dropped connection, with the password it started with: changing it now would leave that game unable to come back.
+        if (_game is { HasExited: false })
+        { Say("Close the game first, then change the password (a game in play signs in again with the password it started with).", bad: true); return; }
+        using var dialog = BuildChangePasswordDialog(profile.Account, out var pin, out var fresh, out var again, out var ok);
+        ok.Click += async (_, _) =>
+        {
+            if (fresh.Text != again.Text) { MessageBox.Show(dialog, "The two new passwords differ."); return; }
+            if (PlayerVault.CheckPassword(fresh.Text, profile.Account) is { } weak) { MessageBox.Show(dialog, weak); return; }
+            PlayerVault.Secret secret;
+            try { secret = _vault.Unlock(pin.Text); }
+            catch (Exception ex) when (ex is PlayerVault.WrongPinException or PlayerVault.LockedException) { MessageBox.Show(dialog, ex.Message); return; }
+            if (secret.Password == fresh.Text) { MessageBox.Show(dialog, "That is the password you have now. Choose a different one."); return; }
+            ok.Enabled = false; dialog.UseWaitCursor = true;
+            try
+            {
+                if (await Bridge.ChangePasswordAsync(secret, profile.Account, fresh.Text, CancellationToken.None) is { } failure)
+                { MessageBox.Show(dialog, failure); return; }
+                try { _vault.ReplacePassword(pin.Text, fresh.Text); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Security.Cryptography.CryptographicException)
+                {
+                    // The world has the new password already; only the copy on this PC is behind. Signing out and in again with the new password sets it right.
+                    MessageBox.Show(dialog, $"The world changed your password, but this PC could not save it ({ex.Message}). Press Sign out of this PC, then sign in again with the new password.");
+                    dialog.DialogResult = DialogResult.Cancel;
+                    return;
+                }
+                dialog.DialogResult = DialogResult.OK;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { MessageBox.Show(dialog, "The password could not be changed: " + ex.Message); }
+            finally { dialog.UseWaitCursor = false; ok.Enabled = true; }
+        };
+        if (dialog.ShowDialog(this) == DialogResult.OK) Say("Password changed: the world and this PC have the new one.");
+    }
+
+    /// <summary>The Change password window with its fields and button (also drawn by <c>--snapshot FILE.png DATA --change-password</c> for the layout check).</summary>
+    private Form BuildChangePasswordDialog(string account, out TextBox pin, out TextBox fresh, out TextBox again, out Button ok)
+    {
+        var dialog = new Form
+        {
+            Text = "Change password", FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
+            StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(430, 330), BackColor = Palette.Black, ForeColor = Palette.Silver, Font = Font
+        };
+        var table = Grid();
+        pin = Field(secret: true); fresh = Field(secret: true); again = Field(secret: true);
+        Row(table, "Your PIN (opens the saved password)", pin, 0, span: true);
+        Row(table, $"New password for {account} ({PlayerVault.PasswordMin}+ characters, letters and a digit)", fresh, 2, span: true);
+        Row(table, "Repeat the new password", again, 4, span: true);
+        var note = new Label
+        {
+            Text = "Your password never leaves this PC: the world is sent only a proof of the current one and a check value of the new one. " +
+                   "Forgot it instead? Your host can reset it (see Safety in the manual).",
+            ForeColor = Palette.Silver, AutoSize = true, MaximumSize = new Size(390, 0), Margin = new Padding(3, 12, 3, 3)
+        };
+        table.Controls.Add(note, 0, 6); table.SetColumnSpan(note, 2);
+        ok = Primary("Change password"); table.Controls.Add(ok, 0, 7); table.SetColumnSpan(ok, 2);
+        dialog.Controls.Add(table);
+        return dialog;
+    }
+
+    /// <summary>For the layout check (<c>--snapshot FILE.png DATA --change-password</c>): the Change password window.</summary>
+    internal Form ChangePasswordSample() => BuildChangePasswordDialog(_vault.Current?.Account ?? "account", out _, out _, out _, out _);
+
     private void OnClosing(object? sender, FormClosingEventArgs e)
     {
-        if (!_restarting && _game is { HasExited: false } &&
+        // A Grade 7 copy being made: closing stops it (the tool is ended, what was made is removed), and the window closes once that is done.
+        if (_building)
+        {
+            if (!_closeAfterBuild && MessageBox.Show(this, "The Grade 9 copy is still being made. Stop it and close? (Nothing of it is kept.)", PlayerInfo.Name,
+                    MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) { e.Cancel = true; return; }
+            _closeAfterBuild = true; e.Cancel = true;
+            try { _buildCancel?.Cancel(); } catch (ObjectDisposedException) { }
+            Say("Stopping the Grade 9 build…");
+            return;
+        }
+        if (!_restarting && _game is { HasExited: false } && _gameUsesBridge &&
             MessageBox.Show(this, "The game is still connected through this window. Close it and disconnect?", PlayerInfo.Name,
                 MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) { e.Cancel = true; return; }
         _bridge.Stop();
@@ -473,9 +875,44 @@ internal sealed class PlayerForm : Form
 
     // ---------- the look ----------
 
+    private static void PaintBodyBackdrop(Graphics g, int width, int height)
+    {
+        if (HeaderArt is not { } art || width < 2 || height < 2) return;
+        var scale = Math.Max((float)width / art.Width, (float)height / art.Height);
+        var w = art.Width * scale;
+        var h = art.Height * scale;
+        var x = (width - w) * 0.72f;
+        var y = (height - h) * 0.35f;
+        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+        g.DrawImage(art, x, y, w, h);
+        using var vertical = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(0, 0, width, height), Color.FromArgb(204, Palette.Black), Color.FromArgb(215, Palette.Black), 90f)
+        {
+            InterpolationColors = new System.Drawing.Drawing2D.ColorBlend
+            {
+                Colors = [Color.FromArgb(204, Palette.Black), Color.FromArgb(168, Palette.Black), Color.FromArgb(175, Palette.Black), Color.FromArgb(222, Palette.Black)],
+                Positions = [0f, 0.38f, 0.72f, 1f]
+            }
+        };
+        g.FillRectangle(vertical, 0, 0, width, height);
+        using var side = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(0, 0, Math.Max(2, (int)(width * 0.58f)), height), Color.FromArgb(95, Palette.Black), Color.FromArgb(0, Palette.Black), 0f);
+        g.FillRectangle(side, 0, 0, width * 0.58f, height);
+    }
+
+    private sealed class BackdropPanel : Panel
+    {
+        public BackdropPanel() => SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint |
+            ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            base.OnPaintBackground(e);
+            PaintBodyBackdrop(e.Graphics, Width, Height);
+        }
+    }
+
     private static TableLayoutPanel Grid()
     {
-        var table = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, BackColor = Palette.Black };
+        var table = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, BackColor = Color.Transparent };
         table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50)); table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         return table;
     }
@@ -508,7 +945,7 @@ internal sealed class PlayerForm : Form
 
     private static Label Hint(string text) => new()
     {
-        Text = text, ForeColor = Palette.Silver, AutoSize = true, MaximumSize = new Size(500, 0), Margin = new Padding(3, 14, 3, 3)
+        Text = text, ForeColor = Palette.SilverBright, BackColor = Color.Transparent, AutoSize = true, MaximumSize = new Size(500, 0), Margin = new Padding(3, 14, 3, 3)
     };
 
     private static Button Primary(string text) => new()

@@ -48,11 +48,78 @@ unitEnemy.Effects.Clear(); unitPlayer.ProfessionMastery = 20;
 Check(CombatRules.PlayerHitChance(unitPlayer, unitEnemy) > chance, "trained profession mastery contributes to combat hit resolution");
 var cap = auraEffect with { Stats = [0x40107], Multiplicative = false };
 unitPlayer.Effects.Add(Active(cap, 50));
-Check(unitPlayer.HealthCap == 150, "maximum-health modifiers change the same cap used by healing and the client");
-unitPlayer.Effects.Clear(); Check(unitPlayer.HealthCap == 100, "removing the modifier restores the original cap");
+// (On Kingsland's curve since 0.4.59: the game's 150 and 100 at level 10, KingslandScale.)
+Check(unitPlayer.HealthCap == KingslandScale.Health(150, 10) && KingslandScale.Health(150, 10) > KingslandScale.Health(100, 10),
+    $"maximum-health modifiers change the same cap used by healing and the client ({unitPlayer.HealthCap})");
+unitPlayer.Effects.Clear(); Check(unitPlayer.HealthCap == KingslandScale.Health(100, 10), "removing the modifier restores the original cap");
+// Kingsland's curve (0.4.59, your "starter level 1 of 10 HP ... vigor about 25" and "-0.01 to about +20,000"): 10 health and 25
+// vigor at level 1, 3.62% more a level; the best blow at level 150 near 20,000. Since 0.4.60 (your "change the decimals back to
+// normal numbers") every blow is whole points, at least 1: the number told, floated and taken off health.
+var top = KingslandScale.Damage(CriticalHits.Damage((uint)Math.Round((8 + 150 * 2 + 50 * 3 + 10) * 1.5)), 150);
+Check(KingslandScale.Health(PlayerProgression.ForNumber(1).Health, 1) == 10 && KingslandScale.Vigor(PlayerProgression.ForNumber(1).Vigor) == 25 &&
+      KingslandScale.Damage(10, 1) == 1.00 && KingslandScale.Damage(0.05, 1) == 0.01 && top is > 15_000 and < 25_000,
+    $"the curve: 10 health and 25 vigor at level 1, a level 1 blow of the game's 10 is 1.00, the least is 0.01, the best at level 150 {KingslandScale.Shown(top)}");
+uint pool = 10;
+var first = KingslandScale.Points(pool, 0.73); pool -= first; var second = KingslandScale.Points(pool, 2.5); pool -= second;
+var last = KingslandScale.Points(pool, 1204.5);
+Check(first == 1 && second == 3 && pool == 6 && last == 6 && KingslandScale.Whole(0.01) == 1 && KingslandScale.Whole(0) == 0 &&
+      KingslandScale.Floating(0.73) == 1 && KingslandScale.Floating(2.5) == 3 && KingslandScale.Shown(1204.5) == "1,205" && KingslandScale.Shown(0.73) == "1",
+    $"blows are whole points: 0.73 takes 1, 2.5 takes 3 (health {pool}), a blow larger than what is left takes the rest; told and floated as 1, 3 and 1,205");
+// The 2002 vitals (0.4.93, your "if the game world and players and creatures did not have the current health system and vigor system at low points, disable it and
+// re-enable the 2002 version of vitals"): this process runs with the curve ON (KingslandMode), so the shipped default is checked by converting a character saved on it
+// back to the game's own units, and forward again: health divided by the curve at its level, vigor times 4, the rolled start and the starting weapon's 1 to 2 gone.
+{
+    var saved = new SavedCharacter { Level = 10, MaxHealth = 150, VitalsScale = 1, Health = KingslandScale.Health(150, 10), Vigor = KingslandScale.Vigor(100), StartHealth = 14, StartVigor = 11 };
+    saved.Items.Add(new SavedItem { Name = "Sapling Bow", DamageLow = 1, DamageHigh = 2, Text = "A bow. A starting weapon: 1 to 2 damage a blow." });
+    saved.Items.Add(new SavedItem { Name = "Iron Dagger", DamageLow = 0, DamageHigh = 0, Text = "A dagger." });
+    var back = KingslandScale.Convert(saved, 0);
+    Check(back && saved.VitalsScale == 0 && saved.Health is >= 148 and <= 154 && saved.Vigor == 100 && saved.StartHealth == 0 && saved.StartVigor == 0 &&
+          saved.Items[0] is { DamageLow: 0, DamageHigh: 0, Text: "A bow." } && saved.Items[1].Text == "A dagger.",
+        $"a character saved on the curve comes back to the game's own units: health {saved.Health} (the game's 150), vigor {saved.Vigor} (100), no rolled start, its starting bow at its own damage ({saved.Items[0].Text})");
+    Check(!KingslandScale.Convert(saved, 0), "and a character already in them is left alone");
+    var forward = KingslandScale.Convert(saved, 1);
+    Check(forward && saved.VitalsScale == 1 && saved.Health is >= 20 and <= 22,
+        $"and goes up onto the curve again when the host turns it on ({saved.Health} of the game's 152 at level 10)");
+    var dead = new SavedCharacter { Level = 30, VitalsScale = 1, Health = 0, Vigor = 0 };
+    KingslandScale.Convert(dead, 0);
+    Check(dead.Health == 0 && dead.VitalsScale == 0, "a dead character stays dead through the change");
+}
+// Weapons (0.4.60, your "fix server load weapon speed" and "fix damage with weapons"): each kind its pace and average blow;
+// over time every armed kind does what the standard 1.5-second blow did (within 2%), bare hands half; a GM's attack 500.
+var kinds = new[] { Weapons.Quick, Weapons.OneHanded, Weapons.TwoHanded, Weapons.Steady };
+Check(Weapons.Of(64u) == Weapons.Quick && Weapons.Of(2u) == Weapons.OneHanded && Weapons.Of(524288u) == Weapons.TwoHanded && Weapons.Of(4u) == Weapons.Steady &&
+      Weapons.Of(0u) == Weapons.BareHands && kinds.All(k => Math.Abs(k.Average / k.Seconds * Weapons.Standard - 1) < 0.02) &&
+      Math.Abs(Weapons.BareHands.Average - 0.5) < 1e-9 && GameMasterRules.Blow == 500,
+    $"weapons: {string.Join("; ", kinds.Append(Weapons.BareHands).Select(k => $"{k.Name} {k.Average:0.###} of a standard blow every {k.Seconds:0.##} s"))}; a GM's attack {GameMasterRules.Blow}");
+// 0.4.66 (your "weapons must damage range like 2-4 damage per hit and so on not 2 to 2"): a blow is whole points anywhere in its
+// average's range, a third either way and at least a point: 3 is 2-4, 6 is 4-8, 30 is 20-40, 1.2 is 1-2; the least blow is 1, never 0.
+var rolled = Enumerable.Range(0, 3000).Select(_ => Weapons.Roll(3.0)).ToList();
+Check(Weapons.Range(3.0) == (2u, 4u) && Weapons.Range(6.0) == (4u, 8u) && Weapons.Range(30.0) == (20u, 40u) && Weapons.Range(1.2) == (1u, 2u) &&
+      Weapons.Range(0.3) == (1u, 1u) && Weapons.Range(0) == (0u, 0u) && rolled.All(b => b is >= 2 and <= 4) && rolled.Distinct().Count() == 3 &&
+      Math.Abs(rolled.Average(b => (double)b) - 3) < 0.1,
+    $"a blow's range is its average a third either way, in whole points: 3 is {Weapons.Range(3.0)}, 6 {Weapons.Range(6.0)}, 30 {Weapons.Range(30.0)}, 1.2 {Weapons.Range(1.2)}; " +
+    $"3,000 blows averaging 3 land on {string.Join(", ", rolled.Distinct().Order())}, {rolled.Average(b => (double)b):0.00} on average");
 var multi = auraEffect with { Stats = [0x30129], Multiplicative = true };
 Check(Math.Abs(SkillEffect.Modify([Active(multi, .7f)], 0x30129, 1) - .7) < .0001,
     "fractional attack-speed multipliers are retained without rounding to whole numbers");
+// GM mode (0.4.59, your "a "GM" mode, high hp/defense/gold" for the Admin's characters): ten times the level's health in both
+// maxima the game is told (vitae still takes its share), four times the defence against a creature's blow, a tenth of the blow.
+var master = new SavedCharacter { Level = 10, MaxHealth = 100, Health = 100 };
+var landsOnAnyone = CombatRules.CreatureHitChance(unitEnemy, master);
+master.GameMaster = true;
+Check(master.RawHealth == KingslandScale.Health(1000, 10) && master.HealthCap == KingslandScale.Health(1000, 10),
+    $"GM mode: ten times the level's health ({master.RawHealth}, cap {master.HealthCap})");
+master.VitaePenalty = 5;
+Check(master.HealthCap == KingslandScale.Health(950, 10), $"and vitae still takes its share of it ({master.HealthCap})");
+var landsOnMaster = CombatRules.CreatureHitChance(unitEnemy, master);
+Check(Math.Abs(landsOnAnyone - 0.75) < 0.001 && Math.Abs(landsOnMaster - 0.45) < 0.001,
+    $"a creature of the same level lands {landsOnAnyone:P0} of its blows on anyone, {landsOnMaster:P0} on a Game Master");
+Check(ArmourRule.Percent(GameMasterRules.ArmourBonus) == 10 && ArmourRule.Reduce(200, GameMasterRules.ArmourBonus) == 20,
+    $"GM armour lets a tenth of a blow through ({ArmourRule.Reduce(200, GameMasterRules.ArmourBonus)} of 200)");
+master.GameMaster = false;
+Check(master.RawHealth == KingslandScale.Health(100, 10) && master.HealthCap == KingslandScale.Health(95, 10) &&
+      Math.Abs(CombatRules.CreatureHitChance(unitEnemy, master) - landsOnAnyone) < 0.001,
+    "out of GM mode the same character is like anyone else");
 
 var ironTemplate = world.Crafting.Materials.Values.Single(i => i.Name == "Iron");
 SavedCharacter Seed(string name, ulong sequence) => new() { Id = new InstanceId(InstanceId.IdType.Player, sequence).id,
@@ -182,7 +249,9 @@ try
     client.Collect(.5); Say(client, "@effects");
     Check(client.WaitFor(() => Said(client, "Alacrity"), 3), "the same native area skill applies its modifier to the nearby fellow");
 
-    var cluster = world.Actors.Values.Where(a => a.IsCreature && !a.Temporary && OutdoorGrid.IsOutdoor(a.At.Cell) && a.Level <= 15 && a.Maximum is >= 250 and <= 600)
+    // The game's 250 to 600 health, on Kingsland's curve at the creature's level (0.4.59).
+    var cluster = world.Actors.Values.Where(a => a.IsCreature && !a.Temporary && OutdoorGrid.IsOutdoor(a.At.Cell) && a.Level <= 15 &&
+            a.Maximum >= KingslandScale.Health(250, a.Level) && a.Maximum <= KingslandScale.Health(600, a.Level))
         .Select(a => (Primary: a, Others: world.Actors.Values.Where(b => b != a && b.IsCreature && !b.Temporary && b.Level <= 15 &&
             OutdoorGrid.IsOutdoor(b.At.Cell) && WorldPopulation.Distance(a.At, b.At) < 15).ToArray()))
         .FirstOrDefault(c => c.Others.Length >= 2);
@@ -194,8 +263,24 @@ try
         Skill(0xA4, victim.Id);
         Check(client.WaitFor(() => Said(client, "You hit") || Said(client, "attack misses"), 3) && !Said(client, "requires its combat opening"),
             "after Aura of Defense, the real Begrudge combo executes against a living creature");
-        client.Collect(1.7); Skill(0xA3, victim.Id);
-        Check(client.WaitFor(() => Said(client, "Backstab affects Continuator"), 3), "Backstab installs its own timed user opening, even though the record marks that linker harmful");
+        client.Collect(1.7);
+        // On Kingsland's curve (0.4.59) a level 50 striker's blows weigh more against a level 15 creature: Begrudge may have felled
+        // it, and since 0.4.66 (every blow within a third of its average) its area blows may fell the cluster too. Backstab then goes
+        // to another living creature: of the cluster first, else any within 40 m, the character beside it.
+        var opened = victim;
+        var nearby = world.Actors.Values.Where(b => b != victim && !cluster.Others.Contains(b) && b.IsCreature && !b.Temporary && b.Level <= 15 &&
+            OutdoorGrid.IsOutdoor(b.At.Cell) && WorldPopulation.Distance(victim.At, b.At) < 40).OrderBy(b => WorldPopulation.Distance(victim.At, b.At)).Take(6);
+        foreach (var candidate in new[] { victim }.Concat(cluster.Others).Concat(nearby))
+        {
+            client.Drain(); client.Script(Wire.SelectRequest, Wire.Identity(candidate.Id));
+            if (client.WaitFor(() => Wire.Selections(client.Inbox).Any(s => s.Id == candidate.Id && s.Health > 0), 1.5)) { opened = candidate; break; }
+        }
+        // The first target can have moved while the combo/selection completes, even when it is still alive.
+        // Refresh our position for either target so Backstab tests its opening rule, not stale range.
+        client.SendPosition(opened.At.Cell, opened.At.X + 1, opened.At.Y, opened.At.Z); client.Collect(1.0);
+        Skill(0xA3, opened.Id);
+        Check(client.WaitFor(() => Said(client, "Backstab affects Continuator"), 3), "Backstab installs its own timed user opening, even though the record marks that linker harmful" +
+            (Said(client, "Backstab affects Continuator") ? "" : $" (on {opened.Name}, level {opened.Level}{(opened == victim ? ", Begrudge's own target" : "")}; told: {string.Join(" | ", Wire.Chats(client.Inbox).Take(6))})"));
         // Since 0.4.53 every creature of the cluster hunts the character and its auto-attack keeps after its target: it stops
         // attacking and the creatures let it go for a while (@calm), so the cluster stays whole and the character alive for the
         // area attack below.
@@ -246,5 +331,6 @@ finally
     Console.WriteLine($"Advanced gameplay evidence: {scratch}");
 }
 Check(stderr.Result.Length == 0 && !stdout.Result.Contains("WARNING") && !stdout.Result.Contains("Error while serving"), "advanced gameplay produces no server warnings or errors");
+Check(ReplayClient.CrashRisks.Count == 0, "nothing the 2002 game would crash on was sent" + string.Concat(ReplayClient.CrashRisks.Distinct().Select(r => $"; {r}")));
 Console.WriteLine(failures == 0 ? "ALL ADVANCED GAMEPLAY CHECKS PASSED" : $"{failures} FAILED");
 return failures;

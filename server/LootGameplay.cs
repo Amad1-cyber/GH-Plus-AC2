@@ -75,7 +75,7 @@ internal readonly record struct LootRequest(uint Function, ulong Container, ulon
         // grants an item: ownership, source ordinal, distance, contents and capacity are checked against server state.
         if (Pair(fields, 7) != owner || Pair(fields, 29) != source || Pair(fields, 23) != item ||
             Pair(fields, 26) != owner || fields[1] >= 32 || fields[32] != fields[1] ||
-            fields[9] >= 42 || fields[19] != fields[9] || fields[41] != fields[9] ||
+            fields[9] >= Backpack.Capacity || fields[19] != fields[9] || fields[41] != fields[9] ||
             fields[10] != 0x24 || fields[12] != 0x1F || fields[18] != 1 || fields[21] != 1 ||
             fields[33] != 0 || fields[37] != 0 || fields[38] != 1 || fields[39] != 0 ||
             source is 0 or ulong.MaxValue || source == owner || owner is 0 or ulong.MaxValue ||
@@ -106,10 +106,25 @@ internal sealed partial class GameServer
     private readonly Dictionary<ulong, PendingCorpseLoot> _corpseLoot = new();
     private ulong _nextCorpseItem;
 
-    private int DropCorpseLoot(WorldActor actor, SavedCharacter owner)
+    /// <summary>The game's Initiate Moccasins: the observed tables of 13 creature kinds (and their kin's) name them, and they came off corpses so
+    /// often that the loot read as moccasins (1 December 2026, your "instead of the main loot item being an initiate moccasins, let it be gold").</summary>
+    internal const uint InitiateMoccasins = 0x47001009;
+
+    /// <summary>The pyreal gold in place of one drawn pair of Initiate Moccasins: three a level of the creature, at least 5.</summary>
+    internal static uint MoccasinGold(uint level) => Math.Max(5, level * 3);
+
+    /// <param name="gold">Pyreal gold found in place of Initiate Moccasins the draw chose (already added to the killer's purse).</param>
+    private int DropCorpseLoot(WorldActor actor, SavedCharacter owner, out uint gold)
     {
+        gold = 0;
         if (_corpseLoot.Count >= 4096 || _world is null) return 0;
         var population = _world.Population;
+        if (actor.CraftLoot is { } fixedItems)
+        {
+            var authored = ChosenTreasure(fixedItems);
+            if (authored.Count != 0) _corpseLoot[actor.Id] = new PendingCorpseLoot(owner.Id, authored);
+            return authored.Count;
+        }
         var chosen = new List<SavedItem>();
         // Its own observed table, else its kin's (Kingsland's rule for the kinds the captures never saw drop anything).
         if ((population.LootBundles.TryGetValue(actor.Entity, out var table) ||
@@ -129,13 +144,25 @@ internal sealed partial class GameServer
                 chosen.AddRange(selected.Items.Take(8 - chosen.Count));
             }
         }
+        // Initiate Moccasins are never the loot: each one drawn is pyreal gold instead, paid to the killer.
+        var moccasins = chosen.RemoveAll(template => template.Entity == InitiateMoccasins);
+        if (moccasins > 0) { gold = (uint)moccasins * MoccasinGold(actor.Level); owner.Gold += gold; }
         var items = chosen.Select(template => CorpseItem(template, 0)).ToList();
+        // A trophy of its own kind for crafting, by chance (TrophyGameplay.cs, 0.4.73).
+        if (items.Count < 8 && RollTrophy(actor) is { } trophy) items.Add(CorpseItem(trophy, 0));
+        // A humanoid's head and the parts hard blows cut off it (BodyPartsGameplay.cs, 0.4.73).
+        items.AddRange(HeadAndParts(actor).Take(Math.Max(0, 8 - items.Count)));
         // Kingsland's treasure on top: weapons, armour, shields and jewels in five grades (TreasureCatalog).
         items.AddRange(RollTreasure(actor, owner).Take(8 - items.Count));
+        // And by chance a piece of Kingsland's armoury (ArmouryGameplay.cs, 0.4.77) made for the killer's body.
+        if (items.Count < 8 && RollArmouryDrop(actor, owner) is { } armoury) items.Add(armoury);
         if (items.Count == 0) return 0;
         _corpseLoot[actor.Id] = new PendingCorpseLoot(owner.Id, items);
         return items.Count;
     }
+
+    private List<SavedItem> ChosenTreasure(IEnumerable<uint> definitions) =>
+        definitions.Select(definition => CorpseItem(_world!.Population.ItemTemplates[definition], 0)).ToList();
 
     /// <summary>A corpse's copy of an item definition, in a treasure grade (0: as found).</summary>
     private SavedItem CorpseItem(SavedItem template, int grade)
@@ -143,10 +170,32 @@ internal sealed partial class GameServer
         var item = new SavedItem {
             Id = 0x8191000000000000UL | (++_nextCorpseItem & 0x0000FFFFFFFFFFFFUL),
             Entity = template.Entity, Visual = template.Visual, Implement = template.Implement,
-            Mask = template.Mask, Hand = template.Hand, Name = TreasureCatalog.GradedName(template.Name, grade), LootGrade = grade
+            Mask = template.Mask, Hand = template.Hand, Name = TreasureCatalog.GradedName(template.Name, grade), LootGrade = grade,
+            // An authored definition (the armoury's, 0.4.77) keeps its words, armour and damage.
+            Authored = template.Authored, Text = template.Text, ArmourOverride = template.ArmourOverride,
+            ExperienceBonus = template.ExperienceBonus, DamageLow = template.DamageLow, DamageHigh = template.DamageHigh,
         };
         item.TakeDefinitionFrom(template);
+        // A piece of the armoury found as loot is a lower grade than the same piece crafted (ArmouryGameplay.FoundPercent).
+        if (ArmouryOf(template) is { } found && FoundArmour(found) is > 0 and var foundArmour) item.ArmourOverride = foundArmour;
+        AttachTreasureProperty(item, grade);
         return item;
+    }
+
+    /// <summary>
+    /// Treasure in a grade carries one 2002 treasure property its kind can hold (0.5.3, <see cref="RetailItemProperties"/>): a
+    /// weapon's damage, speed or vigor cost, a shield's armour or vigor cost, armour's armour, at the grade's tier, and is named
+    /// after it in the game's own words ("Fine Leather Jerkin of Durability"). Jewelry and authored pieces carry none.
+    /// </summary>
+    private void AttachTreasureProperty(SavedItem item, int grade)
+    {
+        if (grade <= 0 || item.Authored || _world is null) return;
+        var families = RetailItemProperties.FamiliesFor(item);
+        if (families.Length == 0) return;
+        if (_world.Population.ItemProperties.Roll(families[Random.Shared.Next(families.Length)], RetailItemProperties.TierOfGrade(grade), Random.Shared)
+            is not { } property) return;
+        item.Property = property;
+        item.Name = $"{item.Name} {property.Title}";
     }
 
     /// <summary>For the tests (@treasure always): every kill drops treasure.</summary>
@@ -178,7 +227,8 @@ internal sealed partial class GameServer
         foreach (var client in _clients.Values.Where(client => client.Playing?.Id == reward.Owner))
         {
             foreach (var item in reward.Items) client.Send(DestroyObject(item.Id));
-            client.Send(Script2002.ClosedLoot(id));
+            // Its window only when it is open: a corpse that left the owner's view is not named to the game (Connection.Send).
+            if (client.OpenLoot == id) client.Send(Script2002.ClosedLoot(id));
         }
     }
 
@@ -226,10 +276,20 @@ internal sealed partial class GameServer
 
     private void HandleLootRequest(Connection client, LootRequest request)
     {
+        if (HandleShopWindowRequest(client, request)) return; // the open shop window: a take buys (ShopWindowGameplay.cs)
+        if (HandleBenchWindowRequest(client, request)) return; // the open crafting bench: a take crafts (CraftBenchWindow.cs)
         if (request.Function == 0x820E0047)
         { client.Send(Script2002.ClosedLoot(request.Container)); return; }
         if (request.Function == 0x820E006C)
         { client.Send(Script2002.Chat("Transmuting corpse loot is not implemented.")); return; }
+        // A forge's open request (it is a container to the game since 0.4.91): its crafting bench (CraftBenchWindow.cs).
+        if (request.Function == 0x820E000C && _forges.Contains(request.Container) && client.Visible.Contains(request.Container) &&
+            _world?.Population.Actors.TryGetValue(request.Container, out var openedForge) == true)
+        { UseForge(client, openedForge); return; }
+        // A treasure chest's open request (TreasureChestGameplay.cs): filled for its opener, then its window as a corpse's.
+        if (request.Function == 0x820E000C && IsChest(request.Container) && client.Visible.Contains(request.Container) &&
+            _world?.Population.Actors.TryGetValue(request.Container, out var chest) == true)
+        { OpenChest(client, chest); return; }
         // The game's own open request for any corpse in reach: its window, with what this player may take (OpenCorpse).
         if (request.Function == 0x820E000C && client.Playing is { Health: > 0 } opening &&
             client.Visible.Contains(request.Container) && _world?.Population.Actors.TryGetValue(request.Container, out var corpse) == true &&
@@ -259,15 +319,16 @@ internal sealed partial class GameServer
         var collected = 0;
         foreach (var item in pending)
         {
-            if (character.Items.Count(candidate => candidate.Equipped == 0) >= 42)
+            if (character.Items.Count(candidate => candidate.Equipped == 0) >= Backpack.Capacity)
             { RejectLoot(client, request, "Your backpack is full. The remaining loot stays on the creature."); break; }
             var owned = new SavedItem {
                 Id = NextCharacterItemId(character), Entity = item.Entity, Visual = item.Visual,
                 Implement = item.Implement, Mask = item.Mask, Hand = item.Hand, Name = item.Name,
                 Quest = item.Quest, Quantity = item.Quantity, CraftedRecipe = item.CraftedRecipe,
-                CraftedBy = item.CraftedBy, CraftQuality = item.CraftQuality, LootGrade = item.LootGrade, Authored = item.Authored, Text = item.Text, ArmourOverride = item.ArmourOverride, ExperienceBonus = item.ExperienceBonus
+                CraftedBy = item.CraftedBy, CraftQuality = item.CraftQuality, LootGrade = item.LootGrade, Authored = item.Authored, Text = item.Text, ArmourOverride = item.ArmourOverride, ExperienceBonus = item.ExperienceBonus, PartLevel = item.PartLevel, BountyXp = item.BountyXp, DamageLow = item.DamageLow, DamageHigh = item.DamageHigh
             };
             owned.TakeDefinitionFrom(item);
+            owned.CopyCraftStateFrom(item);
             var packSlot = request.MoveData is null ? character.Items.Count(candidate => candidate.Equipped == 0)
                 : (int)Math.Min(request.TargetSlot, (uint)character.Items.Count(candidate => candidate.Equipped == 0));
             character.Items.Add(owned);

@@ -8,4 +8,5 @@
   <ItemGroup>
     <ProjectReference Include="../../server/MODAC2.Server.csproj" />
   </ItemGroup>
+  <ItemGroup><Compile Include="..\KingslandMode.cs" Link="KingslandMode.cs" /></ItemGroup>
 </Project>

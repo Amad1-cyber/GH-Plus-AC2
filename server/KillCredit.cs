@@ -13,10 +13,12 @@ internal sealed partial class GameServer
     /// <summary>How far from the creature a damager can be and still take the kill.</summary>
     internal const float CreditRange = 120;
 
-    private static void RecordDamage(WorldActor actor, SavedCharacter character, uint damage)
+    /// <summary>A blow toward the kill's credit, counted in hundredths of its unrounded amount (KingslandScale.Damage).</summary>
+    private static void RecordDamage(WorldActor actor, SavedCharacter character, double dealt)
     {
-        if (damage == 0) return;
-        actor.DamageBy[character.Id] = actor.DamageBy.GetValueOrDefault(character.Id) + damage;
+        var hundredths = (uint)Math.Min(uint.MaxValue, Math.Round(Math.Max(0, dealt) * 100));
+        if (hundredths == 0) return;
+        actor.DamageBy[character.Id] = actor.DamageBy.GetValueOrDefault(character.Id) + hundredths;
     }
 
     /// <summary>Who takes the kill: the one who did the most damage and is still here, else the killer.</summary>

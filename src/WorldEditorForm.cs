@@ -20,7 +20,9 @@ internal sealed class WorldEditorForm : Form
     private readonly CraftMap _map = new() { Dock = DockStyle.Fill };
     private readonly Stack<string> _undo = new();
     private CraftActor? _selected;
-    private bool _dirty, _loading;
+    private bool _dirty, _loading, _snapshot;
+
+    protected override bool ShowWithoutActivation => _snapshot;
 
     internal WorldEditorForm(string server, string game)
     {
@@ -208,12 +210,19 @@ internal sealed class WorldEditorForm : Form
 
     internal void Snapshot(string path)
     {
-        ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; Location = new(-32000, -32000); Show();
+        // Create and lay out the child windows without taking focus or drawing outside the desktop.
+        _snapshot = true;
+        ShowInTaskbar = false;
+        Opacity = 0;
+        Show();
         // Outdoors, where the land shows: Mijeeko at Arwic if present, else the first outdoor placement.
         var items = _list.Items.Cast<CraftActor>().ToList();
         var shown = items.FirstOrDefault(a => a.Name == "Mijeeko") ?? items.FirstOrDefault(a => (a.Point.CellId & 0xFFFF) is > 0 and <= 64) ?? items.FirstOrDefault();
         if (shown is not null) { _list.SelectedItem = shown; _map.FocusOn(shown.Point); }
-        PerformLayout(); Application.DoEvents(); using var bitmap = new Bitmap(Width, Height); DrawToBitmap(bitmap, new(0, 0, Width, Height)); bitmap.Save(path);
+        PerformLayout();
+        using var bitmap = new Bitmap(Width, Height);
+        DrawToBitmap(bitmap, new(0, 0, Width, Height));
+        bitmap.Save(path, System.Drawing.Imaging.ImageFormat.Png);
     }
 }
 

@@ -195,6 +195,28 @@ internal static class NpcPopulation
         return cells.contains(new DataId(OutdoorGrid.IsOutdoor(at.Cell) ? (at.Cell & 0xFFFF0000) | 0xFFFF : at.Cell));
     }
 
+    /// <summary>
+    /// One installed NPC-type object (a cauldron, an obelisk, a stone, a person) stood where the captures never placed it (QuestPlaces.cs, your
+    /// "restore all quests ... add back all NPC's and OBJECTIVE points"): its own entity, model, name and words, and only when the game can
+    /// run its class. Null, with the reason, when the installed data cannot give one.
+    /// </summary>
+    internal static WorldActor? NativeObject(DatReader portal, uint entity, Placement at, Func<StringInfo?, string> resolve, out string problem)
+    {
+        problem = "";
+        var qualityId = new DataId(0x81000000 | (entity & 0xFFFFFF));
+        if (!portal.contains(new DataId(entity)) || !portal.contains(qualityId)) { problem = "the installed data has no such object"; return null; }
+        CBaseQualities q;
+        try { using var r = portal.getFileReader(qualityId); q = new CBaseQualities(r); }
+        catch (Exception) { problem = "its definition cannot be read"; return null; }
+        var type = q.ints?.GetValueOrDefault((IntStat)0x14) ?? 0;
+        if ((type & 0xFFFF) != 0x4F || (type & 0xFFFF0000) == 0x10000) { problem = "it is not a person or thing the game draws as an NPC"; return null; }
+        if (NpcClasses.Load(portal).Verdict(portal, entity) is { } reason) { problem = reason; return null; }
+        var visual = WorldPopulation.OwnVisual(portal, q);
+        if (visual == 0) { problem = "it has no model"; return null; }
+        var name = resolve(q.weenieDesc?.name);
+        return GatherNative(new Definition(entity, visual, string.IsNullOrWhiteSpace(name) ? "Unnamed NPC" : name, "native", [], true), portal, at, resolve);
+    }
+
     private static WorldActor GatherNative(Definition definition, DatReader portal, Placement at, Func<StringInfo?, string> resolve)
     {
         if (definition.Visual == 0) return Rebuild(definition, portal, at);

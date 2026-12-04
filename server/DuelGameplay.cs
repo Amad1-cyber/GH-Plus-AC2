@@ -79,8 +79,21 @@ internal sealed partial class GameServer
         var ratings = CombatRatings(mode);
         var hits = CombatRules.PlayerHitsPlayer(character, foe, ratings.Attack, ratings.Defense);
         var critical = hits && RollCritical(false);
+        // A blow that lands is worked out before it is shown, so the attack's story can carry its number (0.4.67, see
+        // CombatPresentation.WriteHooks): the game tells it in its own line and floats it once.
+        uint damage = 0;
+        if (hits)
+        {
+            var normal = EffectDamage(character.Effects, BalancedPlayerDamage((uint)(8 + character.Level * 2 + (skill == 0 ? 0 : character.Skills.GetValueOrDefault(skill) * 3)) + CraftWeaponBonus(character)));
+            var full = critical ? CriticalHits.Damage(normal) : normal;
+            // After armour, on Kingsland's curve at the striker's level (KingslandScale); a duel never takes the last point.
+            var dealt = WeaponBlow(character, ArmourRule.Reduce(full, ArmourOf(foe)), MainHand(character));
+            damage = KingslandScale.Points(foe.Health - 1, dealt);
+        }
+        var carried = spell is not null && damage > 0 && CarriesHealth(spell);
         if (spell is not null)
-            BroadcastPlayer(client, SpellStory(character.Id, character.Instance, ++client.BehaviorStamp, behavior, foe.Id, spell, SpellResult(hits, critical), MainWeaponId(character)));
+            BroadcastPlayer(client, SpellStory(character.Id, character.Instance, ++client.BehaviorStamp, behavior, foe.Id, spell, SpellResult(hits, critical), MainWeaponId(character),
+                carried ? -KingslandScale.Floating(damage) : 0));
         if (!hits)
         {
             client.Send(Script2002.Chat($"Your attack misses {foe.Name}.", 2));
@@ -88,15 +101,12 @@ internal sealed partial class GameServer
         }
         else
         {
-            var normal = EffectDamage(character.Effects, BalancedPlayerDamage((uint)(8 + character.Level * 2 + (skill == 0 ? 0 : character.Skills.GetValueOrDefault(skill) * 3)) + CraftWeaponBonus(character)));
-            var full = critical ? CriticalHits.Damage(normal) : normal;
-            var blow = Math.Min(foe.Health - 1, ArmourRule.Reduce(full, ArmourOf(foe)));
-            foe.Health -= blow;
-            ShowPlayerDamage(foeClient, character.Id, -(int)blow);
+            foe.Health -= damage;
+            if (!carried) ShowPlayerDamage(foeClient, character.Id, -KingslandScale.Floating(damage));
             Script2002.SendVitals(foeClient, foe);
             client.Send(Script2002.Selection(foe.Id, foe.Health, foe.HealthCap, foe.Vigor, foe.VigorCap));
-            client.Send(Script2002.Chat($"{(critical ? "Critical hit! " : "")}You hit {foe.Name} for {blow} damage.", 2));
-            foeClient.Send(Script2002.Chat($"{character.Name} {(critical ? "critically hits" : "hits")} you for {blow} damage.", 2));
+            client.Send(Script2002.Chat($"{(critical ? "Critical hit! " : "")}You hit {foe.Name} for {KingslandScale.Shown(damage)} damage.", 2));
+            foeClient.Send(Script2002.Chat($"{character.Name} {(critical ? "critically hits" : "hits")} you for {KingslandScale.Shown(damage)} damage.", 2));
             _positionsChanged = true;
         }
         if (skill == 0) StrikeOffhandPlayer(client, character, foeClient, healthFloor: 1);

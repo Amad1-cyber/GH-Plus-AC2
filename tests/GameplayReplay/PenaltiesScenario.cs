@@ -39,8 +39,10 @@ internal static class PenaltiesScenario
         Check(id.id != 0 && c.EnterWorld(id), "a character is created and enters the world");
         if (id.id == 0) return 1;
         c.SceneRenderingComplete(); c.Collect(1.5);
+        // On Kingsland's curve (0.4.59): a level 1 character has 10 health and 25 vigor; vitae takes its share of the level's
+        // own maximum (the game's 100) before the curve, so one death's 5% (95: 9.5) still shows 10, and 60% shows 6.
         var max = Stat(c.Transcript, 0x100);
-        Check(max == 100 && Stat(c.Transcript, 0x107) == 100, $"a new character starts at full vitae: its shown maximum health is the level's ({max})");
+        Check(max == 10 && Stat(c.Transcript, 0x107) == 10, $"a new character starts at full vitae: its shown maximum health is the level's ({max})");
         c.Drain();
         bool Said(string text) => Wire.Chats(c.Inbox).Contains(text);
         void Say(string text) => c.Script(Wire.SayRequest, Wire.Text(text));
@@ -50,12 +52,13 @@ internal static class PenaltiesScenario
         Say("@die");
         Check(c.WaitFor(() => Said("You have lost 5 vitae. Your Vitae is at 95%."), 4), "a death costs 5 vitae, and the chat says so");
         c.Collect(0.3);
-        Check(Stat(c.Inbox, 0x107) == 95 && Stat(c.Inbox, 0x108) == 95 && Stat(c.Inbox, 0x100) == 100 && Stat(c.Inbox, 0x102) == 0,
-            $"the maximum health and vigor the game shows drop to 95 (0x107 {Stat(c.Inbox, 0x107)}, 0x108 {Stat(c.Inbox, 0x108)}); the level's own maximum stays 100");
+        Check(Stat(c.Inbox, 0x107) == 10 && Stat(c.Inbox, 0x108) == 24 && Stat(c.Inbox, 0x100) == 10 && Stat(c.Inbox, 0x102) == 0,
+            $"the maximum vigor the game shows drops to 24 of 25 and health keeps 10 (95% of 10 rounds to it) (0x107 {Stat(c.Inbox, 0x107)}, " +
+            $"0x108 {Stat(c.Inbox, 0x108)}); the level's own maximum stays 10");
         Resurrect();
-        Check(Stat(c.Inbox, 0x102) == 95 && Stat(c.Inbox, 0x103) == 95, $"resurrecting fills health and vigor to the 95 vitae allows ({Stat(c.Inbox, 0x102)}, {Stat(c.Inbox, 0x103)})");
+        Check(Stat(c.Inbox, 0x102) == 10 && Stat(c.Inbox, 0x103) == 24, $"resurrecting fills health and vigor to what vitae allows ({Stat(c.Inbox, 0x102)}, {Stat(c.Inbox, 0x103)})");
         c.Collect(5.0);
-        Check(Stat(c.Transcript, 0x102) <= 95, "and regeneration does not go past it");
+        Check(Stat(c.Transcript, 0x103) <= 24, "and regeneration does not go past it");
 
         // ---- at most 40 points --------------------------------------------------------------------------------
         for (var death = 2; death <= 9; death++)
@@ -66,7 +69,7 @@ internal static class PenaltiesScenario
             if (death == 9) Check(Said("Your Vitae is at 60%, as low as it goes."), "a ninth death costs nothing more: 60% is as low as it goes");
             Resurrect();
         }
-        Check(Stat(c.Transcript, 0x107) == 60 && Stat(c.Inbox, 0x102) == 60, $"at 60% the shown maximum and a resurrection's health are 60 ({Stat(c.Transcript, 0x107)})");
+        Check(Stat(c.Transcript, 0x107) == 6 && Stat(c.Inbox, 0x102) == 6, $"at 60% the shown maximum and a resurrection's health are 6 of 10 ({Stat(c.Transcript, 0x107)})");
 
         // ---- earned back with experience -----------------------------------------------------------------------
         // A point costs 1% of the experience between this level and the next (here, level 1 to 2).
@@ -75,7 +78,7 @@ internal static class PenaltiesScenario
         c.Drain(); Say($"@xp {3 * cost}");
         Check(c.WaitFor(() => Said("Your Vitae is at 63%."), 4), $"earning {3 * cost} experience ({cost} a point) wins back 3 points: 63%");
         c.Collect(0.3);
-        Check(Stat(c.Inbox, 0x107) == 63 && Stat(c.Inbox, 0x100) == 100, $"the shown maximum rises with it ({Stat(c.Inbox, 0x107)})");
+        Check(Stat(c.Inbox, 0x108) == 16 && Stat(c.Inbox, 0x100) == 10, $"the shown maximum rises with it (vigor 16: 63% of 25; health {Stat(c.Inbox, 0x107)})");
         if (cost > 1)
         {
             c.Drain(); Say($"@xp {cost - 1}");
@@ -94,7 +97,7 @@ internal static class PenaltiesScenario
         var mark = c.Transcript.Count;
         Check(c.EnterWorld(id), "the character enters the world again");
         c.SceneRenderingComplete(); c.Collect(1.5);
-        Check(Stat(c.Transcript.Skip(mark), 0x107) == 63, "and comes back at 63%");
+        Check(Stat(c.Transcript.Skip(mark), 0x108) == 16, "and comes back at 63%");
         c.Drain(); Say($"@xp {37 * cost}");
         Check(c.WaitFor(() => Said("Your Vitae is at 100%. You are currently at full vitae."), 4), "earning the rest brings it back to full, and the chat says so");
         c.Collect(0.3);
@@ -117,8 +120,17 @@ internal static class PenaltiesScenario
             selected = c.WaitFor(() => Wire.Selections(c.Inbox).Any(s => s.Id == prey.Iid), 0.6);
         }
         var preyName = Regex.Match(Wire.Chats(c.Transcript).Last(t => t.StartsWith("Hunting grounds:")), @"^Hunting grounds: (.+?) \(level").Groups[1].Value;
-        var normal = 8 + (int)Stat(c.Transcript, 0x12E) * 2;
+        var level = Stat(c.Transcript, 0x12E);
+        var normal = 8 + (int)level * 2;
         static int Crit(int damage) => (int)Math.Max(damage + 1, Math.Round(damage * 1.5, MidpointRounding.AwayFromZero));
+        // Blows on Kingsland's curve at the striker's level, in whole points (0.4.60): ours at the character's, the creature's at its own.
+        // Ours roll within the weapon's damage range (0.4.60, Weapons): between the least any weapon does and the most.
+        string Mine(int damage) => $"{Least(damage)}-{Most(damage)}";
+        uint Least(int damage) => MODAC2.Server.Weapons.Envelope(damage, level).Low;
+        uint Most(int damage) => MODAC2.Server.Weapons.Envelope(damage, level).High;
+        bool Mines(string? line, string prefix, int damage) => Regex.Match(line ?? "", $@"^{Regex.Escape(prefix)}You hit {Regex.Escape(preyName)} for ([\d,]+) damage\.$") is { Success: true } m &&
+            uint.Parse(m.Groups[1].Value, System.Globalization.NumberStyles.AllowThousands, System.Globalization.CultureInfo.InvariantCulture) is var n && n >= Least(damage) && n <= Most(damage);
+        string Its(int damage) => MODAC2.Server.KingslandScale.Shown(MODAC2.Server.KingslandScale.Damage(damage, prey.Level));
         // Only this creature's lines count: others nearby may join in.
         string? MyHit() => Wire.Chats(c.Inbox).FirstOrDefault(t => t.Contains($"You hit {preyName} for"));
         string? ItsHit() => Wire.Chats(c.Inbox).FirstOrDefault(t => t.StartsWith($"{preyName} hits you for") || t.StartsWith($"{preyName} critically hits you for"));
@@ -133,18 +145,38 @@ internal static class PenaltiesScenario
         }
         Force("always");
         var crit = OneHit();
-        Check(crit == $"Critical hit! You hit {preyName} for {Crit(normal)} damage.",
-            $"with critical hits forced, your hit is critical: 1.5 times the normal {normal} ({crit})");
+        Check(Mines(crit, "Critical hit! ", Crit(normal)),
+            $"with critical hits forced, your hit is critical: 1.5 times the normal {Mine(normal)} ({crit})");
         // The creature fights back (it is still after us) whatever we do.
         c.WaitFor(() => ItsHit() is not null, 12);
-        Check(ItsHit() == $"{preyName} critically hits you for {Crit((int)prey.Damage)} damage!",
-            $"and so is the creature's blow: {Crit((int)prey.Damage)} instead of {prey.Damage} ({ItsHit()})");
+        Check(ItsHit() == $"{preyName} critically hits you for {Its(Crit((int)prey.Damage))} damage!",
+            $"and so is the creature's blow: {Its(Crit((int)prey.Damage))} instead of {Its((int)prey.Damage)} ({ItsHit()})");
         Force("never");
         c.WaitFor(() => ItsHit() is not null, 12);
-        Check(ItsHit() == $"{preyName} hits you for {prey.Damage} damage.", $"with critical hits off, the creature's blow does its normal {prey.Damage} ({ItsHit()})");
+        Check(ItsHit() == $"{preyName} hits you for {Its((int)prey.Damage)} damage.", $"with critical hits off, the creature's blow does its normal {Its((int)prey.Damage)} ({ItsHit()})");
         c.Drain();
         var plain = OneHit();
-        Check(plain == $"You hit {preyName} for {normal} damage.", $"and so does yours: {normal} ({plain})");
+        // Passers-by can join in and fell the low-level character before this swing (the build 157 suite of 3 December: a Sharp Cutter
+        // Beetle and a Cutter Beetle of the hunting grounds killed it while the creature's blows were awaited). It then rises and swings
+        // at the creature @hunt finds next, critical hits still off: the swing, not the fight, is what is checked here.
+        if (plain is null && Wire.Chats(c.Inbox).Any(t => t.StartsWith("You have lost")))
+        {
+            Resurrect(); c.Collect(1.0);
+            c.Drain(); Say("@hunt");
+            c.WaitFor(() => Wire.Chats(c.Inbox).Any(t => t.StartsWith("Hunting grounds:")), 4);
+            var again = Wire.PositionsOf(c.Inbox, id.id).LastOrDefault();
+            if (everything.FirstOrDefault(k => ReplayClient.Outdoor(k.Cell, k.X - 2.5f, k.Y) is var spot && spot.Cell == again.Cell &&
+                                               MathF.Abs(spot.X - again.X) < 0.01f && MathF.Abs(spot.Y - again.Y) < 0.01f) is { } next)
+            {
+                prey = next;
+                preyName = Regex.Match(Wire.Chats(c.Transcript).Last(t => t.StartsWith("Hunting grounds:")), @"^Hunting grounds: (.+?) \(level").Groups[1].Value;
+                for (var attempt = 0; attempt < 5 && !Wire.Selections(c.Inbox).Any(s => s.Id == prey.Iid); attempt++)
+                { c.Collect(0.8); c.Script(Wire.SelectRequest, Wire.Identity(prey.Iid)); c.WaitFor(() => Wire.Selections(c.Inbox).Any(s => s.Id == prey.Iid), 0.6); }
+                c.Drain();
+                plain = OneHit();
+            }
+        }
+        Check(Mines(plain, "", normal), $"and so does yours: {Mine(normal)} ({plain})");
         c.Drain(); Say("@crit normal");
         Check(c.WaitFor(() => Said("Critical hits: by chance (development aid)."), 3), "@crit normal puts the 5% chance back");
 

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using AC2RE.Definitions;
@@ -137,9 +138,32 @@ internal sealed class ReplayClient : IDisposable
             }
             if (payload is null || !_seenBlobs.Add(frag.blobId.id)) continue;
             NoteStamps(payload);
+            NoteObjects(payload);
             Inbox.Add(payload);
             Transcript.Add(payload);
         }
+    }
+
+    /// <summary>
+    /// What would have crashed the 2002 game (ac2client.exe+0x3F72D), in every client of this run: a loot window call naming a world
+    /// object the server had taken from that game's scene and not shown again. The game's handlers look the container up by its id
+    /// and call a method of it, and an object destroyed shortly before is still found, freed (30 November 12:54: an @tp after
+    /// Resurrect closed the window of the player's own death corpse, gone from the view a second earlier). The replays fail on one.
+    /// </summary>
+    public static List<string> CrashRisks { get; } = new();
+    private readonly HashSet<ulong> _destroyed = new();
+
+    private void NoteObjects(byte[] p)
+    {
+        if (p.Length < 12) return;
+        var opcode = BitConverter.ToUInt32(p, 0);
+        if (opcode == Wire.CreateObject) _destroyed.Remove(BitConverter.ToUInt64(p, 4));
+        else if (opcode == Wire.DestroyObject) _destroyed.Add(BitConverter.ToUInt64(p, 4));
+        else if (opcode == 0x10066 && p.Length >= 24 && BitConverter.ToUInt32(p, 4) is Wire.OpenedLootCall or Wire.ClosedLootCall &&
+                 _destroyed.Contains(BitConverter.ToUInt64(p, p.Length - 8)))
+            lock (CrashRisks)
+                CrashRisks.Add($"{(BitConverter.ToUInt32(p, 4) == Wire.OpenedLootCall ? "an opened" : "a closed")} loot window call named " +
+                               $"0x{BitConverter.ToUInt64(p, p.Length - 8):X16}, which the server had taken from the game's scene");
     }
 
     /// <summary>The server stamps every forced move; later position reports must carry the new stamps.</summary>
@@ -206,15 +230,38 @@ internal sealed class ReplayClient : IDisposable
     /// <summary>Logs in and reads the character list. Returns an error text, or null on success.</summary>
     public string? Connect()
     {
-        _socket.Send(LogonPacket, LogonPacket.Length, _logonEnd);
-        NetPacket? connect = null;
-        var until = DateTime.UtcNow.AddSeconds(5);
-        while (connect?.connectHeader is null && DateTime.UtcNow < until) connect = Receive();
-        if (connect?.connectHeader is null) return "login was not answered with a connect header";
-        _netId = (ushort)connect.connectHeader.netId;
-        SendPacket(NetPacket.Flag.CONNECT_ACK, BitConverter.GetBytes(connect.connectHeader.connectionAckCookie));
-        if (!WaitFor(() => Has((uint)MessageOpcode.CLIDAT_INTERROGATION_EVENT), 5)) return "server did not ask for the data versions";
-        Take((uint)MessageOpcode.CLIDAT_INTERROGATION_EVENT);
+        var loginWait = Stopwatch.StartNew();
+        long nextSend = 0;
+        NetPacket? reply = null;
+        while (loginWait.ElapsedMilliseconds < 5000)
+        {
+            if (loginWait.ElapsedMilliseconds >= nextSend)
+            {
+                _socket.Send(LogonPacket, LogonPacket.Length, _logonEnd);
+                nextSend = loginWait.ElapsedMilliseconds + 500;
+            }
+            reply = Receive();
+            if (reply?.connectHeader is not null) break;
+        }
+        if (reply?.connectHeader is not { } connect) return "login was not answered with a connect header";
+        _netId = (ushort)connect.netId;
+        SendPacket(NetPacket.Flag.CONNECT_ACK, BitConverter.GetBytes(connect.connectionAckCookie));
+
+        // A lost UDP acknowledgement stalls the handshake. Resend the original sequence until the server acknowledges it.
+        var ackSequence = _seq;
+        const uint interrogation = (uint)MessageOpcode.CLIDAT_INTERROGATION_EVENT;
+        loginWait.Restart();
+        nextSend = 500;
+        while (!Has(interrogation) && loginWait.ElapsedMilliseconds < 5000)
+        {
+            if (loginWait.ElapsedMilliseconds >= nextSend && _sentPackets.TryGetValue(ackSequence, out var ack))
+            {
+                _socket.Send(ack, ack.Length, _gameEnd);
+                nextSend = loginWait.ElapsedMilliseconds + 500;
+            }
+            Pump();
+        }
+        if (Take(interrogation) is null) return "server did not ask for the data versions";
         SendMessage(InterrogationReply, NetQueue.DATABASE);
         if (!WaitFor(() => Has((uint)MessageOpcode.Login__CharacterSet), 5)) return "server did not send a character list";
         Characters = List2002(Take((uint)MessageOpcode.Login__CharacterSet)!);
@@ -224,14 +271,18 @@ internal sealed class ReplayClient : IDisposable
     /// <summary>The create request exactly as the real client sent it (character "Muda").</summary>
     public static byte[] CapturedCreateRequest => CreatePacket;
 
-    /// <summary>The captured create request with another character name; everything after the name is unchanged.</summary>
-    public static byte[] CreateRequestFor(string name)
+    /// <summary>The captured create request with a chosen name, playable species and optional sex.</summary>
+    public static byte[] CreateRequestFor(string name, SpeciesType species = SpeciesType.Human, SexType? sex = null)
     {
         using var r = new AC2Reader(new MemoryStream(CreatePacket));
         var opcode = r.ReadUInt32();
         var account = r.ReadString();
         r.ReadString(System.Text.Encoding.Unicode);
         var rest = CreatePacket[(int)r.BaseStream.Position..];
+        // After the name, the entity and start-area fields precede the species and sex enums.
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(rest.AsSpan(8), (uint)species);
+        if (sex is { } selected)
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(rest.AsSpan(12), (uint)selected);
         var m = new MemoryStream();
         using (var w = new AC2Writer(m))
         {
@@ -240,10 +291,10 @@ internal sealed class ReplayClient : IDisposable
         return m.ToArray();
     }
 
-    /// <summary>Creates a human male archer like the captured one, under <paramref name="name"/>. Default id means it was refused.</summary>
-    public InstanceId CreateCharacter(string name = "Muda")
+    /// <summary>Creates a character through the 2002 request. Default id means it was refused.</summary>
+    public InstanceId CreateCharacter(string name = "Muda", SpeciesType species = SpeciesType.Human, SexType? sex = null)
     {
-        SendMessage(CreateRequestFor(name), NetQueue.LOGON);
+        SendMessage(CreateRequestFor(name, species, sex), NetQueue.LOGON);
         if (!WaitFor(() => Has((uint)MessageOpcode.Login__CharGenVerification), 5)) return default;
         var r = Body(Take((uint)MessageOpcode.Login__CharGenVerification)!);
         var response = (CharGenResponse)r.ReadUInt32();
@@ -309,18 +360,42 @@ internal sealed class ReplayClient : IDisposable
     /// Reports a position, as the real client does many times a second: outdoors, with the cell that contains it (the tests
     /// may give any cell of the landblock and offsets past its edge; <paramref name="exactCell"/> sends the cell as given).
     /// </summary>
-    public void SendPosition(uint cell, float x, float y, float z, ushort? teleportStamp = null, ushort? forceStamp = null, bool exactCell = false)
+    public void SendPosition(uint cell, float x, float y, float z, ushort? teleportStamp = null, ushort? forceStamp = null, bool exactCell = false, double? time = null, uint? motion = null,
+        (float X, float Y, float Z)? jump = null, uint? flagWord = null)
     {
         if (!exactCell) (cell, x, y) = Outdoor(cell, x, y);
         var m = new MemoryStream();
         using (var w = new BinaryWriter(m))
         {
-            w.Write(0x1008Eu); w.Write(1.0); w.Write(cell); w.Write(x); w.Write(y); w.Write(z);
+            w.Write(0x1008Eu); w.Write(time ?? 1.0); w.Write(cell); w.Write(x); w.Write(y); w.Write(z);
             // A client that has not yet seen a forced move still reports with its old stamps; pass them to replay that.
-            w.Write(0x40000000u); w.Write(0u); w.Write(AvatarInstance); w.Write(teleportStamp ?? TeleportStamp); w.Write(forceStamp ?? ForceStamp); w.Write((ushort)0);
+            // The flag word is the client's CPositionPack's (AC2RE): JUMP 0x2, and then the jump velocity after the four stamps (instance, teleport, forced position, move-to).
+            w.Write(motion ?? 0x40000000u); w.Write(flagWord ?? (jump is null ? 0u : 2u)); w.Write(AvatarInstance); w.Write(teleportStamp ?? TeleportStamp); w.Write(forceStamp ?? ForceStamp); w.Write((ushort)0);
+            if (jump is { } v) { w.Write(v.X); w.Write(v.Y); w.Write(v.Z); }
         }
         SendMessage(m.ToArray(), NetQueue.EVENT);
     }
+
+    /// <summary>A jump as the real game reports it: the position pack with the jump flag and the jump velocity (the real values are noted in the host's log: "Jump: ...").</summary>
+    public void SendJump(uint cell, float x, float y, float z, float vx, float vy, float vz, byte heading = 0) =>
+        SendPosition(cell, x, y, z, time: GameClock, motion: ((uint)heading << 24) | 0x007F7F7Fu, jump: (vx, vy, vz));
+
+    /// <summary>The game's clock as a real game keeps it: the last time sync the server sent and the time since (what a walking game stamps its position reports with).</summary>
+    public double GameClock => ServerTime is { } s ? s.Time + (DateTime.UtcNow - s.At).TotalSeconds : 1.0;
+
+    /// <summary>
+    /// A position reported as a walking game reports it (2 December 2026, the two-laptop test): stamped with the game's clock, not a constant, and with the heading and a neutral stick as the
+    /// server itself words a motion (<c>heading &lt;&lt; 24 | 0x007F7F7F</c>). The server relays all of it to the players who see this one.
+    /// </summary>
+    public void SendWalkingPosition(uint cell, float x, float y, float z, byte heading) =>
+        SendPosition(cell, x, y, z, time: GameClock, motion: ((uint)heading << 24) | 0x007F7F7Fu);
+
+    /// <summary>
+    /// A pack exactly as the real game's were recorded (2 December 2026, the real game's own jumps, noted in the host's log with MODAC2_POSITION_TRACE): the motion word as it came (a run is
+    /// 0x007FFF7F: forward at full stick), the flag word as it came (0x4 while moving: cancel move-to; 0x2 or 0x6 with the jump), and the velocity after the stamps on a jump.
+    /// </summary>
+    public void SendRecordedPosition(uint cell, float x, float y, float z, uint motionWord, uint flagWord, (float X, float Y, float Z)? jump = null) =>
+        SendPosition(cell, x, y, z, time: GameClock, motion: motionWord, jump: jump, flagWord: flagWord);
 
     /// <summary>
     /// Walks up to where an object was last reported, <paramref name="metres"/> from it, as a player walks to a corpse: since

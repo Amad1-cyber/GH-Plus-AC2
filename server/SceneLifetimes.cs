@@ -34,7 +34,7 @@ internal sealed class SceneLifetimes
             else if (entry.Removed || source != entry.Source) entry.Wire = Next(entry.Wire);
             entry.Source = source; entry.Removed = false;
         }
-        else if (opcode is 0x100C2 or 0x10086 or 0x1006A or 0x1007F or 0x10082 or 0x1009F or 0x100A8)
+        else if (opcode is 0x100C2 or 0x10086 or 0x1006A or 0x1007F or 0x10082 or 0x1009F or 0x100A0 or 0x100A1 or 0x100A8)
         {
             at = 12;
             if (entry.Wire == 0) return packet;

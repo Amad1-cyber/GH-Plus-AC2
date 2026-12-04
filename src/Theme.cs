@@ -207,7 +207,7 @@ internal sealed class HeaderBanner : Control
         g.Clear(Palette.Black);
 
         var crest = r.Height - 22;
-        Crest.Draw(g, new RectangleF(20, 11, crest, crest), true, "AC2:FK", "M");
+        Crest.DrawInsignia(g, new RectangleF(20, 11, crest, crest), true); // the MOD-AC2 insignia (0.4.59), as the icon
 
         var left = 20 + crest + 14;
         using var title = new Font("Segoe UI Semibold", 23F);

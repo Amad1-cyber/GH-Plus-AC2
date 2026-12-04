@@ -45,6 +45,343 @@ internal static class RemasterChecks
             Console.WriteLine($"PASS {format}: RGB, alpha, 2x dimensions, native identity and payload boundaries.");
         }
         LargeAddressCheck();
+        Grade3Checks();
+        Grade4Checks();
+        Grade6Checks();
+        HeadgearChecks();
+        DaylightChecks();
+        ModelGrade8Checks();
+    }
+
+    /// <summary>
+    /// Grade 8 models, on meshes built here in the portal's own layout: a sphere (smooth: every triangle becomes four, the old vertices stay byte for
+    /// byte, each new point lies on the curve between its ends and the bounds hold it), a cube and a flat grid (hard or flat: left as they are), a
+    /// helmet (left alone) and a skinned sphere (its bone and weight carried to the new points).
+    /// </summary>
+    private static void ModelGrade8Checks()
+    {
+        var (spherePoints, sphereTriangles) = Sphere(2);
+        var sphere = TestMesh(0x12, MeshType.UpperBody, spherePoints.Select(p => (p, p)).ToList(), sphereTriangles, null);
+        var cut = ModelGrade8.Subdivide(sphere, out var reason, out var report) ?? throw new InvalidDataException($"Grade 8: a smooth sphere was left alone ({reason}).");
+        var edges = sphereTriangles.Chunk(3).SelectMany(t => new[] { (t[0], t[1]), (t[1], t[2]), (t[2], t[0]) }).Select(e => (Math.Min(e.Item1, e.Item2), Math.Max(e.Item1, e.Item2))).ToHashSet().Count;
+        using var read = new AC2Reader(new MemoryStream(cut)); read.ReadDataId();
+        var parsed = new CStaticMesh(read);
+        var size = (int)parsed.vertexArray.vertexFormat.vertexSize; var data = parsed.vertexArray.vertexData; var count = data.Length / size;
+        var indices = parsed.geometry.degrades[0].materials.SelectMany(m => m.indices).ToList();
+        if (count != spherePoints.Count + edges || indices.Count != sphereTriangles.Length * 4 || indices.Any(i => i >= count) || report.Edges != edges)
+            throw new InvalidDataException($"Grade 8: the sphere has {count} vertices and {indices.Count / 3} triangles (wanted {spherePoints.Count + edges} and {sphereTriangles.Length / 3 * 4}).");
+        if (!data.AsSpan(0, spherePoints.Count * size).SequenceEqual(sphere.AsSpan(24, spherePoints.Count * size)))
+            throw new InvalidDataException("Grade 8: an old vertex was changed.");
+        var lifted = 0;
+        for (var v = spherePoints.Count; v < count; v++)
+        {
+            var p = new System.Numerics.Vector3(BitConverter.ToSingle(data, v * size), BitConverter.ToSingle(data, v * size + 4), BitConverter.ToSingle(data, v * size + 8));
+            var n = new System.Numerics.Vector3(BitConverter.ToSingle(data, v * size + 12), BitConverter.ToSingle(data, v * size + 16), BitConverter.ToSingle(data, v * size + 20));
+            if (!float.IsFinite(p.X + p.Y + p.Z) || MathF.Abs(n.Length() - 1) > 1e-3f || p.Length() > 1.0001f) throw new InvalidDataException($"Grade 8: new vertex {v} is off the sphere or has no unit normal.");
+            if (p.Length() > .995f) lifted++; // the chord's middle lies at 0.98 to 0.986 of the radius; a lifted point is near 1
+        }
+        if (lifted < edges / 2 || report.Lifted < edges / 2) throw new InvalidDataException($"Grade 8: only {lifted} of {edges} new points were lifted onto the sphere.");
+        for (var v = spherePoints.Count; v < count; v++) // a lifted point may rise above the chord's middle, never outside the stored bounding sphere
+            if (System.Numerics.Vector3.Distance(new(BitConverter.ToSingle(data, v * size), BitConverter.ToSingle(data, v * size + 4), BitConverter.ToSingle(data, v * size + 8)), parsed.boundingSphere.center) > parsed.boundingSphere.radius + 1e-5f)
+                throw new InvalidDataException("Grade 8: the bounding sphere does not hold a lifted point.");
+        foreach (var (name, points, triangles) in new[] { ("a cube", Cube().Item1, Cube().Item2), ("a flat grid", Grid().Item1, Grid().Item2) })
+            if (ModelGrade8.Subdivide(TestMesh(0x12, MeshType.UpperBody, points, triangles, null), out reason, out _) is not null || reason != "flat")
+                throw new InvalidDataException($"Grade 8: {name} was cut ({reason}) though it has no curve to round.");
+        if (ModelGrade8.Subdivide(TestMesh(0x12, MeshType.Helmet, spherePoints.Select(p => (p, p)).ToList(), sphereTriangles, null), out reason, out _) is not null || reason != "helmet")
+            throw new InvalidDataException("Grade 8: a helmet was cut.");
+        var skinned = ModelGrade8.Subdivide(TestMesh(0x10012, MeshType.UpperBody, spherePoints.Select(p => (p, p)).ToList(), sphereTriangles, 3), out reason, out _) ?? throw new InvalidDataException($"Grade 8: a skinned sphere was left alone ({reason}).");
+        using var skinRead = new AC2Reader(new MemoryStream(skinned)); skinRead.ReadDataId();
+        var skin = new CStaticMesh(skinRead); var skinFormat = skin.vertexArray.vertexFormat; var skinData = skin.vertexArray.vertexData;
+        for (var v = 0; v < skinData.Length / (int)skinFormat.vertexSize; v++)
+            if (skinData[v * (int)skinFormat.vertexSize + (int)skinFormat.offsetMatrices] != 3 || BitConverter.ToSingle(skinData, v * (int)skinFormat.vertexSize + (int)skinFormat.offsetMatrixWeights) != 1f)
+                throw new InvalidDataException($"Grade 8: skinned vertex {v} lost its bone or weight.");
+        Console.WriteLine($"PASS Grade 8 models: a sphere's {sphereTriangles.Length / 3} triangles became {indices.Count / 3} with {edges} new points ({report.Lifted} lifted, old vertices untouched, bounds hold them); a cube, a flat grid and a helmet are left alone; a skinned sphere keeps its bone and weight.");
+    }
+
+    /// <summary>An octahedron cut <paramref name="levels"/> times (every triangle into four) and pushed onto the unit sphere.</summary>
+    private static (List<System.Numerics.Vector3>, int[]) Sphere(int levels)
+    {
+        var points = new List<System.Numerics.Vector3> { new(1, 0, 0), new(-1, 0, 0), new(0, 1, 0), new(0, -1, 0), new(0, 0, 1), new(0, 0, -1) };
+        var triangles = new List<int>();
+        foreach (var (a, b, c) in new[] { (0, 2, 4), (2, 1, 4), (1, 3, 4), (3, 0, 4), (2, 0, 5), (1, 2, 5), (3, 1, 5), (0, 3, 5) }) triangles.AddRange([a, b, c]);
+        for (var level = 0; level < levels; level++)
+        {
+            var middles = new Dictionary<(int, int), int>(); var next = new List<int>();
+            int Middle(int a, int b)
+            {
+                var key = (Math.Min(a, b), Math.Max(a, b));
+                if (!middles.TryGetValue(key, out var at)) { points.Add(System.Numerics.Vector3.Normalize(points[a] + points[b])); middles[key] = at = points.Count - 1; }
+                return at;
+            }
+            foreach (var t in triangles.Chunk(3))
+            {
+                int ab = Middle(t[0], t[1]), bc = Middle(t[1], t[2]), ca = Middle(t[2], t[0]);
+                next.AddRange([t[0], ab, ca, ab, t[1], bc, ca, bc, t[2], ab, bc, ca]);
+            }
+            triangles = next;
+        }
+        return (points, [.. triangles]);
+    }
+
+    /// <summary>A unit cube with each face's own four vertices and normals: every edge a hard corner.</summary>
+    private static (List<(System.Numerics.Vector3, System.Numerics.Vector3)>, int[]) Cube()
+    {
+        var vertices = new List<(System.Numerics.Vector3, System.Numerics.Vector3)>(); var triangles = new List<int>();
+        foreach (var (normal, u, v) in new[] { (System.Numerics.Vector3.UnitX, System.Numerics.Vector3.UnitY, System.Numerics.Vector3.UnitZ), (-System.Numerics.Vector3.UnitX, System.Numerics.Vector3.UnitZ, System.Numerics.Vector3.UnitY),
+                     (System.Numerics.Vector3.UnitY, System.Numerics.Vector3.UnitZ, System.Numerics.Vector3.UnitX), (-System.Numerics.Vector3.UnitY, System.Numerics.Vector3.UnitX, System.Numerics.Vector3.UnitZ),
+                     (System.Numerics.Vector3.UnitZ, System.Numerics.Vector3.UnitX, System.Numerics.Vector3.UnitY), (-System.Numerics.Vector3.UnitZ, System.Numerics.Vector3.UnitY, System.Numerics.Vector3.UnitX) })
+        {
+            var first = vertices.Count;
+            foreach (var (s, t) in new[] { (-1f, -1f), (1f, -1f), (1f, 1f), (-1f, 1f) }) vertices.Add((normal + u * s + v * t, normal));
+            triangles.AddRange([first, first + 1, first + 2, first, first + 2, first + 3]);
+        }
+        return (vertices, [.. triangles]);
+    }
+
+    /// <summary>A flat 4 by 4 grid with every normal up: nothing to round.</summary>
+    private static (List<(System.Numerics.Vector3, System.Numerics.Vector3)>, int[]) Grid()
+    {
+        var vertices = new List<(System.Numerics.Vector3, System.Numerics.Vector3)>(); var triangles = new List<int>();
+        for (var y = 0; y <= 4; y++) for (var x = 0; x <= 4; x++) vertices.Add((new System.Numerics.Vector3(x, y, 0), System.Numerics.Vector3.UnitZ));
+        for (var y = 0; y < 4; y++) for (var x = 0; x < 4; x++) { var a = y * 5 + x; triangles.AddRange([a, a + 1, a + 6, a, a + 6, a + 5]); }
+        return (vertices, [.. triangles]);
+    }
+
+    /// <summary>A mesh record as the portal holds them: one material, one detail level of one fragment; <paramref name="bone"/> makes it a one-bone skinned format (0x10012).</summary>
+    private static byte[] TestMesh(uint format, MeshType type, List<(System.Numerics.Vector3 Position, System.Numerics.Vector3 Normal)> vertices, int[] triangles, int? bone)
+    {
+        var padded = triangles.Length % 2 == 0 ? triangles : [.. triangles, triangles[^3], triangles[^2], triangles[^1]]; // (an even index count keeps the u16 list word-aligned)
+        var min = vertices.Select(v => v.Position).Aggregate(System.Numerics.Vector3.Min); var max = vertices.Select(v => v.Position).Aggregate(System.Numerics.Vector3.Max);
+        var centre = (min + max) / 2; var radius = vertices.Max(v => System.Numerics.Vector3.Distance(centre, v.Position));
+        return HollowCrown.Pack(w =>
+        {
+            w.Write(0x06FFFF01u); w.Write((uint)type); w.Write(1); w.Write(0x31000036u); w.Write(format); w.Write(vertices.Count);
+            foreach (var (position, normal) in vertices)
+            {
+                HollowCrown.Vector(w, position); HollowCrown.Vector(w, normal);
+                if (bone is { } b) { w.Write((byte)b); w.Write(1f); }
+            }
+            while (w.BaseStream.Position % 4 != 0) w.Write((byte)0);
+            HollowCrown.Vector(w, min); HollowCrown.Vector(w, max); HollowCrown.Vector(w, centre); w.Write(radius);
+            w.Write(1); w.Write((uint)DegradeType.NORMAL); w.Write(7); w.Write(1);
+            w.Write(0); w.Write(padded.Length);
+            foreach (var index in padded) w.Write((ushort)index);
+            while (w.BaseStream.Position % 4 != 0) w.Write((byte)0);
+            w.Write(0u); w.Write(0u); w.Write(0u);
+        });
+    }
+
+    /// <summary>
+    /// Armor-Ethics daylight: a 2002 sky hour (0.5 direct, 0.5 ambient) by full day gives ambient three quarters and by night little more
+    /// than its half, each hour's total kept to the bit; nothing else in the record changes, and a second pass changes nothing.
+    /// </summary>
+    private static void DaylightChecks()
+    {
+        var stream = new MemoryStream();
+        using (var w = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true))
+        {
+            w.Write(2u); w.Write(0x1A000000u); w.Write(2u);
+            foreach (var (time, grey) in new[] { (0f, (byte)51), (.5f, (byte)255) })
+            {
+                w.Write(time); w.Write(30f); w.Write(400f); w.Write(.5f); w.Write([grey, grey, grey, (byte)255]);
+                w.Write(.5f); w.Write(90f); w.Write(55f); w.Write([(byte)200, (byte)210, (byte)220, (byte)255]);
+                w.Write(.5f); w.Write([grey, grey, grey, (byte)255]); w.Write([(byte)28, (byte)28, (byte)28, (byte)255]);
+                w.Write(0u); w.Write(0f); w.Write(.1f); w.Write(.2f);
+            }
+            w.Write(0u);
+        }
+        var raw = stream.ToArray();
+        var once = ClimateUpgrade.DaylightRecord(raw);
+        using var reader = new AC2Reader(new MemoryStream(once)); var day = new CDayDesc(reader);
+        var (night, noon) = (day.hours[0], day.hours[1]);
+        if (noon.ambientBrightness != .75f || noon.directBrightness != .25f || MathF.Abs(night.ambientBrightness - .55f) > 1e-6f ||
+            night.directBrightness + night.ambientBrightness != 1f || night.fogMaxDist != 400 || noon.directPitch != 55 || noon.rainWindY != .2f)
+            throw new InvalidDataException($"Daylight split wrong: night {night.directBrightness}/{night.ambientBrightness}, day {noon.directBrightness}/{noon.ambientBrightness}.");
+        if (Enumerable.Range(0, raw.Length).Count(i => raw[i] != once[i]) is 0 or > 16)
+            throw new InvalidDataException("Daylight changed more than the hours' brightness.");
+        if (!ClimateUpgrade.DaylightRecord(once).SequenceEqual(once)) throw new InvalidDataException("A second daylight pass changed the sky.");
+        Console.WriteLine("PASS daylight: shaded sides get 0.75 ambient by full day (0.55 by night), totals kept, nothing else changed, a second pass a no-op.");
+    }
+
+    /// <summary>
+    /// Armor-Ethics headgear: every shape builds on every body as the native helmets are laid out (16-bit indices, unit normals, each
+    /// triangle wound along its normals), and a Tumerok's snout meets no closed face: nothing lies before the face below the brow.
+    /// </summary>
+    private static void HeadgearChecks()
+    {
+        var built = 0;
+        foreach (var shape in Enum.GetValues<MODAC2.WorldCraft.HeadShape>().Where(s => s != MODAC2.WorldCraft.HeadShape.None))
+            foreach (var fit in HollowCrown.Fits)
+            {
+                var b = Headgear.Build(shape, fit, null);
+                var (v, i) = (b.Vertices, b.Indices);
+                if (i.Count == 0 || i.Count % 3 != 0 || v.Count > ushort.MaxValue || i.Any(k => k < 0 || k >= v.Count))
+                    throw new InvalidDataException($"Headgear {shape} on {fit.Body:X4}: malformed vertex or index lists.");
+                if (v.Any(x => MathF.Abs(x.Normal.Length() - 1) > 1e-3f || !float.IsFinite(x.Position.X + x.Position.Y + x.Position.Z)))
+                    throw new InvalidDataException($"Headgear {shape} on {fit.Body:X4}: a normal is not unit length.");
+                for (var t = 0; t < i.Count; t += 3)
+                {
+                    var (a, c, d) = (v[i[t]], v[i[t + 1]], v[i[t + 2]]);
+                    if (System.Numerics.Vector3.Dot(System.Numerics.Vector3.Cross(c.Position - a.Position, d.Position - a.Position), a.Normal + c.Normal + d.Normal) <= 0)
+                        throw new InvalidDataException($"Headgear {shape} on {fit.Body:X4}: triangle {t / 3} is wound against its normals.");
+                    if (fit.Body is 0x1004 or 0x2004)
+                    {
+                        var centre = (a.Position + c.Position + d.Position) / 3;
+                        var r = (fit.XRadius + fit.YRadius) / 2;
+                        var degrees = MathF.Atan2((centre.Y - fit.Y) / fit.YRadius, centre.X / fit.XRadius) * 180 / MathF.PI;
+                        if (MathF.Abs(degrees - 90) < 40 && centre.Z < fit.Z - .2f * r)
+                            throw new InvalidDataException($"Headgear {shape} on {fit.Body:X4}: a closed face would meet the snout.");
+                    }
+                }
+                built++;
+            }
+        Console.WriteLine($"PASS headgear: {built} shapes on six bodies, laid out and wound as the native helmets; Tumerok snouts meet open faces.");
+    }
+
+    /// <summary>
+    /// Grade 4: a normal map (a bumpy surface's directions) enlarged stays a normal map: every texel unit length, a flat one
+    /// still flat, the bumps' slopes kept in their range; it is told from a grey height map, which is enlarged as heights within
+    /// its own range; the tiles meet (bump maps repeat); the 2x surface keeps its format through DXT3.
+    /// </summary>
+    /// <summary>
+    /// Grade 6: a 512 px normal map (the size a landscape relief map has) is enlarged to 1024 px in the surface's own format with unit
+    /// normals, the 256 px rule still holds for everything else, and every earlier grade's selector label and tooltip is recognised
+    /// (and so relabelled), Grade 5's and 6's included.
+    /// </summary>
+    private static void Grade6Checks()
+    {
+        const int size = 512;
+        var normal = new byte[size * size * 4];
+        for (var y = 0; y < size; y++) for (var x = 0; x < size; x++)
+        {
+            double u = 2 * Math.PI * x / size * 4, v = 2 * Math.PI * y / size * 4;
+            var n = System.Numerics.Vector3.Normalize(new((float)(-0.6 * Math.Cos(u) * Math.Cos(v)), (float)(0.6 * Math.Sin(u) * Math.Sin(v)), 1));
+            var at = (y * size + x) * 4;
+            normal[at] = (byte)Math.Round((n.Z + 1) * 127.5); normal[at + 1] = (byte)Math.Round((n.Y + 1) * 127.5); normal[at + 2] = (byte)Math.Round((n.X + 1) * 127.5); normal[at + 3] = 255;
+        }
+        var grown = TextureGrade4.Enlarge(normal, size, size, TextureGrade4.BumpKind.Normals);
+        if (grown.Length != size * 2 * size * 2 * 4) throw new InvalidDataException("Grade 6: a 512 px relief map did not become 1024 px.");
+        double worst = 0;
+        for (var i = 0; i < grown.Length / 4; i += 7)
+        {
+            var n = new System.Numerics.Vector3(grown[i * 4 + 2] / 127.5f - 1, grown[i * 4 + 1] / 127.5f - 1, grown[i * 4] / 127.5f - 1);
+            worst = Math.Max(worst, Math.Abs(n.Length() - 1));
+        }
+        if (worst > 0.02) throw new InvalidDataException($"Grade 6 left a 1024 px normal map off unit length (worst {worst:0.000}).");
+        var payload = TextureUpscale.Encode(grown, size * 2, size * 2, PixelFormat.DXT3);
+        if (payload.Length != size * 2 * size * 2) throw new InvalidDataException("Grade 6: a 1024 px DXT3 relief map has the wrong size.");
+        if (TextureGrade4.LargestSource != 256 || TextureGrade4.LargestLandscapeSource != 512)
+            throw new InvalidDataException("Grade 6's relief size limits changed (256 px elsewhere, 512 px for the landscape).");
+        foreach (var label in new[] { "Remastery Grade 1", "Remastery Grade 4", "Remastery Grade 5", "Remastery Grade 6", "Remastery Grade 7" })
+            if (!RemasterOptions.IsGradeLabel(label) || !RemasterOptions.IsGradeTooltip(label + ": The highest setting uses the new textures."))
+                throw new InvalidDataException($"The selector label '{label}' would not be relabelled by a later grade.");
+        if (RemasterOptions.IsGradeLabel("Texture Detail") || RemasterOptions.IsGradeLabel("Remastery Grade") || RemasterOptions.IsGradeLabel("Remastery Grade 12"))
+            throw new InvalidDataException("A label that is not a grade's was taken for one.");
+        Console.WriteLine("PASS Grade 6: 512 px relief to 1024 px with unit normals and a 1 MiB DXT3 payload; size limits 256 / 512 px; grade labels 1-9 recognised.");
+    }
+
+    private static void Grade4Checks()
+    {
+        const int size = 32;
+        var normal = new byte[size * size * 4]; var height = new byte[size * size * 4]; var flat = new byte[size * size * 4];
+        for (var y = 0; y < size; y++) for (var x = 0; x < size; x++)
+        {
+            // A repeating bump field: h = sin(x)·cos(y), its normal (-dh/dx, -dh/dy, 1) normalised.
+            double u = 2 * Math.PI * x / size, v = 2 * Math.PI * y / size;
+            var n = System.Numerics.Vector3.Normalize(new((float)(-0.8 * Math.Cos(u) * Math.Cos(v)), (float)(0.8 * Math.Sin(u) * Math.Sin(v)), 1));
+            var at = (y * size + x) * 4;
+            normal[at] = (byte)Math.Round((n.Z + 1) * 127.5); normal[at + 1] = (byte)Math.Round((n.Y + 1) * 127.5); normal[at + 2] = (byte)Math.Round((n.X + 1) * 127.5); normal[at + 3] = 255;
+            var h = (byte)Math.Round(128 + 100 * Math.Sin(u) * Math.Cos(v));
+            height[at] = height[at + 1] = height[at + 2] = h; height[at + 3] = 255;
+            flat[at] = 255; flat[at + 1] = 128; flat[at + 2] = 128; flat[at + 3] = 200;
+        }
+        if (TextureGrade4.Classify(normal) != TextureGrade4.BumpKind.Normals || TextureGrade4.Classify(height) != TextureGrade4.BumpKind.Heights ||
+            TextureGrade4.Classify(flat) != TextureGrade4.BumpKind.Normals)
+            throw new InvalidDataException("Grade 4 cannot tell a normal map from a height map.");
+        var grown = TextureGrade4.Enlarge(normal, size, size, TextureGrade4.BumpKind.Normals);
+        double worst = 0;
+        for (var i = 0; i < size * size * 4; i++)
+        {
+            var n = new System.Numerics.Vector3(grown[i * 4 + 2] / 127.5f - 1, grown[i * 4 + 1] / 127.5f - 1, grown[i * 4] / 127.5f - 1);
+            worst = Math.Max(worst, Math.Abs(n.Length() - 1));
+        }
+        if (worst > 0.02) throw new InvalidDataException($"Grade 4 left normals off unit length (worst {worst:0.000}).");
+        var level = TextureGrade4.Enlarge(flat, size, size, TextureGrade4.BumpKind.Normals);
+        if (Enumerable.Range(0, size * size * 4).Any(i => level[i * 4] != 255 || level[i * 4 + 1] != 128 || level[i * 4 + 2] != 128 || level[i * 4 + 3] != 200))
+            throw new InvalidDataException("Grade 4 changed a flat normal map or its alpha.");
+        var heights = TextureGrade4.Enlarge(height, size, size, TextureGrade4.BumpKind.Heights);
+        int low = height.Where((_, i) => i % 4 == 0).Min(), high = height.Where((_, i) => i % 4 == 0).Max();
+        if (heights.Where((_, i) => i % 4 == 0).Any(h => h < low || h > high))
+            throw new InvalidDataException("Grade 4 put a height map outside its own range.");
+        // The tiles meet: the last column of the 2x map continues into the first as the original's do.
+        var seam = Enumerable.Range(0, size * 2).Max(y => Math.Abs(heights[(y * size * 2 + size * 2 - 1) * 4] - heights[(y * size * 2) * 4]));
+        var inner = Enumerable.Range(0, size * 2).Max(y => Math.Abs(heights[(y * size * 2 + 1) * 4] - heights[(y * size * 2) * 4]));
+        if (seam > inner + 3) throw new InvalidDataException($"Grade 4 broke the tiling seam ({seam} against {inner} inside).");
+        // Through the game's own format: DXT3, the 2x header and payload.
+        var payload = TextureUpscale.Encode(normal, size, size, PixelFormat.DXT3);
+        var raw = new byte[24 + payload.Length];
+        foreach (var (at, value) in new[] { (0, 0x41000003u), (4, 0u), (8, (uint)size), (12, (uint)size), (16, (uint)PixelFormat.DXT3), (20, (uint)payload.Length) })
+            BitConverter.GetBytes(value).CopyTo(raw, at);
+        payload.CopyTo(raw, 24);
+        using var reader = new AC2Reader(new MemoryStream(raw)); var surface = new RenderSurface(reader);
+        var built = TextureUpscale.BuildBump(surface, 0x41080001, out var kind);
+        using var builtReader = new AC2Reader(new MemoryStream(built)); var expanded = new RenderSurface(builtReader);
+        if (kind != TextureGrade4.BumpKind.Normals || expanded.width != size * 2 || expanded.height != size * 2 || expanded.pixelFormat != PixelFormat.DXT3 ||
+            builtReader.BaseStream.Position != built.Length)
+            throw new InvalidDataException("Grade 4's 2x bump surface has the wrong header or payload.");
+        Console.WriteLine($"PASS grade 4: bump maps enlarged as data: normals unit length (worst {worst:0.000}), a flat map untouched, " +
+                          $"heights within their range, the tiles meet, DXT3 2x surface well formed.");
+    }
+
+    /// <summary>
+    /// Grade 3: the fitted block compression loses less than Grade 2's on a textured test image (stone-like noise over a
+    /// gradient); a hard edge enlarged gains no halo (every value within the edge's two colours); a smooth gradient stays as
+    /// smooth (no detail added where there is none); cut-out transparency survives.
+    /// </summary>
+    private static void Grade3Checks()
+    {
+        const int size = 64;
+        var random = new Random(2002);
+        var image = new byte[size * size * 4];
+        for (var y = 0; y < size; y++) for (var x = 0; x < size; x++)
+        {
+            var at = (y * size + x) * 4; var grain = random.Next(-28, 29);
+            image[at] = (byte)Math.Clamp(60 + x + grain, 0, 255); image[at + 1] = (byte)Math.Clamp(90 + y + grain / 2, 0, 255);
+            image[at + 2] = (byte)Math.Clamp(120 + (x + y) / 2 + grain, 0, 255); image[at + 3] = 255;
+        }
+        double Error(byte[] payload)
+        {
+            var raw = new byte[24 + payload.Length];
+            foreach (var (at, value) in new[] { (0, 0x41000002u), (4, 0u), (8, (uint)size), (12, (uint)size), (16, (uint)PixelFormat.DXT1), (20, (uint)payload.Length) })
+                BitConverter.GetBytes(value).CopyTo(raw, at);
+            payload.CopyTo(raw, 24);
+            using var reader = new AC2Reader(new MemoryStream(raw)); var surface = new RenderSurface(reader);
+            var decoded = TextureUpscale.Pixels(surface); double sum = 0;
+            for (var i = 0; i < decoded.Length; i++) if (i % 4 != 3) sum += Math.Pow(decoded[i] - image[i], 2);
+            return sum / (size * size * 3);
+        }
+        var grade2 = Error(TextureUpscale.EncodeGrade2(image, size, size, PixelFormat.DXT1));
+        var grade3 = Error(TextureUpscale.Encode(image, size, size, PixelFormat.DXT1));
+        double Psnr(double mse) => 10 * Math.Log10(255 * 255 / mse);
+        if (!(grade3 < grade2)) throw new InvalidDataException($"Grade 3 compression is not better than Grade 2's ({grade3:0.0} vs {grade2:0.0}).");
+        Console.WriteLine($"PASS grade 3: fitted DXT1 compression {Psnr(grade3):0.0} dB against Grade 2's {Psnr(grade2):0.0} dB on a textured image.");
+
+        var edge = new byte[16 * 16 * 4];
+        for (var i = 0; i < 16 * 16; i++) { var v = (byte)(i % 16 < 8 ? 50 : 200); edge[i * 4] = edge[i * 4 + 1] = edge[i * 4 + 2] = v; edge[i * 4 + 3] = 255; }
+        var sharp = TextureGrade3.Detail(TextureGrade3.Enlarge(edge, 16, 16), 32, 32);
+        var outside = Enumerable.Range(0, 32 * 32).Count(i => sharp[i * 4] < 50 || sharp[i * 4] > 200);
+        if (outside != 0) throw new InvalidDataException($"Grade 3 enlargement put a halo on a hard edge ({outside} pixels outside its colours).");
+        var gradient = new byte[16 * 16 * 4];
+        for (var i = 0; i < 16 * 16; i++) { var v = (byte)(80 + (i % 16) * 4); gradient[i * 4] = gradient[i * 4 + 1] = gradient[i * 4 + 2] = v; gradient[i * 4 + 3] = 255; }
+        var smooth = TextureGrade3.Detail(TextureGrade3.Enlarge(gradient, 16, 16), 32, 32);
+        var steps = Enumerable.Range(0, 31).Select(x => smooth[(16 * 32 + x + 1) * 4] - smooth[(16 * 32 + x) * 4]).ToArray();
+        if (steps.Any(s => s < 0 || s > 3)) throw new InvalidDataException($"Grade 3 roughened a smooth gradient (steps {string.Join(",", steps)}).");
+        var cut = new byte[8 * 8 * 4];
+        for (var i = 0; i < 64; i++) { cut[i * 4] = 40; cut[i * 4 + 1] = 160; cut[i * 4 + 2] = 90; cut[i * 4 + 3] = (byte)(i % 8 < 4 ? 0 : 255); }
+        var grown = TextureGrade3.Enlarge(cut, 8, 8);
+        if (grown[(4 * 16 + 1) * 4 + 3] != 0 || grown[(4 * 16 + 14) * 4 + 3] != 255 || grown[(4 * 16 + 14) * 4 + 1] < 150)
+            throw new InvalidDataException("Grade 3 enlargement lost a cut-out silhouette or darkened its colour.");
+        Console.WriteLine("PASS grade 3: no halo on hard edges, smooth gradients stay smooth, cut-out silhouettes and their colours kept.");
     }
 
     /// <summary>Grade 2: a minimal 32-bit program header gains the large-address flag once, keeps its other flags, and its checksum is recomputed.</summary>

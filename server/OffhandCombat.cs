@@ -28,10 +28,16 @@ internal sealed partial class GameServer
     {
         if (actor.Health == 0 || !OffhandHits(client, character, actor.Id,
             () => CombatRules.PlayerHits(character, actor), out var full)) return;
-        var damage = Math.Min(actor.Health, full);
+        // The strike on Kingsland's curve at the striker's level, in whole points off the creature (KingslandScale).
+        var dealt = WeaponBlow(character, full, OffhandWeapon(character)) * CreatureVulnerabilityFactor(actor.Effects);
+        var (extra, element) = ElementalShare(character, OffhandWeapon(character), dealt); // an elemental squire sword's share (0.4.77)
+        dealt += extra;
+        var damage = KingslandScale.Points(actor.Health, dealt);
+        var elemental = extra > 0 ? Math.Min(KingslandScale.Points(uint.MaxValue, extra), damage) : 0;
         actor.Health -= damage; RecordDamage(actor, character, damage);
-        ShowCreatureDamage(actor, character.Id, -(int)damage); SendCreatureHealth(actor);
-        client.Send(Script2002.Chat($"Your off-hand weapon hits {actor.Name} for {damage} damage.", 2));
+        ShowCreatureDamage(actor, character.Id, -KingslandScale.Floating(damage)); if (damage > 0) SendCreatureHealth(actor);
+        client.Send(Script2002.Chat($"Your off-hand weapon hits {actor.Name} for {KingslandScale.Shown(damage)} damage" +
+            (elemental > 0 ? $" ({KingslandScale.Shown(elemental)} {MODAC2.WorldCraft.ArmouryCatalog.Describe(element)})." : "."), 2));
         if (actor.Health == 0) DefeatCreature(client, character, actor);
     }
 
@@ -41,13 +47,14 @@ internal sealed partial class GameServer
     {
         if (victim.Playing is not { } foe || foe.Health <= healthFloor ||
             !OffhandHits(client, character, foe.Id, () => CombatRules.PlayerHitsPlayer(character, foe), out var full)) return;
-        var blow = Math.Min(foe.Health - healthFloor, ArmourRule.Reduce(full, ArmourOf(foe)));
+        var dealt = WeaponBlow(character, ArmourRule.Reduce(full, ArmourOf(foe)), OffhandWeapon(character));
+        var blow = KingslandScale.Points(foe.Health - healthFloor, dealt);
         foe.Health -= blow;
-        ShowPlayerDamage(victim, character.Id, -(int)blow);
+        ShowPlayerDamage(victim, character.Id, -KingslandScale.Floating(blow));
         Script2002.SendVitals(victim, foe);
         client.Send(Script2002.Selection(foe.Id, foe.Health, foe.HealthCap, foe.Vigor, foe.VigorCap));
-        client.Send(Script2002.Chat($"Your off-hand weapon hits {foe.Name} for {blow} damage.", 2));
-        victim.Send(Script2002.Chat($"{character.Name}'s off-hand weapon hits you for {blow} damage.", 2));
+        client.Send(Script2002.Chat($"Your off-hand weapon hits {foe.Name} for {KingslandScale.Shown(blow)} damage.", 2));
+        victim.Send(Script2002.Chat($"{character.Name}'s off-hand weapon hits you for {KingslandScale.Shown(blow)} damage.", 2));
         _positionsChanged = true;
     }
 }

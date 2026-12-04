@@ -77,3 +77,34 @@ internal sealed class NpcClasses
         return $"its class {name} is not an NPC class";
     }
 }
+
+/// <summary>
+/// The audit of every kind of object the server places (1 December 2026, the +0x3F72D crash beside the communal forges): the game's
+/// script engine calls methods of an object's script class as soon as it stands in view, and an object whose class the script library
+/// does not have (the 2002 data's "Test Forge", entity 0x4700132C, names class 0xDB, which is not in the library) crashes it, as the
+/// NPC classes of 0.4.20 did. This lists the entities in the world whose record is in the 2002 data but names no class, a class the
+/// library lacks, or one with no functions. An entity that is not in the 2002 data at all is another matter (the game asks for its
+/// record) and is not listed here.
+/// </summary>
+internal static class ScriptClassAudit
+{
+    /// <summary>The entities (of those given) the game's script library cannot run, each with the reason.</summary>
+    public static List<(uint Entity, string Why)> Unrunnable(DatReader portal, IEnumerable<uint> entities)
+    {
+        using var reader = portal.getFileReader(new DataId(0x56000005));
+        var lib = new WLib(reader, SectionType.VTable);
+        var vt = lib.byteStream.vTable;
+        var names = new Dictionary<uint, string>();
+        foreach (var (name, type) in vt.packageNameToType) names.TryAdd((uint)type, name);
+        var result = new List<(uint, string)>();
+        foreach (var entity in entities.Distinct().OrderBy(e => e))
+        {
+            if (!portal.contains(new DataId(entity))) continue; // not in the 2002 data: the game asks for its record
+            var package = NpcClasses.ClassOf(portal, entity);
+            if (package == 0) { result.Add((entity, "its record names no script class")); continue; }
+            if (!names.TryGetValue(package, out var name)) { result.Add((entity, $"its class 0x{package:X} is not in the script library")); continue; }
+            if (package >= vt.funcMapper.Count || vt.funcMapper[(int)package].Count == 0) result.Add((entity, $"its class {name} has no functions"));
+        }
+        return result;
+    }
+}

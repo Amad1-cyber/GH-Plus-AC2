@@ -31,6 +31,6 @@ internal sealed partial class GameServer
     private static void GiveUp(WorldActor actor, float elapsed)
     {
         actor.Attacker = 0; actor.NextAggroCheck = elapsed + 3;
-        actor.FleeUntil = 0; actor.LostSince = 0; actor.LastSeenAt = null;
+        actor.FleeUntil = 0; actor.LostSince = 0; actor.LastSeenAt = null; actor.Chase = new();
     }
 }

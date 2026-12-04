@@ -49,13 +49,13 @@ internal static class KinLootScenario
         var at = Wire.PositionsOf(c.Inbox, id.id).LastOrDefault();
         c.Collect(1.5);
         var shown = c.Transcript.Where(m => m.Length > 80 && BitConverter.ToUInt32(m, 0) == Wire.CreateObject && BitConverter.ToUInt64(m, 4) >> 48 == 0x8140)
-            .Select(m => (Id: BitConverter.ToUInt64(m, 4), Cell: BitConverter.ToUInt32(m, 32), X: BitConverter.ToSingle(m, 36), Y: BitConverter.ToSingle(m, 40)))
+            .Select(Wire.Description).OfType<Wire.Described>().Select(d => (Id: d.Id, Cell: d.Cell, X: d.X, Y: d.Y))
             .Where(o => o.Cell >> 16 == at.Cell >> 16).OrderBy(o => (o.X - at.X) * (o.X - at.X) + (o.Y - at.Y) * (o.Y - at.Y)).ToList();
         ulong target = 0;
         foreach (var candidate in shown.Take(6))
         {
             c.Drain(); c.Script(Wire.SelectRequest, Wire.Identity(candidate.Id));
-            if (c.WaitFor(() => Wire.Selections(c.Inbox).Any(s => s.Id == candidate.Id && s.Health > 0 && s.Maximum is >= 20 and <= 60), 1)) { target = candidate.Id; break; }
+            if (c.WaitFor(() => Wire.Selections(c.Inbox).Any(s => s.Id == candidate.Id && s.Health > 0 && s.Maximum is >= 2 and <= 7 /* the game's 20 to 60 on Kingsland's curve */), 1)) { target = candidate.Id; break; }
         }
         Check(target != 0, "the creature beside the character can be selected");
         if (target != 0)

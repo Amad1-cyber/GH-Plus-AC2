@@ -5,12 +5,18 @@
 $dist = Join-Path (Split-Path -Parent $PSScriptRoot) 'dist'
 if (-not (Test-Path $dist)) { return }
 
+# The standalone Server Tool has its own build and is not replaced by build.cmd.
+$serverTool = (Join-Path $dist 'server-tool') + [IO.Path]::DirectorySeparatorChar
+$files = Get-ChildItem $dist -Recurse -File -ErrorAction SilentlyContinue | Where-Object {
+    -not $_.FullName.StartsWith($serverTool, [StringComparison]::OrdinalIgnoreCase)
+}
+
 # Earlier leftovers that are no longer in use.
-Get-ChildItem $dist -Recurse -File -Filter '*.old' -ErrorAction SilentlyContinue | ForEach-Object {
+$files | Where-Object Extension -eq '.old' | ForEach-Object {
     try { Remove-Item $_.FullName -Force -ErrorAction Stop } catch { }
 }
 
-foreach ($file in Get-ChildItem $dist -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.exe', '.dll' }) {
+foreach ($file in $files | Where-Object { $_.Extension -in '.exe', '.dll' }) {
     try {
         $stream = [IO.File]::Open($file.FullName, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
         $stream.Close()

@@ -8,19 +8,88 @@ internal sealed partial class GameServer
     private void QueryAllegiance(Connection client, byte[] arguments)
     {
         if (arguments.Length != 12 || BitConverter.ToUInt32(arguments) != 2)
-        { client.Send(Script2002.Chat("The allegiance request could not be read.")); return; }
+        {
+            client.Send(Script2002.Chat("The allegiance request could not be read."));
+            ShowAllegianceProfile(client, 0);
+            return;
+        }
         var target = BitConverter.ToUInt64(arguments, 4);
-        if (target != 0 && target != client.Playing!.Id && !_clients.Values.Any(c =>
-                c.Playing?.Id == target && c.SceneReady && client.Visible.Contains(target)))
-        { client.Send(Script2002.Chat("That character is not available.")); return; }
-        // No character can join an allegiance yet. Only report the verified constructor-default, unaffiliated state.
-        client.Send(Social2002.Unaffiliated());
+        var member = ShowAllegianceProfile(client, target);
+        if (target != 0 && target != member.Id)
+            client.Send(Script2002.Chat("That character is not available. Showing your allegiance."));
+    }
+
+    private SavedCharacter AllegianceProfileMember(Connection client, ulong target)
+    {
+        var viewer = client.Playing!;
+        if (target == 0 || target == viewer.Id || CharacterById(target) is not { } member) return viewer;
+        if (MonarchOf(viewer).Id == MonarchOf(member).Id || IsAllegianceOnline(member) && client.Visible.Contains(target)) return member;
+        return viewer;
+    }
+
+    private bool IsAllegianceOnline(SavedCharacter member) =>
+        _clients.Values.Any(client => client.Playing == member && client.AnnouncedToFriends);
+
+    private SavedCharacter ShowAllegianceProfile(Connection client, ulong target)
+    {
+        var member = AllegianceProfileMember(client, target);
+        client.AllegianceProfileTarget = member == client.Playing ? 0 : member.Id;
+        SendAllegianceProfile(client, member);
+        return member;
+    }
+
+    private void SendAllegianceProfile(Connection client, SavedCharacter member)
+    {
+        var patron = CharacterById(member.Patron);
+        var vassals = _characters.All.Where(c => c.Patron == member.Id)
+            .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+        client.Send(patron is null && vassals.Length == 0
+            ? Social2002.Unaffiliated()
+            : Social2002.Allegiance(member, patron, MonarchOf(member), vassals, IsAllegianceOnline));
+    }
+
+    private void RefreshAllegiancePanels(ulong monarch, ulong formerVassal = 0)
+    {
+        foreach (var client in _clients.Values)
+        {
+            if (!client.SceneReady || client.Playing is not { } member) continue;
+            var root = MonarchOf(member).Id;
+            var selected = CharacterById(client.AllegianceProfileTarget);
+            var selectedRoot = selected is null ? 0 : MonarchOf(selected).Id;
+            if (root == monarch || (formerVassal != 0 && root == formerVassal) ||
+                selectedRoot == monarch || (formerVassal != 0 && selectedRoot == formerVassal))
+                ShowAllegianceProfile(client, client.AllegianceProfileTarget);
+        }
+    }
+
+    private void AnnounceAllegiancePresence(SavedCharacter member)
+    {
+        var monarch = MonarchOf(member);
+        if (monarch != member || _characters.All.Any(c => c.Patron == member.Id))
+            RefreshAllegiancePanels(monarch.Id);
+    }
+
+    private void RefreshAllegianceExperience(SavedCharacter vassal, SavedCharacter patron)
+    {
+        foreach (var client in _clients.Values)
+        {
+            if (!client.SceneReady || client.Playing is null) continue;
+            var member = CharacterById(client.AllegianceProfileTarget) ?? client.Playing;
+            if (member == patron || member == vassal || member.Patron == vassal.Id)
+                ShowAllegianceProfile(client, client.AllegianceProfileTarget);
+        }
     }
 
     private void CreateFellowship(Connection client, byte[] arguments)
     {
         if (!Social2002.TryReadCreate(arguments, out var name, out var social))
         { client.Send(Script2002.Chat("Use a fellowship name of 1 to 32 letters, digits, spaces, apostrophes or hyphens.")); return; }
+        StartFellowship(client, name, social);
+    }
+
+    /// <summary>A fellowship founded by this player (the Fellowship panel's create; a development world's @fcreate NAME).</summary>
+    private void StartFellowship(Connection client, string name, bool social)
+    {
         if (client.Fellowship is { } existing)
         {
             client.Send(Social2002.Fellowship(existing));
@@ -64,6 +133,45 @@ internal static class Social2002
         return Script2002.Native(type, Enumerable.Range(0, bytes.Length / 4).Select(i => BitConverter.ToUInt32(bytes, i * 4)).ToArray());
     }
 
+    internal static RawMessage Allegiance(SavedCharacter member, SavedCharacter? patron, SavedCharacter monarch,
+        IReadOnlyList<SavedCharacter> vassals, Func<SavedCharacter, bool> isOnline)
+    {
+        string Label(SavedCharacter character) => isOnline(character) ? character.Name : $"Offline: {character.Name}";
+        return Profile((member, Label(member)), patron is null ? null : (patron, Label(patron)), monarch,
+            vassals.Select(vassal => (vassal, Label(vassal))).ToArray());
+    }
+
+    private static RawMessage Profile((SavedCharacter Character, string Label) member, (SavedCharacter Character, string Label)? patron,
+        SavedCharacter? monarch, IReadOnlyList<(SavedCharacter Character, string Label)> vassals)
+    {
+        var rows = new List<Script2002.Heap>();
+        var memberRef = AddRow(member.Character, member.Label);
+        var vassalList = new uint[vassals.Count + 1];
+        vassalList[0] = (uint)vassals.Count;
+        for (var i = 0; i < vassals.Count; i++) vassalList[i + 1] = AddRow(vassals[i].Character, vassals[i].Label);
+
+        // The 2002 profile adaptor reads patron, monarch, member, the vassal list and its count.
+        var patronRef = patron is { } parent ? AddRow(parent.Character, parent.Label) : Script2002.Null;
+        // The client uses the monarch's name in the title as well as in the roster.
+        var monarchRef = monarch is null ? Script2002.Null : monarch == member.Character && member.Label == monarch.Name ? memberRef
+            : monarch == patron?.Character && patron?.Label == monarch.Name ? patronRef : AddRow(monarch, monarch.Name);
+        var profile = Script2002.Object(0x1B5, Script2002.Ref(patronRef), Script2002.Ref(monarchRef),
+            Script2002.Ref(memberRef), Script2002.Ref(2), Script2002.Int((uint)vassals.Count));
+        var list = Script2002.Native(0x65, vassalList);
+        return Script2002.Call(0x8203002E, Script2002.Build(writer => Script2002.Graph(writer, [profile, list, .. rows])));
+
+        uint AddRow(SavedCharacter character, string label)
+        {
+            var row = (uint)rows.Count + 3; // Heap references are one-based. The profile and list come first.
+            var passed = monarch is null ? 0 : (uint)Math.Min(uint.MaxValue, character.AllegianceExperiencePassed);
+            rows.Add(Script2002.Object(0x1B1, Script2002.Int(passed), Script2002.Int((uint)character.Sex),
+                Script2002.Int((uint)character.Species), Script2002.Int(0),
+                ((uint)character.Id, 0x82), ((uint)(character.Id >> 32), 0xCD), Script2002.Int(1), Script2002.Ref(row + 1)));
+            rows.Add(NativeText(0x6A, writer => new StringInfo(label).write(writer)));
+            return row;
+        }
+    }
+
     /// <summary>
     /// The fellowship as the 2002 panel reads it: the Fellowship object, its LRHash of members (character identity → the
     /// member's Fellow object), then for each member its Fellow, FellowVitals and name, then the fellowship's name. With one
@@ -97,6 +205,19 @@ internal static class Social2002
         objects.Add(NativeText(0x76, data => data.Write(group.Name, Encoding.Unicode)));
         return Script2002.Call(0x820C002B, Script2002.Build(w => Script2002.Graph(w, objects.ToArray())));
     }
+
+    /// <summary>
+    /// The game's own invitation to a fellowship (2 December 2026, your "the fellowship and other UI icons were not actively working ... on the other
+    /// laptop"): the Accept and Decline dialog of the game's Fellowship window (RequestRecruitment, 0x820C002E), in place of only a line in the
+    /// chat telling the invited player to type @accept. The arguments are AC2RE's RequestRecruitmentCEvt: the fellowship's name, the leader's
+    /// name (both native text) and the leader's identity.
+    /// </summary>
+    internal static RawMessage RequestRecruitment(string fellowship, string leader, ulong leaderId) =>
+        Script2002.Call(0x820C002E, Script2002.Build(w => { Script2002.Text(w, fellowship); Script2002.Text(w, leader); Script2002.Identity(w, leaderId); }));
+
+    /// <summary>The invitation is over (answered, or run out): the dialog goes (ExpireRecruitment, 0x820C0031, the leader's identity).</summary>
+    internal static RawMessage ExpireRecruitment(ulong leaderId) =>
+        Script2002.Call(0x820C0031, Script2002.Build(w => Script2002.Identity(w, leaderId)));
 
     internal static bool TryReadCreate(byte[] arguments, out string name, out bool social)
     {

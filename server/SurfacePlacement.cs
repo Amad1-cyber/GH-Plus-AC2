@@ -29,6 +29,16 @@ internal sealed class SurfacePlacement
                 .MinBy(p => Vector2.DistanceSquared(target, new(p.X, p.Y)));
         }
 
+        /// <summary>The polygon's height over a point whichever way it faces (null when the point is not over it).</summary>
+        public float? PlaneAt(float x, float y)
+        {
+            var determinant = (B.Y - C.Y) * (A.X - C.X) + (C.X - B.X) * (A.Y - C.Y);
+            if (MathF.Abs(determinant) < 0.000001f) return null;
+            var a = ((B.Y - C.Y) * (x - C.X) + (C.X - B.X) * (y - C.Y)) / determinant;
+            var b = ((C.Y - A.Y) * (x - C.X) + (A.X - C.X) * (y - C.Y)) / determinant;
+            return a >= -0.0001f && b >= -0.0001f && a + b <= 1.0001f ? a * A.Z + b * B.Z + (1 - a - b) * C.Z : null;
+        }
+
         public float? Height(float x, float y)
         {
             var normal = Vector3.Cross(B - A, C - A);
@@ -46,9 +56,28 @@ internal sealed class SurfacePlacement
     private readonly TerrainGround _terrain;
     private readonly Dictionary<uint, uint[]> _roomIds;
     private readonly Dictionary<uint, Triangle[]> _rooms = new();
+    /// <summary>How many of a room's polygons come from its mesh (the rest are its static objects'), for the room floors.</summary>
+    private readonly Dictionary<uint, int> _meshCounts = new();
     private readonly Dictionary<uint, Triangle[]?> _meshes = new();
     private readonly Dictionary<uint, Triangle[]> _models = new();
     private readonly Dictionary<uint, Triangle[]> _land = new();
+    private readonly Dictionary<uint, Vector3[][]> _meshDoorways = new();
+    private readonly Dictionary<uint, Vector3[][]> _roomDoorways = new();
+    private readonly Dictionary<(uint, uint), Passage?> _doorways = new();
+
+    /// <summary>
+    /// A way from one room into the next: the portal polygon both rooms have there (a wall's opening, or an opening in a floor
+    /// or ceiling where stairs go through), where one stands on the first room's floor to go through it (<see cref="Approach"/>)
+    /// and where one then stands on the next room's floor (<see cref="Through"/>), each the floor point nearest the portal
+    /// within <see cref="SillReach"/> of its sill.
+    /// </summary>
+    internal readonly record struct Passage(Vector3 Middle, float Sill, Vector3 Approach, Vector3 Through);
+
+    /// <summary>How far (m) above or below a portal's sill a floor still leads through it.</summary>
+    internal const float SillReach = 1.5f;
+
+    /// <summary>A room's portal polygons in its landblock's frame (for checks).</summary>
+    internal Vector3[][] RoomDoorways(uint cell) { Room(cell); return _roomDoorways.GetValueOrDefault(cell, []); }
     private bool _frozen;
     public int DecodedMeshes => _meshes.Values.Count(m => m is not null);
     public int UnsupportedMeshes => _meshes.Values.Count(m => m is null);
@@ -61,11 +90,20 @@ internal sealed class SurfacePlacement
             .ToDictionary(g => g.Key, g => g.ToArray());
     }
 
+    /// <summary>The landblocks that have rooms in the installed data (for the dungeon diagnostics).</summary>
+    internal IEnumerable<uint> DungeonLandblocks() => _roomIds.Keys;
+
+    /// <summary>How many rooms a landblock has (for the dungeon diagnostics).</summary>
+    internal int RoomCount(uint landblock) => _roomIds.GetValueOrDefault(landblock)?.Length ?? 0;
+
     /// <summary>Whether this indoor cell is one of the world's rooms (still answered after <see cref="Freeze"/>).</summary>
     public bool IsRoom(uint cell) => _roomIds.TryGetValue(cell >> 16, out var ids) && Array.IndexOf(ids, cell) >= 0;
 
     /// <summary>The collision polygons of a landblock's models as read at start-up (for checks).</summary>
     internal Triangle[] LandTriangles(uint block) => _land.GetValueOrDefault(block) ?? [];
+
+    /// <summary>The collision polygons in a room's landblock frame (for checks).</summary>
+    internal Triangle[] RoomTriangles(uint cell) => Room(cell);
 
     /// <summary>About eye height above a placement, for <see cref="OutdoorSight"/>.</summary>
     internal const float EyeHeight = 1.4f;
@@ -88,17 +126,74 @@ internal sealed class SurfacePlacement
                 if (!_land.TryGetValue((uint)(bx << 8 | by), out var triangles) || triangles.Length == 0) continue;
                 // Into this landblock's own frame.
                 var shift = new Vector3((bx - fx) * OutdoorGrid.Block, (by - fy) * OutdoorGrid.Block, 0);
-                var p = start - shift; var q = end - shift;
-                var low = Vector3.Min(p, q); var high = Vector3.Max(p, q);
-                foreach (var t in triangles)
-                {
-                    if (MathF.Max(t.A.X, MathF.Max(t.B.X, t.C.X)) < low.X || MathF.Min(t.A.X, MathF.Min(t.B.X, t.C.X)) > high.X ||
-                        MathF.Max(t.A.Y, MathF.Max(t.B.Y, t.C.Y)) < low.Y || MathF.Min(t.A.Y, MathF.Min(t.B.Y, t.C.Y)) > high.Y ||
-                        MathF.Max(t.A.Z, MathF.Max(t.B.Z, t.C.Z)) < low.Z || MathF.Min(t.A.Z, MathF.Min(t.B.Z, t.C.Z)) > high.Z) continue;
-                    if (Crosses(t, p, q)) return false;
-                }
+                if (Obstructed(triangles, start - shift, end - shift)) return false;
             }
         return true;
+    }
+
+    /// <summary>
+    /// The way between two rooms of a dungeon: each room's mesh has a portal polygon there, so the two rooms' polygons meet
+    /// (their middles within a metre). Null when the rooms have no such pair (not neighbours, or a generic room shell without
+    /// portal polygons), or when either room has no floor near the portal's sill (a shaft, a window onto a drop).
+    /// </summary>
+    internal Passage? Doorway(uint from, uint to)
+    {
+        if (from == to || !OutdoorGrid.SameDungeon(from, to)) return null;
+        lock (_doorways)
+        {
+            if (_doorways.TryGetValue((from, to), out var known)) return known;
+            Room(from); Room(to);
+            static Vector3 Middle(Vector3[] polygon) => polygon.Aggregate(Vector3.Zero, (sum, v) => sum + v) / polygon.Length;
+            Vector3[]? best = null; var bestDistance = 1.0f;
+            foreach (var a in _roomDoorways.GetValueOrDefault(from, []))
+                foreach (var b in _roomDoorways.GetValueOrDefault(to, []))
+                    if (Vector3.Distance(Middle(a), Middle(b)) is var d && d < bestDistance) { bestDistance = d; best = a; }
+            Passage? passage = null;
+            if (best is not null)
+            {
+                var middle = Middle(best);
+                var sill = best.Min(v => v.Z);
+                if (FloorNear(from, middle, sill) is { } approach && FloorNear(to, middle, sill) is { } through)
+                    passage = new Passage(middle, sill, approach, through);
+            }
+            return _doorways[(from, to)] = passage;
+        }
+    }
+
+    /// <summary>The point of a room's floor nearest (over the ground) to a portal's middle, within <see cref="SillReach"/> of its sill.</summary>
+    private Vector3? FloorNear(uint room, Vector3 middle, float sill)
+    {
+        Vector3? best = null; var bestDistance = float.PositiveInfinity;
+        foreach (var triangle in Room(room))
+            if (triangle.Nearest(middle.X, middle.Y) is { } p && MathF.Abs(p.Z - sill) <= SillReach &&
+                Vector2.DistanceSquared(new(p.X, p.Y), new(middle.X, middle.Y)) is var d && d < bestDistance)
+            { bestDistance = d; best = p; }
+        return best;
+    }
+
+    /// <summary>Creature sight checks landscape models outdoors and cached room collision polygons indoors.</summary>
+    internal bool CreatureSight(Placement from, Placement to)
+    {
+        if (OutdoorGrid.IsOutdoor(from.Cell) && OutdoorGrid.IsOutdoor(to.Cell)) return OutdoorSight(from, to);
+        if (!OutdoorGrid.SameDungeon(from.Cell, to.Cell)) return false;
+        var start = new Vector3(from.X, from.Y, from.Z + EyeHeight);
+        var end = new Vector3(to.X, to.Y, to.Z + EyeHeight);
+        return !Obstructed(Room(from.Cell), start, end) &&
+            (from.Cell == to.Cell || !Obstructed(Room(to.Cell), start, end));
+    }
+
+    private static bool Obstructed(Triangle[] triangles, Vector3 start, Vector3 end)
+    {
+        var low = Vector3.Min(start, end);
+        var high = Vector3.Max(start, end);
+        foreach (var triangle in triangles)
+        {
+            var min = Vector3.Min(triangle.A, Vector3.Min(triangle.B, triangle.C));
+            var max = Vector3.Max(triangle.A, Vector3.Max(triangle.B, triangle.C));
+            if (max.X < low.X || min.X > high.X || max.Y < low.Y || min.Y > high.Y || max.Z < low.Z || min.Z > high.Z) continue;
+            if (Crosses(triangle, start, end)) return true;
+        }
+        return false;
     }
 
     /// <summary>
@@ -150,6 +245,20 @@ internal sealed class SurfacePlacement
         return candidates;
     }
 
+    /// <summary>
+    /// Open dry land at a point outdoors: the landscape there, above the water, not a cave mouth or a cliff, with nothing standing
+    /// on it (no roof, rock, deck or building's floor over it); null otherwise. For camps of creatures in the wilderness.
+    /// </summary>
+    internal Placement? OpenLand(uint cell, float x, float y)
+    {
+        if (!OutdoorGrid.IsOutdoor(cell) || _terrain.At(cell, x, y) is not { } height || height <= _terrain.SeaLevel + 0.5f) return null;
+        var at = new Placement(OutdoorGrid.CellAt(cell >> 16, x, y), x, y, height + 0.05f, 0);
+        return Surfaces(at).All(s => s.Kind == SurfaceKind.Terrain) ? at : null;
+    }
+
+    /// <summary>The landscape's height (m) at a point of a landblock (the diagnostics: whether a room lies under the hill or above it).</summary>
+    internal float? TerrainHeight(uint landblock, float x, float y) => _terrain.At(OutdoorGrid.CellAt(landblock, x, y), x, y);
+
     public Placement? Ground(Placement at)
     {
         var candidates = Surfaces(at);
@@ -162,18 +271,65 @@ internal sealed class SurfacePlacement
     /// One standing point in each room of a landblock: the middle of its largest floor polygon, checked to stand on that room's
     /// floor. Used to place the creatures of a new dungeon (LiveWorld) in rooms the 2002 data has.
     /// </summary>
-    public List<Placement> RoomFloors(uint landblock)
+    public List<Placement> RoomFloors(uint landblock, bool roofedOnly = false)
     {
-        static bool Walkable(Triangle t) { var n = Vector3.Cross(t.B - t.A, t.C - t.A); return n.Z > 0 && n.Z / n.Length() >= MathF.Cos(55 * MathF.PI / 180); }
-        static float Area(Triangle t) => Vector3.Cross(t.B - t.A, t.C - t.A).Length() / 2;
         var points = new List<Placement>();
         foreach (var id in _roomIds.GetValueOrDefault(landblock, []).OrderBy(id => id))
-        {
-            if (Room(id).Where(Walkable).OrderByDescending(Area).Cast<Triangle?>().FirstOrDefault() is not { } floor || Area(floor) < 1) continue;
-            var middle = (floor.A + floor.B + floor.C) / 3;
-            if (Ground(new Placement(id, middle.X, middle.Y, middle.Z + 0.3f, 0)) is { } at && at.Cell == id) points.Add(at);
-        }
+            if (RoomFloor(id, roofedOnly) is { } point) points.Add(point);
         return points;
+    }
+
+    private static bool Walkable(Triangle t) { var n = Vector3.Cross(t.B - t.A, t.C - t.A); return n.Z > 0 && n.Z / n.Length() >= MathF.Cos(55 * MathF.PI / 180); }
+    private static float Area(Triangle t) => Vector3.Cross(t.B - t.A, t.C - t.A).Length() / 2;
+
+    /// <summary>A room's own polygons: its mesh when that has a floor of its own, else everything in it (the static objects standing in it as well).</summary>
+    private Triangle[] OwnPolygons(uint id)
+    {
+        // A room's own mesh gives its floor; the static objects standing in it (stairs, rafts, rubble) are used only when the mesh has no floor of its own.
+        var all = Room(id);
+        return _meshCounts.GetValueOrDefault(id) is > 0 and var meshCount && all.Take(meshCount).Any(Walkable) ? all.Take(meshCount).ToArray() : all;
+    }
+
+    private static Triangle[] RoofsOf(Triangle[] room) =>
+        room.Where(t => Vector3.Cross(t.B - t.A, t.C - t.A) is { Z: < 0 } n && -n.Z / n.Length() >= 0.2f).ToArray();
+
+    /// <summary>One room's standing point: the middle of the lowest large floor polygon that has the room's own roof over it (see <see cref="RoomFloors"/>).</summary>
+    private Placement? RoomFloor(uint id, bool roofedOnly)
+    {
+        var room = OwnPolygons(id);
+        // A room's polygons include the outside of its block of rock (outward-facing, so its top face is "up"): the largest
+        // upward polygon of the Hovel's rooms was that rock's top, 20 m over the cave, and creatures and the arrival stood on
+        // it (1 December 2026, "the enemies are spawned above, and the player did teleport above"). The floor to stand on has
+        // the room's own roof over it: a polygon facing down above it. Rooms with no such roof keep the largest upward polygon.
+        var roofs = RoofsOf(room);
+        var floors = room.Where(Walkable).OrderByDescending(Area).ToList();
+        Triangle? floor = null;
+        if (roofs.Length > 0)
+            foreach (var candidate in floors.Take(400))
+            {
+                if (Area(candidate) < 0.25f) break;
+                var middle = (candidate.A + candidate.B + candidate.C) / 3;
+                if (!Roofed(roofs, middle.X, middle.Y, middle.Z)) continue;
+                // The first roofed polygon is the largest; of the roofed polygons at least a quarter its size the lowest is the cave's own ground
+                // (a dungeon's halls have upper levels and ledges the game's own physics lets a body fall through: 1 December 2026, checked in
+                // the real game in the restored dungeons).
+                if (floor is null) { floor = candidate; continue; }
+                if (Area(candidate) < Area(floor.Value) * 0.25f) break;
+                if (middle.Z < (floor.Value.A.Z + floor.Value.B.Z + floor.Value.C.Z) / 3 - 0.5f) floor = candidate;
+            }
+        var roofedFloor = floor is not null;
+        floor ??= floors.Cast<Triangle?>().FirstOrDefault();
+        if (floor is not { } chosen || Area(chosen) < (roofedFloor ? 0.25f : 1) || roofedOnly && !roofedFloor) return null;
+        var centre = (chosen.A + chosen.B + chosen.C) / 3;
+        return Ground(new Placement(id, centre.X, centre.Y, centre.Z + 0.3f, 0)) is { } at && at.Cell == id && MathF.Abs(at.Z - centre.Z) < 0.5f ? at : null;
+    }
+
+    /// <summary>Whether one of a room's downward-facing polygons (its roof) lies over a floor point, between 2 and 40 m above it.</summary>
+    private static bool Roofed(Triangle[] roofs, float x, float y, float z)
+    {
+        foreach (var roof in roofs)
+            if (roof.PlaneAt(x, y) is { } above && above > z + 2 && above < z + 40) return true;
+        return false;
     }
 
     /// <summary>How close (m) a captured height must come to a 2002 surface for the capture to be trusted about which one.</summary>
@@ -237,6 +393,71 @@ internal sealed class SurfacePlacement
         return null;
     }
 
+    /// <summary>
+    /// Where a teleport to a map position lands (0.4.55): the landscape at that point, or the nearest standing landscape within
+    /// 20 m when the point itself is water, a cave mouth or a cliff; null when there is none. Landblocks nothing stands in are
+    /// not kept after start-up: their landscape (and their neighbours', for the search) is read from the game's cell_1.dat
+    /// then, once. <paramref name="read"/> is how many landblocks that took.
+    /// </summary>
+    /// <summary>Whether a landblock's landscape is in memory (for checks).</summary>
+    internal bool KnowsLandscape(uint landblock) => _terrain.Has(landblock);
+
+    /// <summary>Checks a custom portal's authored height and exact cell against installed standing surfaces.</summary>
+    internal bool CanLandPortal(Placement at, string gameDirectory)
+    {
+        if (OutdoorGrid.IsOutdoor(at.Cell))
+        {
+            if (OutdoorGrid.CellAt(at.Cell >> 16, at.X, at.Y) != at.Cell) return false;
+        }
+        else if (!IsRoom(at.Cell)) return false;
+
+        bool OnSurface(SurfacePlacement surfaces) =>
+            surfaces.Surfaces(at).Any(s => s.Cell == at.Cell && MathF.Abs(s.Z - at.Z) <= 3);
+        if (OnSurface(this)) return true;
+        if (OutdoorGrid.IsOutdoor(at.Cell) && _terrain.Has(at.Cell >> 16) && _land.ContainsKey(at.Cell >> 16) ||
+            OutdoorGrid.IsIndoor(at.Cell) && _rooms.ContainsKey(at.Cell)) return false;
+
+        // Rooms and landblocks without placements may not have been loaded at startup.
+        using var portal = new DatReader(Path.Combine(gameDirectory, "portal.dat"));
+        using var cells = new DatReader(Path.Combine(gameDirectory, "cell_1.dat"));
+        return OnSurface(new SurfacePlacement(portal, cells));
+    }
+
+    internal Placement? LandscapeNear(Placement at, string gameDirectory, out int read)
+    {
+        read = 0;
+        if (!OutdoorGrid.IsOutdoor(at.Cell)) return null;
+        int bx = (int)(at.Cell >> 24), by = (int)((at.Cell >> 16) & 255);
+        var missing = new List<uint>();
+        for (var dx = -1; dx <= 1; dx++)
+            for (var dy = -1; dy <= 1; dy++)
+                if (bx + dx is >= 0 and <= 255 && by + dy is >= 0 and <= 255 && !_terrain.Has((uint)((bx + dx) << 8 | (by + dy))))
+                    missing.Add((uint)((bx + dx) << 8 | (by + dy)));
+        var path = Path.Combine(gameDirectory, "cell_1.dat");
+        if (missing.Count > 0 && _frozen && File.Exists(path))
+            try
+            {
+                using var cells = new DatReader(path);
+                foreach (var block in missing)
+                {
+                    var id = new DataId((block << 16) | 0xFFFF);
+                    if (cells.contains(id)) { _terrain.Add(block, cells.readFileBytes(id)); read++; }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or KeyNotFoundException) { }
+        for (var ring = 0; ring <= 40; ring++)
+        {
+            var radius = ring * 0.5f;
+            for (var step = 0; step < (ring == 0 ? 1 : 16); step++)
+            {
+                var angle = step * MathF.PI / 8;
+                var (cell, x, y) = OutdoorGrid.Offset(at.Cell, at.X, at.Y, MathF.Cos(angle) * radius, MathF.Sin(angle) * radius);
+                if (_terrain.At(cell, x, y) is { } z) return new Placement(cell, x, y, z + 0.05f, at.Heading);
+            }
+        }
+        return null;
+    }
+
     // Detach the runtime sampler from the DAT readers that WorldPopulation.Load disposes.
     public void Freeze(IEnumerable<Placement> placements)
     {
@@ -271,13 +492,18 @@ internal sealed class SurfacePlacement
                 {
                     if (!_meshes.TryGetValue(mesh, out var local))
                     {
-                        local = _portal.contains(new DataId(mesh)) ? ReadMesh(_portal.readFileBytes(new DataId(mesh)), mesh) : null;
+                        var doorways = Array.Empty<Vector3[]>();
+                        local = _portal.contains(new DataId(mesh)) ? ReadMesh(_portal.readFileBytes(new DataId(mesh)), mesh, out doorways) : null;
                         _meshes[mesh] = local;
+                        _meshDoorways[mesh] = doorways;
                     }
                     if (local is not null)
                         foreach (var t in local)
                             result.Add(new(Vector3.Transform(t.A, rotation) + origin, Vector3.Transform(t.B, rotation) + origin,
                                 Vector3.Transform(t.C, rotation) + origin));
+                    _meshCounts[id] = result.Count;
+                    _roomDoorways[id] = _meshDoorways.GetValueOrDefault(mesh, [])
+                        .Select(d => d.Select(v => Vector3.Transform(v, rotation) + origin).ToArray()).ToArray();
                     // The generic C3..CA room shells have no collision polygons. Their floors are static entities.
                     try
                     {
@@ -394,8 +620,12 @@ internal sealed class SurfacePlacement
     }
 
     /// <summary>Strict CCellMesh decoding: render data, collision polygons/trees, portal polygons and mesh-info id.</summary>
-    internal static Triangle[]? ReadMesh(byte[] bytes, uint expected)
+    internal static Triangle[]? ReadMesh(byte[] bytes, uint expected) => ReadMesh(bytes, expected, out _);
+
+    /// <param name="doorways">Each of a room mesh's portal polygons (its doorways), their corners in the mesh's own frame.</param>
+    internal static Triangle[]? ReadMesh(byte[] bytes, uint expected, out Vector3[][] doorways)
     {
+        doorways = [];
         try
         {
             using var r = new BinaryReader(new MemoryStream(bytes));
@@ -479,6 +709,7 @@ internal sealed class SurfacePlacement
                 W();
             }
             if (r.BaseStream.Position != r.BaseStream.Length) return null;
+            doorways = portals.Where(i => collision[i].Length >= 3).Select(i => collision[i].Select(v => vertices[v]).ToArray()).ToArray();
             var triangles = new List<Triangle>();
             for (var i = 0; i < collision.Length; i++)
             {

@@ -23,9 +23,11 @@ internal static class EventsScenario
 
     /// <summary>A world object's CreateObject (entity, selectable, name and scale; the scale is the last field).</summary>
     private static IEnumerable<Made> Created(IEnumerable<byte[]> messages) =>
-        messages.Where(m => m.Length > 88 && BitConverter.ToUInt32(m, 0) == Wire.CreateObject && BitConverter.ToUInt32(m, 72) == 0x02000086)
-            .Select(m => new Made(BitConverter.ToUInt64(m, 4), BitConverter.ToUInt32(m, 76), BitConverter.ToUInt32(m, 32),
-                BitConverter.ToSingle(m, 36), BitConverter.ToSingle(m, 40), BitConverter.ToSingle(m, 44), BitConverter.ToSingle(m, m.Length - 4), m));
+        // Wire.Description finds the creature's fields past its description (which carries the target light since 0.4.67).
+        messages.Where(m => m.Length > 88 && BitConverter.ToUInt32(m, 0) == Wire.CreateObject)
+            .Select(m => (Message: m, Body: Wire.Description(m))).Where(x => x.Body is not null)
+            .Select(x => new Made(x.Body!.Value.Id, x.Body.Value.Entity, x.Body.Value.Cell, x.Body.Value.X, x.Body.Value.Y, x.Body.Value.Z,
+                BitConverter.ToSingle(x.Message, x.Message.Length - 4), x.Message));
 
     /// <summary>Horizontal metres between two outdoor positions (a landblock is 160 m).</summary>
     private static float Apart(uint cellA, float xa, float ya, uint cellB, float xb, float yb)
@@ -125,10 +127,16 @@ internal static class EventsScenario
         if (boss is null || said is null) return Finish();
         seenEvents.Add(boss.Id);
         var bossName = said.Groups["name"].Value;
-        // The name follows the entity and its kind (offset 84), as a string the game reads itself (strings are encrypted).
+        // The name follows the entity and its kind (64 bytes past the physics flags; offset 84 before a creature's description
+        // carried the target light, 0.4.67), as a string the game reads itself (strings are encrypted).
         string? Named(Made m)
         {
-            try { using var r = new AC2RE.Definitions.AC2Reader(new MemoryStream(m.Raw)); r.BaseStream.Position = 84; return new AC2RE.Definitions.StringInfo(r).literalValue; }
+            try
+            {
+                using var r = new AC2RE.Definitions.AC2Reader(new MemoryStream(m.Raw));
+                r.BaseStream.Position = Wire.Description(m.Raw) is { } d ? d.At + 64 : 84;
+                return new AC2RE.Definitions.StringInfo(r).literalValue;
+            }
             catch (Exception) { return null; }
         }
         Check(Named(boss) == bossName, $"the game is given its name, \"{Named(boss)}\"");

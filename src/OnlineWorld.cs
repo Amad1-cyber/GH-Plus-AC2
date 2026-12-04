@@ -226,7 +226,8 @@ internal sealed class OnlineHost
         status("Starting the bridge...");
         var listening = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         // Passwords on: each account's password is checked by the bridge (accounts.json beside the bundled server's characters).
-        _bridge = Helpers.Start(serverExe, $"--tunnel-host --token {token} --port {gamePort} --tunnel-port {httpPort} --passwords on", line =>
+        // Players on this PC's own network join directly (--lan-port, Networking grade 3): no trip out to Cloudflare and back.
+        _bridge = Helpers.Start(serverExe, $"--tunnel-host --token {token} --port {gamePort} --tunnel-port {httpPort} --lan-port {TunnelLink.LanPort} --passwords on", line =>
         {
             log("[bridge] " + line);
             if (line.Contains(TunnelLink.HostListeningText)) listening.TrySetResult(true);
@@ -354,6 +355,9 @@ internal sealed class OnlineGuest
     public int LocalPort { get; private set; }
     public bool IsConnected => _connected && _bridge is { HasExited: false };
 
+    /// <summary>The latency meter's words for the game's caption ("LAN 3 ms" or "34 ms"), read from the join bridge's "[latency]" lines (Networking grade 3).</summary>
+    public static string LatencyText { get; private set; } = "";
+
     /// <summary>Connects to the host, signing in as <paramref name="account"/>, and returns the local UDP port the game should use.</summary>
     public async Task<int> JoinAsync(string link, int preferredPort, string account, string password, Action<string> log, CancellationToken cancel)
     {
@@ -369,6 +373,9 @@ internal sealed class OnlineGuest
         // The password goes to the bridge through its environment, never on the command line other programs can read.
         _bridge = Helpers.Start(serverExe, $"--join \"{link.Trim()}\" --port {port} --account {account}", password, line =>
         {
+            // "[latency] 3 LAN": the meter's reading, for the game's caption; not a line for the log.
+            if (line.Contains("[latency] ", StringComparison.Ordinal) && line[(line.IndexOf("[latency] ", StringComparison.Ordinal) + 10)..].Split(' ') is [var ms, var way, ..] && int.TryParse(ms, out var value))
+            { LatencyText = way == "LAN" ? $"LAN {value} ms" : $"{value} ms"; return; }
             log("[join] " + line);
             if (line.Contains(TunnelLink.JoinedText)) { _connected = true; outcome.TrySetResult(null); }
             else if (line.Contains("WARNING")) lastWarning = line[(line.IndexOf("WARNING", StringComparison.Ordinal) + 8)..];
@@ -397,6 +404,6 @@ internal sealed class OnlineGuest
     {
         Helpers.Stop(_bridge);
         _bridge = null;
-        _connected = false;
+        _connected = false; LatencyText = "";
     }
 }

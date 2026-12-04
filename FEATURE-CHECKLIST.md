@@ -1,8 +1,8 @@
 # Asheron's Call 2: Fallen Kings — every feature, and where Kingsland stands
 
-**Release readiness:** [1.0.00 — done, unfinished and acceptance checklist](1.0.00-CHECKLIST.md), updated 29 November 2026. It includes the latest player reports and unpublished continuation work; the historical counts below are not a current completion percentage.
+**Release readiness:** [1.0.00 — done, unfinished and acceptance checklist](1.0.00-CHECKLIST.md), updated 3 December 2026. Live release: **0.5.0 build 146**. The historical feature counts below are not a current completion percentage.
 
-Release **0.4.54 (build 81)**, 2026-11-29 (creatures move on screen; the staff's and sword's attack buttons; always public; `@tp` for the host's own character). Before it 0.4.53 (build 80: creatures that hunt: hostile on sight, angry, stalking, fleeing; every corpse's loot window; attuned starting gear; a crash fixed; the launcher restarts an older host). Before it 0.4.52 (build 79: every blow told with its result, escort quests, world objectives). Before it 0.4.51 (build 78: weapons in the hand, spells' own effects, movement after Resurrect, creatures round obstacles). Before it 0.4.50 (build 76: the world audit). Before it 0.4.49 (build 74: no freeze after death; spell effects). Before it 0.4.48 (build 73: Play signs in by itself; kill credit by damage). Before it 0.4.47 (build 71: casters fight from a distance; blocks, parries and counters; friends). Before it 0.4.46 (build 70: background hosting) and 0.4.45 (build 69: enemies notice and strike only what they can reach and see; World Craft land map; launcher watchdog; storage warnings). Before it 0.4.44 (build 66: the connection's progress inside the main window, no separate window; build 67: a host's own World Craft editor PIN in GH+ AC2). The World Craft editor, corrected native skill/journal fields, in-game Remastery option, 2x texture levels and remaining checks
+Release **0.5.0 (build 146)**, 3 December 2026. Recent updates remove hunger/thirst penalties and the custom level-up dance, fix three-part quest journal phases, and complete the native Craft-tab feed for installed recipes. The historical feature inventory below began at **0.4.55 (build 83)** on 29 November: Kingsland around the clock, the host's map teleport and the connection address in the launcher, Player, game caption and chat. Earlier releases added creatures that hunt, combat feedback, escort quests, spells' own effects, trade, a background host, the World Craft map and editor. The World Craft editor, corrected native skill/journal fields, in-game Remastery options, graphics and remaining checks
 are in [DEVELOPMENT-CHECKLIST.md](DEVELOPMENT-CHECKLIST.md). The inventory counts below retain the 0.4.34 baseline until
 the real-game retests are completed. This is your feature list, item by item. It is updated with every build, together
 with [COMPLETION-CHECKLIST.md](COMPLETION-CHECKLIST.md) (what to do next) and [CHECKLIST.md](CHECKLIST.md) (engineering detail).
@@ -304,12 +304,13 @@ Vaults and glyphs are in the 2002 data (for example "Kydi Inner Vault", "Kydi Gl
 
 ## 9. Crafting system
 
-The 2002 data supplies 456 decoded recipe graphs. 0.4.31 supports 343 base creation recipes and all 16 native material
-types. Transformations and derived recipes with unsupported conditions are withheld. Crafting uses chat commands at a
-nearby vendor's workbench. Kingsland's rules guarantee base output, master a recipe after five successes, and give crafted
-equipment a 1/2/3-point quality bonus; retail random stat mutations, vocation rules and the native recipe window remain open.
+The 2002 data supplies 456 decoded recipe graphs. Kingsland supports 343 base creations and other installed recipes, plus
+631 Armoury recipes whose custom definitions have no native Recipe objects. The game's Craft tab receives installed recipe
+IDs; Kingsland additions appear in the forge bench. The real client responded after the native recipe stream and crafted
+Leather Boots. Transformations with unsupported conditions remain withheld. Kingsland's custom mastery, vocation and
+quality rules are documented separately from unverified retail random stat mutations and native Craft 2.0 curves.
 
-- [ ] 🧪 Recipe-based crafting: `@recipes WORD`, `@recipe ID`, `@craft ID`; native inputs and base products (0.4.31)
+- [x] ✅ Recipe-based crafting: `@recipes WORD`, `@recipe ID`, `@craft ID`; 456 installed recipe graphs and Kingsland Armoury recipes. Native recipe crafting is confirmed in the real-client report `artifacts/real-game-check-20261203-014008/report.md`.
 - [ ] ◐ Recipe-specific experience: saved practice counts; native crafting experience curves remain open
 - [ ] ◐ Crafting proficiency: five successes master a recipe; vocation ratings and restrictions remain open
 - [ ] 🧪 Crafting progression: saved mastery, including across logins and character reset (0.4.31)
@@ -473,10 +474,10 @@ The windows belong to the game; the server fills them.
       again from 0 toward the next level
 - [x] 🧪 Window and HUD layout kept across logins (0.4.24, your request): the game's layout upload is saved with the character and
       returned at the next login (the options profile's bit 0x10), so the windows come back where you left them
-- [x] ✅ Inventory panel: equipment refresh confirmed on 0.4.16 (see section 10; pack rearranging remains unfinished)
+- [x] ✅ Inventory panel: equipment refresh confirmed on 0.4.16 (see section 10); pack moves, stack splitting and ground drops are implemented, with real-client edge-case verification still open
 - [ ] 🧪 Equipment panel: hands ✅; head to feet, rings and neck 🧪 (0.4.18)
 - [ ] 🧪 Skill panel (never used in the real game)
-- [ ] ◐ Crafting interface: chat commands and vendor workbenches; the native recipe window is not driven yet (0.4.31)
+- [x] ✅ Crafting interface: the native Craft tab is populated with installed recipes; custom Armoury recipes use the forge bench. Native craft use passed in the real-client journey report above.
 - [ ] ⬜ Fellowship interface
 - [ ] ⬜ Allegiance interface
 - [x] ✅ Action hotbars (the attack slot works; keeping changes over a re-login is 🧪)
@@ -609,10 +610,10 @@ comes (`--live-now` tries a date). Update 1, *The Hollow Crowns* (28 Nov 2026), 
 
 1. **Real-client checks:** crafting, quests, PvP/territories, glyph entrances, NPC interaction and equipment persistence.
    Use the detailed steps in COMPLETION-CHECKLIST.md. Lifestone Recall is used from a quickslot, not the skill window.
-2. **Native inventory requests:** capture full pack moves, splitting and dropping items; implement their acknowledgements.
+2. **Native inventory requests:** replay coverage exists for pack moves, splitting and dropping; finish real-client edge-case verification.
 3. **Native NPC and quest UI:** dialog choices, the quest log and the remaining trade/allegiance window requests.
 4. **Combat depth:** buffs, curses, summons, vulnerability/combination states, ranged and magical creature behavior.
-5. **Remaining crafting:** native recipe windows, vocation/rating curves, gathering/depletion, all trophy sources and
+5. **Remaining crafting:** vocation/rating curves, randomized material quality, all obtainable trophy sources and
    retail random item mutations. Base recipe execution and mastery are implemented in 0.4.31.
 6. **Original vault content:** interiors, original destinations, shards and progression. Glyph access currently uses
    explicitly labelled Kingsland routes into existing dungeons.

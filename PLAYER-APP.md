@@ -16,6 +16,9 @@ one and has no host controls.
 1. Right-click the zip and choose **Extract All…**; extract it somewhere you will find again.
 2. Start **MOD-AC2S Player.exe** from the extracted folder (its window says GH+ AC2 Player). The program is not code-signed,
    so Windows may say *Windows protected your PC*: choose **More info** and **Run anyway** only if you trust where you got it.
+3. Or run **Install.cmd** from the extracted folder: it checks for Windows 10 or 11 (x64) and the .NET 10 Desktop Runtime,
+   installs the Player for your Windows account into `%LOCALAPPDATA%\Programs` (no administrator rights), and adds Start menu
+   and desktop shortcuts and an entry in Settings > Apps that uninstalls it.
 
 ## First time: create your account
 

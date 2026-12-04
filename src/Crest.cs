@@ -85,6 +85,82 @@ internal static class Crest
         g.Restore(state);
     }
 
+    /// <summary>
+    /// The MOD-AC2 insignia (0.4.59, your "change the icon to the MOD-AC2: to a "MOD" and a "AC" insignia with a 2 and +"): the
+    /// same black shield with its silver rim and gold border, "MOD" in silver across its top, a large gold "AC" in the middle,
+    /// and at its foot a gold medallion bearing "2+". At the smallest sizes the lettering that cannot be read is left out: "AC"
+    /// and the medallion remain.
+    /// </summary>
+    public static void DrawInsignia(Graphics g, RectangleF box, bool detailed = true)
+    {
+        if (box.Width < 2 || box.Height < 2) return;
+        var state = g.Save();
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        var scale = Math.Min(box.Width, box.Height) / Design;
+        g.TranslateTransform(box.X + (box.Width - Design * scale) / 2, box.Y + (box.Height - Design * scale) / 2);
+        g.ScaleTransform(scale, scale);
+        var whole = new RectangleF(0, 0, Design, Design);
+        var small = scale * Design < 40; // 32 px and under: "AC" and the medallion only
+
+        using var shield = ShieldPath(0);
+        using (var body = new LinearGradientBrush(whole, Color.FromArgb(24, 22, 16), Palette.Black, 90f)) g.FillPath(body, shield);
+        using (var rim = Palette.SilverBrush(whole, 70f))
+        using (var pen = new Pen(rim, detailed ? 6f : 9f) { LineJoin = LineJoin.Round })
+            g.DrawPath(pen, shield);
+        using var inner = ShieldPath(detailed ? 11f : 14f);
+        using (var gold = Palette.GoldBrush(whole, 70f))
+        using (var pen = new Pen(gold, detailed ? 3f : 5f) { LineJoin = LineJoin.Round })
+            g.DrawPath(pen, inner);
+        if (detailed)
+        {
+            var clip = g.Save();
+            using var inside = ShieldPath(6f);
+            g.SetClip(inside, CombineMode.Intersect);
+            using (var sheen = new LinearGradientBrush(new RectangleF(0, 0, Design, 70), Color.FromArgb(46, 255, 255, 255), Color.FromArgb(0, 255, 255, 255), 90f))
+                g.FillRectangle(sheen, 0, 0, Design, 70);
+            g.Restore(clip);
+        }
+
+        using var serif = Family("Georgia", FontFamily.GenericSerif);
+        using var sans = Family("Segoe UI", FontFamily.GenericSansSerif);
+
+        // "MOD": silver capitals across the top, a thin gold rule beneath.
+        if (!small)
+        {
+            using var mod = FittedText("MOD", sans, FontStyle.Bold, new RectangleF(40, 22, 48, 15));
+            using (var outline = new Pen(Color.FromArgb(230, 8, 8, 10), 2.2f) { LineJoin = LineJoin.Round }) g.DrawPath(outline, mod);
+            using (var silver = Palette.SilverBrush(mod.GetBounds(), 90f)) g.FillPath(silver, mod);
+            using var rule = new Pen(Palette.GoldBrush(new RectangleF(34, 40, 60, 2), 0f), 1.6f);
+            g.DrawLine(rule, 36, 41.5f, 92, 41.5f);
+        }
+
+        // "AC": the large gold letters in the middle, outlined in black.
+        var acBox = small ? new RectangleF(22, 26, 84, 56) : new RectangleF(27, 45, 74, 42);
+        using (var ac = FittedText("AC", serif, FontStyle.Bold, acBox))
+        {
+            using (var outline = new Pen(Color.FromArgb(240, 8, 8, 10), detailed ? 3.4f : 5f) { LineJoin = LineJoin.Round }) g.DrawPath(outline, ac);
+            using (var gold = Palette.GoldBrush(ac.GetBounds(), 90f)) g.FillPath(gold, ac);
+            if (detailed)
+            {
+                using var shine = new Pen(Color.FromArgb(120, Palette.GoldLight), 0.9f) { LineJoin = LineJoin.Round };
+                g.DrawPath(shine, ac);
+            }
+        }
+
+        // The medallion at the foot: a gold disc with a black ring, "2+" cut into it.
+        var disc = small ? new RectangleF(48, 86, 32, 32) : new RectangleF(49, 88, 30, 30);
+        using (var face = Palette.GoldBrush(disc, 60f)) g.FillEllipse(face, disc);
+        using (var ring = new Pen(Color.FromArgb(240, 8, 8, 10), small ? 3f : 2.2f)) g.DrawEllipse(ring, disc);
+        if (!small || scale * Design >= 24)
+        {
+            using var mark = FittedText("2+", sans, FontStyle.Bold, RectangleF.Inflate(disc, -disc.Width * 0.2f, -disc.Height * 0.24f));
+            using var ink = new SolidBrush(Palette.Black);
+            g.FillPath(ink, mark);
+        }
+        g.Restore(state);
+    }
+
     /// <summary>The "M": gold, with a black outline so it stands clear of the compass rose behind it.</summary>
     private static void DrawMonogram(Graphics g, string text, PointF center, bool ribbon, bool detailed)
     {

@@ -46,14 +46,16 @@ internal sealed partial class GameServer
         var model = _world!.Population.Glyphs.Template!;
         return new SavedItem { Id = NextCharacterItemId(who), Entity = VaultGlyphs.GlyphEntity, Visual = model.Visual,
             Icon = model.Icon, Mask = 0, Name = quest.Item, Quest = quest.Id, Authored = true,
-            Text = $"Deliver this parcel to {quest.ReceiverName}. Bound to the courier; it cannot be sold, traded or dropped." };
+            Text = quest.Id >> 24 == 0x4D ? $"Deliver this parcel to {quest.ReceiverName}. Bound to the courier; it cannot be sold, traded or dropped."
+                // A restored quest's errand (RestoredQuestGameplay.cs): carried to a place's own stone, shrine or obelisk.
+                : $"For {quest.Title}: take it to the {quest.ReceiverName} and double-click the {quest.ReceiverName} there. Bound to you; it cannot be sold, traded or dropped." };
     }
 
     private bool HandleCourierCommand(Connection client, string text)
     {
         if (!text.Trim().Equals("@couriers", StringComparison.OrdinalIgnoreCase) || client.Playing is not { } who || _world is null) return false;
         client.Send(Script2002.Chat("Kingsland's courier route: double-click each sender to accept its parcel, then the named recipient to deliver it. A sender with other work may need another double-click.", 8));
-        foreach (var quest in _world.Population.HuntQuests.Where(q => q.Kind == QuestGoal.Delivery).OrderBy(q => q.Id))
+        foreach (var quest in _world.Population.HuntQuests.Where(q => q.Kind == QuestGoal.Delivery && q.Id >> 24 == 0x4D).OrderBy(q => q.Id))
         {
             var giver = _world.Population.Actors.Values.First(a => a.IsNpc && WorldPopulation.NpcIdentity(a) == quest.Npc);
             var state = who.HuntCompletions.ContainsKey(quest.Id) ? "complete" : who.ActiveHunts.ContainsKey(quest.Id) ? "carrying parcel" :
@@ -75,6 +77,10 @@ internal sealed partial class GameServer
             // HandIn consumes the parcel and records the reward with completion in the same saved state.
             if (!HandIn(client, who, quest, DateTimeOffset.UtcNow)) return true;
         }
+        // A place that gives the next leg of a search (an obelisk to the next obelisk, RestoredQuestGameplay.cs) says so.
+        var now = DateTimeOffset.UtcNow;
+        var next = _world.Population.HuntQuests.Count(q => q.Npc == WorldPopulation.NpcIdentity(npc) && !who.ActiveHunts.ContainsKey(q.Id) && WhyNot(who, q, now) is null);
+        if (next > 0) client.Send(Script2002.Chat($"{npc.Name} has more for you: double-click again.", 8));
         return true;
     }
 

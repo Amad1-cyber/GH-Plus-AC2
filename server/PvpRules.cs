@@ -76,13 +76,16 @@ internal sealed class PvpRules
     /// Null when the attacker may attack the defender where they stand (outside a duel), else why not. Each side is a
     /// (name, kingdom, cell, x, y).
     /// </summary>
-    public string? WhyNot((string Name, string Kingdom, uint Cell, float X, float Y) attacker, (string Name, string Kingdom, uint Cell, float X, float Y) defender)
+    public string? WhyNot((string Name, string Kingdom, uint Cell, float X, float Y) attacker,
+        (string Name, string Kingdom, uint Cell, float X, float Y) defender, string? authoredSafe = null,
+        bool authoredAttackerConflict = false, bool authoredDefenderConflict = false)
     {
-        if ((SafeAt(attacker.Cell, attacker.X, attacker.Y) ?? SafeAt(defender.Cell, defender.X, defender.Y)) is { } safe)
-            return $"{safe.Name} is a safe zone: players fight here only in agreed duels (@duel NAME).";
+        var safe = authoredSafe ?? (SafeAt(attacker.Cell, attacker.X, attacker.Y) ?? SafeAt(defender.Cell, defender.X, defender.Y))?.Name;
+        if (safe is not null) return $"{safe} is a safe zone: players fight here only in agreed duels (@duel NAME).";
         if (Rule == Kind.Duels) return "Kingsland is peaceful between players except in duels: @duel NAME challenges someone.";
         if (Rule == Kind.Full) return null;
-        if (ConflictAt(attacker.Cell, attacker.X, attacker.Y) is null || ConflictAt(defender.Cell, defender.X, defender.Y) is null)
+        if (!authoredAttackerConflict && ConflictAt(attacker.Cell, attacker.X, attacker.Y) is null ||
+            !authoredDefenderConflict && ConflictAt(defender.Cell, defender.X, defender.Y) is null)
             return $"Players fight only inside a conflict zone ({string.Join(", ", ConflictZones.Select(z => z.Name))}); elsewhere, duels (@duel NAME).";
         if (Rule == Kind.Free) return null;
         if (attacker.Kingdom.Length == 0) return "In a conflict zone, those pledged to a kingdom fight each other; pledge first (@kingdom).";

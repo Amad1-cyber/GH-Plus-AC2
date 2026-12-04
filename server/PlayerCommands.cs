@@ -50,9 +50,11 @@ internal sealed partial class GameServer
         var cooldown = SkillCooldownRemaining(character, LifestoneRecallSkill);
         if (cooldown > 0)
         { client.Send(Script2002.Chat($"This skill is still recharging. Try again in {Math.Ceiling(cooldown)} seconds.")); return false; }
-        if (skill is not null && character.Vigor < skill.Vigor) { client.Send(Script2002.Chat("You do not have enough vigor.")); return false; }
+        // The skill's vigor cost from the game data, a quarter on Kingsland's curve (KingslandScale).
+        var cost = skill is null ? 0 : KingslandScale.Vigor(skill.Vigor);
+        if (skill is not null && character.Vigor < cost) { client.Send(Script2002.Chat("You do not have enough vigor.")); return false; }
         if (character.Binding is not { } binding) { client.Send(Script2002.Chat("Bind to a lifestone before recalling.")); return false; }
-        if (skill is not null) { character.Vigor -= skill.Vigor; StartSkillCooldown(character, skill); }
+        if (skill is not null) { character.Vigor -= cost; StartSkillCooldown(character, skill); }
         Relocate(client, binding);
         Script2002.SendVitals(client, character);
         client.Send(Script2002.Chat("Lifestone Recall returned you to your bound lifestone.", 8));
@@ -80,13 +82,8 @@ internal sealed partial class GameServer
         if (kind == SavedShortcut.Skill && !character.Skills.ContainsKey((uint)value))
         { client.Send(Script2002.Chat("Train that skill before putting it on the quickslot bar.")); return; }
 
-        if (!character.HotbarCustomized)
-        {
-            // The bar the player was looking at (the species' basic attacks) becomes theirs, so changing one slot keeps the others.
-            for (uint s = 0; s < Script2002.HotbarSlots; s++)
-                if (Script2002.ShortcutIn(character, s) is { } starter) character.Hotbar[s] = starter;
-            character.HotbarCustomized = true;
-        }
+        // The bar the player was looking at (the species' basic attacks) becomes theirs, so changing one slot keeps the others.
+        OwnBar(character);
         if (kind == 0) character.Hotbar.Remove(slot);
         else character.Hotbar[slot] = new SavedShortcut { Kind = kind, Value = value };
         _characters.Save();
@@ -134,12 +131,16 @@ internal sealed partial class GameServer
                 _world?.Population.Skills.TryGetValue(LifestoneRecallSkill, out skill);
                 RecallToLifestone(client, skill);
                 return true;
+            case "@torch":
+                // A torch in a free hand, for the dark of the dungeons (TorchGameplay.cs).
+                LendTorch(client, character, null);
+                return true;
             case "@news":
                 // Kingsland's storyline chapter, what is under way, and when the next raid and roaming boss are due.
                 TellStory(client, withTimes: true);
                 return true;
             case "@help":
-                client.Send(Script2002.Chat("Commands: @resurrect (when dead), @recall (Lifestone Recall to your bound lifestone), " +
+                client.Send(Script2002.Chat("Commands: @resurrect (when dead), @recall (Lifestone Recall to your bound lifestone), @torch (a torch in your hand, for the dark of the dungeons), " +
                                             "@news (the storyline chapter and the next raid and roaming boss), @incursions (regional waves and leaders), " +
                                             "@npcs [name] (find nearby NPCs or search by name), " +
                                             "@dungeons [name] (dungeons for your level and where their portals are), " +
@@ -154,12 +155,29 @@ internal sealed partial class GameServer
                                             "@objectives (the goals all Kingsland works on together), " +
                                             "@quests (the quests you are on and how far along), @quests abandon NAME, @quests retail [WORD] " +
                                             "(the game's own quests and who gives them), @couriers (the delivery route), @effects, @emotes, @emote NAME, @music 1-10, @music stop, " +
-                                            "@crafting, @recipes WORD, @recipe ID, @craft ID; @materials, @material NAME COUNT (at a vendor), " +
+                                            "@crafting, @recipes WORD, @recipe ID, @craft ID; @materials, @material NAME COUNT (at a vendor), @survey [NAME], " +
                                             "@pvp (where players may fight each other), @territories (which kingdom holds what), " +
-                                            "@movecheck (your speed; moves faster than anyone can run are put back), @help. " +
-                                            "Admin accounts: @host COMMAND (the host's commands; @host lists them). " +
-                                            "With --dev: @hunt, @start, @xp N, @gold N, @hurt N, @calm, @weaken PERCENT, @item ID, @goto NAME, @raid [N], @boss, @event end, @objective add N, " +
+                                            "@movecheck (your speed; moves faster than anyone can run are put back), " +
+                                            "@compass on or off (the Compass in the top right at each login; /radar coordinates on shows your map coordinates on it), " +
+                                            "@quickslots (your attack techniques on the quickslot bar), " +
+                                            (CharacterAttributes.Enabled ? "@attributes (your eight attributes and what each does; 5 points come with every level), " : "") +
+                                            "@friends, @family [add|remove NAME], @telepathy NAME MESSAGE, @meet NAME, @meet accept or decline (friends and family who have each other), " +
+                                            "@trophies (the creature trophies you carry and the recipes that use them), " +
+                                            "@bounty (heads to a hunt giver for experience), @sell parts (heads, parts and trophies at an open shop), @cook (roast cut parts), @help. " +
+                                            "Admin accounts: @host COMMAND (the host's commands; @host lists them), " +
+                                            "@gm, @gm on, @gm off (GM mode: high health, defence and gold), @maxlevel (GM mode only: the maximum level). " +
+                                            "With --dev: @hunt, @start, @xp N, @gold N, @hurt N, @calm, @weaken PERCENT, @item ID, @fill [N] [ID], @examine NAME, @goto NAME, @raid [N], @boss, @event end, @objective add N, " +
                                             "@glyph NAME, @glyphs always.", 8));
+                return true;
+            // The game's own Compass, its radar in the top right (UiLayout.CompassWindow): on at every login unless turned off here.
+            case "@compass" or "@compass on" or "@compass off":
+                if (command.Length > 8) { character.CompassOff = command.EndsWith("off", StringComparison.OrdinalIgnoreCase); _characters.Save(); }
+                // The options profile goes out again with the window layout, the Compass in it as chosen.
+                client.Send(Script2002.Initialize(character));
+                client.Send(Script2002.Chat(character.CompassOff
+                    ? "The Compass is off: it stays closed when you enter the world (@compass on brings it back). The game's Radar key still shows it meanwhile."
+                    : "The Compass is on: it shows in the top right each time you enter the world (@compass off hides it). The game's Radar key shows " +
+                      "or hides it meanwhile; /radar coordinates on adds your map coordinates to it.", 8));
                 return true;
             case "@movecheck":
                 client.MovementReports = !client.MovementReports;

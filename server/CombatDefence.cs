@@ -34,7 +34,7 @@ internal sealed partial class GameServer
     {
         bool Rolls(double chance) => _forcedDefence ?? Random.Shared.NextDouble() < chance;
         var shield = character.Items.FirstOrDefault(i => i.Equipped == 0x80 && Armour.ShieldOf(i.Name) is not null);
-        if (shield is not null && Rolls(DefenceRules.BlockChance(Armour.ShieldOf(shield.Name)!.Value + shield.Bonus))) return Defence.Block;
+        if (shield is not null && Rolls(DefenceRules.BlockChance(ShieldValue(shield)!.Value))) return Defence.Block;
         var weapon = character.Items.FirstOrDefault(i => i.Equipped == 0x40);
         if (weapon is null || !DefenceRules.IsMelee(WeaponMode(character)) || !Rolls(DefenceRules.ParryChance)) return Defence.None;
         return Rolls(DefenceRules.CounterChance) ? Defence.Counter : Defence.Parry;
@@ -52,14 +52,26 @@ internal sealed partial class GameServer
     {
         if (defence == Defence.None) return null;
         if (defence == Defence.Block)
-            return $"You block {actor.Name}'s blow with your {character.Items.First(i => i.Equipped == 0x80 && Armour.ShieldOf(i.Name) is not null).Name}.";
+        {
+            var shield = character.Items.First(i => i.Equipped == 0x80 && Armour.ShieldOf(i.Name) is not null);
+            var damage = shield.CraftBonus(0x40258);
+            if (damage == 0) return $"You block {actor.Name}'s blow with your {shield.Name}.";
+            var bash = KingslandScale.Points(actor.Health, KingslandScale.Damage(damage, character.Level));
+            actor.Health -= bash; RecordDamage(actor, character, bash);
+            ShowCreatureDamage(actor, character.Id, -KingslandScale.Floating(bash));
+            SendCreatureHealth(actor);
+            if (actor.Health == 0) DefeatCreature(client, character, actor);
+            return $"You block {actor.Name}'s blow with your {shield.Name} and bash for {KingslandScale.Shown(bash)} damage.";
+        }
         var weapon = character.Items.First(i => i.Equipped == 0x40);
         if (defence == Defence.Parry) return $"You parry {actor.Name}'s blow with your {weapon.Name}.";
-        var counter = Math.Min(actor.Health, Math.Max(1, EffectDamage(character.Effects, BalancedPlayerDamage((uint)(8 + character.Level * 2) + CraftWeaponBonus(character))) / 2));
+        // Half a blow, on Kingsland's curve at the defender's level, in whole points (KingslandScale).
+        var dealt = WeaponBlow(character, Math.Max(1, EffectDamage(character.Effects, BalancedPlayerDamage((uint)(8 + character.Level * 2) + CraftWeaponBonus(character))) / 2), weapon);
+        var counter = KingslandScale.Points(actor.Health, dealt);
         actor.Health -= counter; RecordDamage(actor, character, counter);
-        ShowCreatureDamage(actor, character.Id, -(int)counter);
-        SendCreatureHealth(actor);
-        if (actor.Health == 0) { DefeatCreature(client, character, actor); return $"You parry {actor.Name}'s blow and counter, striking it down for {counter} damage."; }
-        return $"You parry {actor.Name}'s blow and counter, hitting it for {counter} damage.";
+        ShowCreatureDamage(actor, character.Id, -KingslandScale.Floating(counter));
+        if (counter > 0) SendCreatureHealth(actor);
+        if (actor.Health == 0) { DefeatCreature(client, character, actor); return $"You parry {actor.Name}'s blow and counter, striking it down for {KingslandScale.Shown(counter)} damage."; }
+        return $"You parry {actor.Name}'s blow and counter, hitting it for {KingslandScale.Shown(counter)} damage.";
     }
 }

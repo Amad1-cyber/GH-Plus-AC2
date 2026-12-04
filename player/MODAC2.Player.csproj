@@ -30,8 +30,14 @@
     <ProjectReference Include="..\shared\MODAC2.WorldCraft.csproj" />
     <Compile Include="..\ui\ConnectionProgressForm.cs" Link="ConnectionProgressForm.cs" />
     <Compile Include="..\ui\GameWindowTitle.cs" Link="GameWindowTitle.cs" />
+    <Compile Include="..\ui\GamePreferences.cs" Link="GamePreferences.cs" />
+    <Compile Include="..\ui\ControllerBridge.cs" Link="ControllerBridge.cs" />
+    <Compile Include="..\ui\BeginnersManualText.cs" Link="BeginnersManualText.cs" />
+    <Compile Include="..\ui\BeginnersManualForm.cs" Link="BeginnersManualForm.cs" />
     <Compile Include="..\src\Makers.cs" Link="Makers.cs" Condition="Exists('$(MSBuildThisFileDirectory)..\src\Makers.cs')" />
     <Compile Include="..\server\Tunnel\TunnelClient.cs" Link="Linked\TunnelClient.cs" />
+    <Compile Include="..\server\Tunnel\MessengerClient.cs" Link="Linked\MessengerClient.cs" />
+    <Compile Include="..\server\Tunnel\LanDiscovery.cs" Link="Linked\LanDiscovery.cs" />
     <Compile Include="..\server\Tunnel\TunnelFrames.cs" Link="Linked\TunnelFrames.cs" />
     <Compile Include="..\server\Net\PacketReader.cs" Link="Linked\PacketReader.cs" />
     <Compile Include="..\server\Net\PacketFraming.cs" Link="Linked\PacketFraming.cs" />
@@ -39,6 +45,7 @@
     <Compile Include="..\server\Tunnel\AccountPasswords.cs" Link="Linked\AccountPasswords.cs" />
     <Compile Include="..\server\Tunnel\TunnelLink.cs" Link="Linked\TunnelLink.cs" />
     <Compile Include="..\src\Palette.cs" Link="Linked\Palette.cs" />
+    <EmbeddedResource Include="Art\header.jpg" LogicalName="header.jpg" />
     <Compile Include="..\src\Crest.cs" Link="Linked\Crest.cs" />
   </ItemGroup>
 

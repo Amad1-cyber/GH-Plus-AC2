@@ -28,9 +28,9 @@ internal sealed partial class GameServer
             "@allegiance describes your links, @a MESSAGE speaks to the allegiance, and @break leaves your patron.",
         ["kingdoms"] = "The Order of Dereth, Shadow and Dominion are the three kingdoms. Their stones describe their beliefs. " +
             "Use @kingdom to find a stone and @pledge there to join. @k MESSAGE speaks to your kingdom. @pvp and @territories explain conflict zones; @glyphs explains vault keys. Original vault progression is unfinished.",
-        ["crafting"] = "Double-click a nearby vendor for its workbench. @materials lists resources; @material Iron 15 buys 15 units. " +
-            "@recipes boots finds recipes, @recipe 33 explains Basic Leather Boots, and @craft 33 makes them from level 5. Five crafts master a recipe and unlock its successors. " +
-            "Crafted quality adds weapon damage or armour. Crafting currently uses chat commands; gathering, vocations and the native recipe window remain unfinished.",
+        ["crafting"] = "Use the 2002 Craft tab for recipes installed in the retail client. Kingsland's optional forge bench exposes additional authored armoury recipes. " +
+            "The @craft and @materials commands and the separate @vocations experience are Kingsland additions, not retail Craft 2.0. " +
+            "Retail server-side crafting formulas are unavailable in the client data and have not been reconstructed.",
         ["world"] = "Kingsland spans Osteth, Omishan and Linvak. Use @news for the current storyline. " +
             "Raids and roaming bosses are announced as world events. @incursions lists regional waves and their leaders. @npcs finds people; @dungeons finds dungeon portals appropriate to your level."
     };

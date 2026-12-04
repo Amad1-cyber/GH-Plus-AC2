@@ -14,6 +14,12 @@ internal static class TunnelLink
     public const string SubprotocolPrefix = "bridge.";
     public const int MaxDatagram = 2048;
 
+    /// <summary>
+    /// Players on the host's own network join directly (Networking grade 3, LanDiscovery.cs): the bridge listens on TCP <see cref="LanPort"/>
+    /// and answers the broadcast a joining player sends to UDP <see cref="LanDiscoveryPort"/>.
+    /// </summary>
+    public const int LanPort = 29481, LanDiscoveryPort = 29470;
+
     /// <summary>Log lines the launcher and the tests wait for.</summary>
     public const string HostListeningText = "Tunnel host listening";
     public const string JoinedText = "Connected to the online world.";

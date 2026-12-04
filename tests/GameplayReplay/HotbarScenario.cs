@@ -46,8 +46,9 @@ internal static class HotbarScenario
 
         // ---- a new character's bar ---------------------------------------------------------------------------
         var first = OptionsOf(c.Transcript);
-        Check(first.WellFormed && first.Mask == 0x66,
-            "the login's options object reads cleanly by the 2002 client's rules: the mask names the hotbar, the row count and the radar, and nothing is left over");
+        Check(first.WellFormed && first.Mask == 0xE6,
+            "the login's options object reads cleanly by the 2002 client's rules: the mask names the hotbar, the row count, the radar, the chat filters and the option flags, and nothing is left over");
+        Check(first.Flags == 0x1CC, $"the game's damage numbers are on for a new character, its own blows and others' (0x04, 0x08), and it accepts allegiance, fellowship and trade requests (0x40, 0x80, 0x100, since 0.4.74) (option flags 0x{first.Flags:X}; the 2002 game takes 0, no numbers, when they are not sent)");
         Check(first.Hotbar.Count == 100, $"the bar has 100 slots ({first.Hotbar.Count})");
         Check(first.Hotbar.Count >= 3 && first.Hotbar[0] == (Skill, 0xB0UL) && first.Hotbar[1] == (Skill, 0xCFUL) && first.Hotbar[2] == (Skill, 0x60UL) &&
               Filled(first).SequenceEqual([0, 1, 2]), "a new character's bar starts with its species' three basic attacks and nothing else");
@@ -106,6 +107,10 @@ internal static class HotbarScenario
         c.Script(Wire.LayoutUploadRequest, Wire.LayoutUploadSixth);
         c.Script(Wire.LayoutUploadRequest, Wire.LayoutUploadSixth[..^8]); // cut off: must change nothing
         c.Collect(0.8);
+        // The game's Options changed (its settings upload 0x8212000C: packed Int flags, Int radar categories, Float damage-text
+        // range): map coordinates on the radar (0x10), damage numbers off. They must come back at the next login.
+        c.Script(0x8212000C, ReplayClient.Words(1, 0x10, 1, 0x1F, 3, 0xBF800000));
+        c.Collect(0.5);
 
         // ---- the bar comes back at the next login --------------------------------------------------------------
         c.Drain();
@@ -127,8 +132,9 @@ internal static class HotbarScenario
         Check(c.EnterWorld(id), "the character enters the world again");
         c.SceneRenderingComplete(); c.Collect(1.5);
         var second = OptionsOf(c.Transcript.Skip(mark));
-        Check(second.WellFormed && second.Mask == 0x76 && second.Hotbar.Count == 100,
+        Check(second.WellFormed && second.Mask == 0xF6 && second.Hotbar.Count == 100,
             "the second login's options object also reads cleanly, now with the saved window layout (bit 0x10) between the rows and the radar");
+        Check(second.Flags == 0x10, $"the game's own options come back as it uploaded them: map coordinates on the radar, damage numbers off (option flags 0x{second.Flags:X})");
         Check(second.Layout.Count == 1 && second.Layout.TryGetValue(0, out var back) && back.Count == 6 &&
               uploaded.All(u => back.TryGetValue(u.Key, out var w) && w.SequenceEqual(u.Value)),
             "the layout comes back exactly as the game uploaded it, in the game's own bucket order: the HUD is restored");
@@ -154,6 +160,53 @@ internal static class HotbarScenario
         Check(third.WellFormed && Filled(third).SequenceEqual([0, 1, 2, 6, 7]) && third.Hotbar[0] == (Skill, 0xB0UL) && third.Hotbar[5] is null,
             "putting a skill in a slot and emptying another is kept too");
         Check(third.Layout.TryGetValue(0, out var kept) && kept.Count == 6, "and the window layout is still there at the third login");
+
+        // ---- the Compass (0.4.59, your "fix compass to show also") ----------------------------------------------
+        // The game's radar in the top right, window 0x6433C3C7: closed once (its Radar key), it was kept closed at every login.
+        // Now it comes back open, unless the character turned it off with @compass off.
+        const uint Compass = 0x6433C3C7;
+        var closed = (byte[])Wire.LayoutUploadSixth.Clone();
+        var compassAt = Enumerable.Range(0, 6).Select(i => 36 + 24 * i).First(at => BitConverter.ToUInt32(closed, at) == Compass);
+        BitConverter.GetBytes(0u).CopyTo(closed, compassAt + 20);
+        bool? CompassOpen(IEnumerable<byte[]> messages) =>
+            OptionsOf(messages) is var o && o.WellFormed && o.Layout.TryGetValue(0, out var windows) && windows.TryGetValue(Compass, out var w) ? w[4] == 1 : null;
+        c.Drain(); c.Script(Wire.LayoutUploadRequest, closed); c.Collect(0.5);
+        c.LeaveWorld(); c.WaitFor(() => c.Has(0x10027), 3); c.Collect(0.5); c.Drain();
+        mark = c.Transcript.Count;
+        Check(c.EnterWorld(id), "with the Compass closed in its saved layout, the character enters again");
+        c.SceneRenderingComplete(); c.Collect(1.5);
+        Check(CompassOpen(c.Transcript.Skip(mark)) == true, "and the Compass comes back open in the top right");
+        void Say(string text) => c.Script(Wire.SayRequest, Wire.Text(text));
+        c.Drain(); Say("@compass off");
+        Check(c.WaitFor(() => Wire.Chats(c.Inbox).Any(t => t.StartsWith("The Compass is off", StringComparison.Ordinal)), 3), "@compass off turns it off");
+        c.LeaveWorld(); c.WaitFor(() => c.Has(0x10027), 3); c.Collect(0.5); c.Drain();
+        mark = c.Transcript.Count;
+        Check(c.EnterWorld(id) && true, "the character enters again");
+        c.SceneRenderingComplete(); c.Collect(1.5);
+        Check(CompassOpen(c.Transcript.Skip(mark)) == false, "and the Compass stays closed, as chosen");
+        c.Drain(); Say("@compass on");
+        Check(c.WaitFor(() => Wire.Chats(c.Inbox).Any(t => t.StartsWith("The Compass is on", StringComparison.Ordinal)), 3) && CompassOpen(c.Inbox) == true,
+            "@compass on brings it back, sent at once with the layout");
+
+        // ---- an attack technique the character trains goes on the bar by itself (0.4.60, your "enable to drag skills to the
+        // quickslot of what the attacks are available techniques") ----------------------------------------------------------
+        const ulong UnpredictableBlow = 0xB2;
+        c.Drain(); c.Script(Wire.TrainRequest, Wire.Integer((uint)UnpredictableBlow));
+        Check(c.WaitFor(() => Wire.Chats(c.Inbox).Any(t => t.StartsWith("On your quickslot bar: Unpredictable Blow (slot ", StringComparison.Ordinal)), 3) &&
+              OptionsOf(c.Inbox) is { WellFormed: true } trained && trained.Hotbar.Contains((Skill, UnpredictableBlow)) &&
+              trained.Hotbar[1] == (Skill, 0xCFUL) && trained.Hotbar[6] == (Item, items[0]),
+            $"training Unpredictable Blow puts it in the first empty quickslot and sends the bar again, the other slots as they were ({string.Join(" | ", Wire.Chats(c.Inbox).TakeLast(2))})");
+        // Taken off the bar, it stays off at the next login; @quickslots puts it back.
+        var at = (uint)OptionsOf(c.Inbox).Hotbar.IndexOf((Skill, UnpredictableBlow));
+        c.Drain(); c.Script(Wire.SetShortcutRequest, Wire.SetShortcut(0, 0, at, 0x30C1)); c.Collect(0.5);
+        c.LeaveWorld(); c.WaitFor(() => c.Has(0x10027), 3); c.Collect(0.5); c.Drain();
+        mark = c.Transcript.Count;
+        Check(c.EnterWorld(id), "the character enters again after taking the technique off the bar");
+        c.SceneRenderingComplete(); c.Collect(1.5);
+        Check(!OptionsOf(c.Transcript.Skip(mark)).Hotbar.Contains((Skill, UnpredictableBlow)), "a technique taken off the bar stays off at the next login");
+        c.Drain(); Say("@quickslots");
+        Check(c.WaitFor(() => Wire.Chats(c.Inbox).Any(t => t.Contains("Put back on the bar: Unpredictable Blow")), 3) &&
+              OptionsOf(c.Inbox).Hotbar.Contains((Skill, UnpredictableBlow)), "@quickslots lists the techniques and puts it back on the bar");
 
         c.Drain();
         c.LeaveWorld();

@@ -4,7 +4,7 @@ namespace GameplayReplay;
 /// The live world (0.4.28, your "add all of this as soon as possible"): Kingsland's monthly content updates and community
 /// events (<c>server\content\updates.json</c>). The test server runs with <c>--live-now "2026-12-05 12:00"</c>: update 1
 /// (The Hollow Crowns) has arrived and update 2 has not, and the Double Experience Weekend is on. Entering the world says
-/// both; <c>@update</c> lists what update 1 brought (camps, a dungeon, quests, equipment) and when update 2 comes;
+/// both; <c>@update</c> lists what update 1 brought (camps, dungeons, quests, equipment) and when update 2 comes;
 /// <c>@events</c> shows the weekend on now and the Crown Hunt to come; and a kill is worth twice the experience, and says so.
 /// </summary>
 internal static class LiveWorldScenario
@@ -36,7 +36,7 @@ internal static class LiveWorldScenario
         c.WaitFor(() => Told("The next update"), 4);
         Check(Told("Kingsland update 1: The Hollow Crowns (since 28 Nov 2026)."), "@update names the update and its date");
         Check(Mentions("Cutter Beetle") && Mentions("75 m south of Arwic"), $"its new creature camps ({First("New creatures:")})");
-        Check(Mentions("New dungeons: the Sunken Cellars, through its portal in the portal halls."), "its new dungeon");
+        Check(Mentions("New dungeons: the Sunken Cellars, through its portal in the portal halls; the Hovel, through its portal in the portal halls; and ") && Mentions(" more restored (@dungeons)."), "its new dungeons");
         Check(Mentions("Beetles at the Door, from Teltawa") && Mentions("Into the Sunken Cellars, from Teltawa"), "its new quests");
         Check(Mentions("Hard Leather Boots at Harald the Trader (40 gold)") && Mentions("Broadsword from Thornling Rogues"), $"its new equipment ({First("New equipment:")})");
         Check(!Mentions("Balancing:"), "update 1 leaves the balance as it was");
@@ -58,13 +58,14 @@ internal static class LiveWorldScenario
         var at = Wire.PositionsOf(c.Inbox, id.id).LastOrDefault();
         c.Collect(1.5);
         var shown = c.Transcript.Where(m => m.Length > 80 && BitConverter.ToUInt32(m, 0) == Wire.CreateObject && BitConverter.ToUInt64(m, 4) >> 48 == 0x8140)
-            .Select(m => (Id: BitConverter.ToUInt64(m, 4), Cell: BitConverter.ToUInt32(m, 32), X: BitConverter.ToSingle(m, 36), Y: BitConverter.ToSingle(m, 40)))
+            .Select(Wire.Description).OfType<Wire.Described>().Select(d => (Id: d.Id, Cell: d.Cell, X: d.X, Y: d.Y))
             .Where(o => o.Cell >> 16 == at.Cell >> 16).OrderBy(o => (o.X - at.X) * (o.X - at.X) + (o.Y - at.Y) * (o.Y - at.Y)).ToList();
         ulong target = 0;
         foreach (var candidate in shown.Take(6))
         {
             c.Drain(); c.Script(Wire.SelectRequest, Wire.Identity(candidate.Id));
-            if (c.WaitFor(() => Wire.Selections(c.Inbox).Any(s => s.Id == candidate.Id && s.Health > 0 && s.Maximum is >= 10 and <= 120), 1)) { target = candidate.Id; break; }
+            // (Health on Kingsland's curve since 0.4.59: the game's 10 to 120 at the hunting grounds' levels are 1 to 13.)
+            if (c.WaitFor(() => Wire.Selections(c.Inbox).Any(s => s.Id == candidate.Id && s.Health > 0 && s.Maximum is >= 1 and <= 13), 1)) { target = candidate.Id; break; }
         }
         Check(target != 0, "the creature beside the character can be selected");
         if (target != 0)

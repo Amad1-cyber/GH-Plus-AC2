@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The site's trailer maker (0.5.4, your "create a new trailer ... about 5 minutes"): real game pictures, the MOD-AC2Server Tool and
+       World Craft 1 drawn by themselves, encoded with Windows' own H.264 (Media Foundation). A tool for this PC; nothing of it ships. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>MODAC2.Trailer</RootNamespace>
+    <AssemblyName>Trailer</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <ProjectReference Include="..\WorldCraft\WorldCraft.csproj" />
+    <ProjectReference Include="..\ServerTool\ServerTool.csproj" />
+  </ItemGroup>
+</Project>

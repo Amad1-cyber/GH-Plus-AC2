@@ -7,7 +7,7 @@ internal sealed partial class GameServer
 {
     /// <summary>
     /// <c>@dungeons</c>: the dungeons that suit the player's level best, with where their nearest hall portal stands;
-    /// <c>@dungeons NAME</c> searches them all. Available to every player.
+    /// <c>@dungeons NAME</c> searches them all, and names who gives the quests for each one's warden. Available to every player.
     /// </summary>
     private bool HandleDungeonCommand(Connection client, string text)
     {
@@ -19,7 +19,7 @@ internal sealed partial class GameServer
         var name = command.Length > 9 ? command[9..].Trim() : "";
         var chosen = (name.Length > 0
                 ? dungeons.Where(d => d.Name.Contains(name, StringComparison.OrdinalIgnoreCase))
-                : dungeons.Where(d => d.Entrances[0].Portal.RequiredLevel <= character.Level)
+                : dungeons.Where(d => d.Entrances[0].Portal.RequiredLevel <= character.Level || d.LocalEntrance?.RequiredLevel <= character.Level)
                     .OrderBy(d => Math.Abs((long)d.TypicalLevel - character.Level)).ThenBy(d => d.TypicalLevel))
             .Take(8).ToList();
         if (chosen.Count == 0)
@@ -42,8 +42,25 @@ internal sealed partial class GameServer
                 var dy = portal.At.Y - at.Y + ((int)((portal.At.Cell >> 16) & 255) - (int)((at.Cell >> 16) & 255)) * OutdoorGrid.Block;
                 where += distance < 5 ? ", right here" : $", {distance.ToString("0", CultureInfo.InvariantCulture)} m to the {WorldEventsContent.Compass(dx, dy)}";
             }
-            var levels = dungeon.MaxLevel > dungeon.MinLevel ? $"levels {dungeon.MinLevel}-{dungeon.MaxLevel}, mostly {dungeon.TypicalLevel}" : $"level {dungeon.MinLevel}";
-            client.Send(Script2002.Chat($"{char.ToUpperInvariant(dungeon.Name[0])}{dungeon.Name[1..]}: {levels}, {dungeon.Creatures} creature(s); {where}.{WardenLine(dungeon.Landblock)}", 8));
+            // As the dungeon is now (its rooms filled since 1.0.00, its warden made an Elder): its creatures where they live.
+            var living = _world.Population.Actors.Values.Where(a => a.IsCreature && !a.Temporary && a.SpawnAt.Cell >> 16 == dungeon.Landblock &&
+                                                                    OutdoorGrid.IsIndoor(a.SpawnAt.Cell) && a.WardenOf is null).Select(a => a.Level).Order().ToList();
+            var (low, high, typical) = living.Count > 0 ? (living[0], living[^1], living[living.Count / 2]) : (dungeon.MinLevel, dungeon.MaxLevel, dungeon.TypicalLevel);
+            var levels = high > low ? $"levels {low}-{high}, mostly {typical}" : $"level {low}";
+            var count = living.Count + (_wardens.ContainsKey(dungeon.Landblock) ? 1 : 0);
+            var local = "";
+            if (dungeon.LocalEntrance is { } entrance)
+            {
+                var (north, east) = MapCoordinates(entrance.At);
+                local = $" Local entrance at {FormatMapCoordinates(north, east)}, level {entrance.RequiredLevel}+.";
+            }
+            client.Send(Script2002.Chat($"{char.ToUpperInvariant(dungeon.Name[0])}{dungeon.Name[1..]}: {levels}, {(count > 0 ? count : dungeon.Creatures)} creature(s); {where}.{local}{WardenLine(dungeon.Landblock)}", 8));
+            // Searched for by name: the quests that send someone after its warden, and who gives them (the Hovel's Kill the Filthking).
+            var wanted = name.Length == 0 ? [] : _world.Population.HuntQuests
+                .Where(q => q.Kind == QuestGoal.Warden && q.Dungeon.Equals(dungeon.Name, StringComparison.OrdinalIgnoreCase))
+                .Select(q => (q.Title, Giver: _world.Population.Actors.Values.FirstOrDefault(a => a.IsNpc && WorldPopulation.NpcIdentity(a) == q.Npc)?.Name))
+                .Where(q => q.Giver is not null).Select(q => $"{q.Title}, from {q.Giver}").Distinct().ToList();
+            if (wanted.Count > 0) client.Send(Script2002.Chat($"Quests for its warden: {string.Join("; ", wanted)}.", 8));
         }
         return true;
     }

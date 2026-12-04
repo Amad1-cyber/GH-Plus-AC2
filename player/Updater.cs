@@ -114,22 +114,32 @@ internal static class Updater
         Directory.CreateDirectory(workFolder);
         var zip = Path.Combine(workFolder, m.File);
         var part = zip + ".part";
-        using (var http = Http(TimeSpan.FromMinutes(10)))
-        using (var response = await http.GetAsync(new Uri(ManifestUri, "/download/" + m.File), HttpCompletionOption.ResponseHeadersRead, cancel))
+        try
         {
-            response.EnsureSuccessStatusCode();
-            await using var source = await response.Content.ReadAsStreamAsync(cancel);
-            await using var target = File.Create(part);
-            var buffer = new byte[81920];
-            long total = 0;
-            int read;
-            while ((read = await source.ReadAsync(buffer, cancel)) > 0)
+            using (var http = Http(TimeSpan.FromMinutes(10)))
+            using (var response = await http.GetAsync(new Uri(ManifestUri, "/download/" + m.File), HttpCompletionOption.ResponseHeadersRead, cancel))
             {
-                total += read;
-                if (total > m.Size) throw new InvalidDataException("the download is larger than the published Player");
-                await target.WriteAsync(buffer.AsMemory(0, read), cancel);
+                response.EnsureSuccessStatusCode();
+                await using var source = await response.Content.ReadAsStreamAsync(cancel);
+                await using var target = File.Create(part);
+                var buffer = new byte[81920];
+                long total = 0;
+                int read;
+                while ((read = await source.ReadAsync(buffer, cancel)) > 0)
+                {
+                    total += read;
+                    if (total > m.Size) throw new InvalidDataException("the download is larger than the published Player");
+                    await target.WriteAsync(buffer.AsMemory(0, read), cancel);
+                }
+                if (total != m.Size) throw new InvalidDataException("the download is not the size the site gives");
             }
-            if (total != m.Size) throw new InvalidDataException("the download is not the size the site gives");
+        }
+        catch
+        {
+            // An interrupted response must not leave a stale partial package beside a working installation.
+            try { if (File.Exists(part)) File.Delete(part); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            throw;
         }
         string hash;
         await using (var check = File.OpenRead(part)) hash = Convert.ToHexString(await SHA256.HashDataAsync(check, cancel)).ToLowerInvariant();

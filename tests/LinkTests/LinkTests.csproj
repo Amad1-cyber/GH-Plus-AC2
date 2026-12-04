@@ -8,10 +8,20 @@
   <ItemGroup>
     <!-- The very file the server and the launcher compile. -->
     <Compile Include="..\..\server\Tunnel\TunnelLink.cs" Link="TunnelLink.cs" />
+    <Compile Include="..\..\server\Tunnel\LanDiscovery.cs" Link="LanDiscovery.cs" />
     <Compile Include="..\..\src\WorldCopy.cs" Link="WorldCopy.cs" />
+    <Compile Include="..\..\src\AccountBook.cs" Link="AccountBook.cs" />
+    <Compile Include="..\..\src\HostSignIn.cs" Link="HostSignIn.cs" />
+    <Compile Include="..\..\ui\GamePreferences.cs" Link="GamePreferences.cs" />
+    <Compile Include="..\..\ui\BeginnersManualText.cs" Link="BeginnersManualText.cs" />
+    <Compile Include="..\..\ui\ControllerBridge.cs" Link="ControllerBridge.cs" />
     <Compile Include="..\..\server\CharacterBackups.cs" Link="CharacterBackups.cs" />
     <Compile Include="..\..\server\MovementTracker.cs" Link="MovementTracker.cs" />
     <Compile Include="..\..\server\WorldClock.cs" Link="WorldClock.cs" />
+    <Compile Include="..\..\server\StartingRoll.cs" Link="StartingRoll.cs" />
+    <Compile Include="..\..\server\QuestTitles.cs" Link="QuestTitles.cs" />
+    <Compile Include="..\..\server\CharacterAttributes.cs" Link="CharacterAttributes.cs" />
+    <Compile Include="..\..\server\Backpack.cs" Link="Backpack.cs" />
     <Compile Include="..\..\server\Tunnel\AccountPasswords.cs" Link="AccountPasswords.cs" />
     <Compile Include="..\..\server\Tunnel\AddressGuard.cs" Link="AddressGuard.cs" />
     <Compile Include="..\..\server\Bans.cs" Link="Bans.cs" />
@@ -27,4 +37,5 @@
     <Compile Include="..\..\server\NpcLife.cs" Link="NpcLife.cs" />
     <None Include="..\..\server\content\npc-life.json" Link="npc-life.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup><Compile Include="..\KingslandMode.cs" Link="KingslandMode.cs" /></ItemGroup>
 </Project>

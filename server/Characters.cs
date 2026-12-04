@@ -23,11 +23,17 @@ internal sealed class SavedCharacter
 
     /// <summary>Counts world entries; the client uses it to tell one avatar lifetime from the next.</summary>
     public ushort Instance { get; set; }
-    public uint Health { get; set; } = 100;
-    public uint Vigor { get; set; } = 100;
-    /// <summary>The level's maximum health and vigor, before vitae (the game's "raw level" stats 0x100 and 0x101).</summary>
+    /// <summary>Health and vigor now, in Kingsland's units since 0.4.59 (<see cref="KingslandScale"/>: 10 and 25 at level 1).</summary>
+    public uint Health { get; set; } = KingslandScale.Enabled ? 10u : 100u; // (0.4.93: the 2002 level 1, 100 and 100, unless the curve is on)
+    public uint Vigor { get; set; } = KingslandScale.Enabled ? 25u : 100u;
+    /// <summary>The level's maximum health and vigor in the game's own units (its level table: 100 and 100 at level 1), before
+    /// vitae. The game is told them in Kingsland's (<see cref="RawHealth"/>, <see cref="RawVigor"/>).</summary>
     public uint MaxHealth { get; set; } = 100;
     public uint MaxVigor { get; set; } = 100;
+
+    /// <summary>Which units <see cref="Health"/> and <see cref="Vigor"/> are saved in: 0 the game's own (before 0.4.59), 1
+    /// Kingsland's (<see cref="KingslandScale.Convert"/> brings an older character over at its next entry).</summary>
+    public int VitalsScale { get; set; }
 
     /// <summary>Vitae points lost to deaths and not yet earned back (0 = full vitae); see <see cref="MODAC2.Server.Vitae"/>.</summary>
     public uint VitaePenalty { get; set; }
@@ -35,16 +41,63 @@ internal sealed class SavedCharacter
     /// <summary>Experience earned towards winning back the next vitae point.</summary>
     public ulong VitaeProgress { get; set; }
 
+    /// <summary>GM mode in force for this stay (GameMasterGameplay.cs): an admin account's character on a checked connection,
+    /// unless switched off with <c>@gm off</c>. Decided at every world entry, so it is not saved.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool GameMaster { get; set; }
+    /// <summary>The admin switched GM mode off for this character (<c>@gm off</c>); saved, so it stays off until <c>@gm on</c>.</summary>
+    public bool GameMasterOff { get; set; }
+    /// <summary>The level's maximum health in the game's own units, times <see cref="GameMasterRules.HealthFactor"/> in GM mode.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] private uint LevelHealth => GameMaster ? MaxHealth * GameMasterRules.HealthFactor : MaxHealth;
+    /// <summary>The level's maximum health and vigor as the game is told them (its "raw level" stats 0x100 and 0x101), in
+    /// Kingsland's units: a tenth and a quarter of the level table's (so vitae, the share 0x107 shows of it, reads the same).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public uint RawHealth => WithStart(KingslandScale.Health(LevelHealth, Level), HealthStartOffset);
+    [System.Text.Json.Serialization.JsonIgnore] public uint RawVigor => WithStart(KingslandScale.Vigor(MaxVigor), VigorStartOffset);
+
+    /// <summary>The maximum health and vigor this character was made with, in Kingsland's units at level 1 (0.4.69: 5 to 20 each,
+    /// at random, StartingRoll); 0 for a character made before, which has the level table's 10 and 25. Every level after keeps
+    /// the difference from the table's own start.</summary>
+    /// <summary>The Examine panel's text colour chosen with @examinestyle (0: the default, white; ExaminationReply.Styles). Saved
+    /// under a new name in 0.4.77: the old ExamineStyle choices named colours they did not show, so they are left behind.</summary>
+    public uint ExamineColour { get; set; }
+    public uint StartHealth { get; set; }
+    public uint StartVigor { get; set; }
+    /// <summary>The one weapon this character was made to start with (StartingRoll.Weapon), given at its first entry; null for a
+    /// character made before 0.4.69, which starts with one of each kind.</summary>
+    public string? StartWeapon { get; set; }
+    // (The rolled start is in Kingsland's units: with the curve off, as in 2002, the level table's own 100 and 100 stand and nothing is added.)
+    [System.Text.Json.Serialization.JsonIgnore] private int HealthStartOffset =>
+        (StartHealth == 0 || !KingslandScale.Enabled ? 0 : (int)StartHealth - (int)KingslandScale.Health(PlayerProgression.ForNumber(1).Health, 1)) + CharacterAttributes.HealthBonus(Attributes);
+    [System.Text.Json.Serialization.JsonIgnore] private int VigorStartOffset =>
+        (StartVigor == 0 || !KingslandScale.Enabled ? 0 : (int)StartVigor - (int)KingslandScale.Vigor(PlayerProgression.ForNumber(1).Vigor)) + CharacterAttributes.VigorBonus(Attributes);
+    /// <summary>Kingsland's eight attributes (CharacterAttributes, 0.4.69), each 1 at the start, and the level up to which their
+    /// points (5 a level) have been given.</summary>
+    public Dictionary<string, uint> Attributes { get; set; } = new();
+    public uint AttributesUpTo { get; set; }
+    private static uint WithStart(uint scaled, int offset) => (uint)Math.Max(1, (long)scaled + offset);
+
     /// <summary>The maximum health and vigor after vitae (the game's "cached maximum" stats 0x107 and 0x108): what health
-    /// and vigor can actually reach.</summary>
+    /// and vigor can actually reach. Worked out in the game's own units (vitae, the skills' effects) and then scaled.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public List<ActiveEffect> Effects { get; } = new();
     [System.Text.Json.Serialization.JsonIgnore] public uint ProfessionMastery { get; set; }
-    [System.Text.Json.Serialization.JsonIgnore] public uint HealthCap => Math.Max(1, (uint)SkillEffect.Modify(Effects, 0x40107, MODAC2.Server.Vitae.Cap(MaxHealth, VitaePenalty)));
-    [System.Text.Json.Serialization.JsonIgnore] public uint VigorCap => Math.Max(1, (uint)SkillEffect.Modify(Effects, 0x40108, MODAC2.Server.Vitae.Cap(MaxVigor, VitaePenalty)));
+    [System.Text.Json.Serialization.JsonIgnore] public uint HealthCap =>
+        WithStart(Math.Max(1, KingslandScale.Health((uint)Math.Max(0, SkillEffect.Modify(Effects, 0x40107, MODAC2.Server.Vitae.Cap(LevelHealth, VitaePenalty))), Level)), HealthStartOffset);
+    [System.Text.Json.Serialization.JsonIgnore] public uint VigorCap =>
+        WithStart(Math.Max(1, KingslandScale.Vigor((uint)Math.Max(0, SkillEffect.Modify(Effects, 0x40108, MODAC2.Server.Vitae.Cap(MaxVigor, VitaePenalty))))), VigorStartOffset);
 
     public uint Level { get; set; } = 1;
     public uint Gold { get; set; }
     public ulong Experience { get; set; }
+    /// <summary>The game's own option flags as the player last set them in its Options (its settings upload 0x8212000C), sent back
+    /// at each login; null until the game first uploads them (Script2002.DefaultGameOptions: damage numbers shown).</summary>
+    public uint? GameOptions { get; set; }
+    /// <summary>1 once the game has uploaded its options since 0.4.74, which turned on accepting trades, fellowships and allegiances
+    /// for everyone (Script2002.AcceptOptions); before that they are sent on whatever the saved options say.</summary>
+    public uint OptionsVersion { get; set; }
+    /// <summary>Whether this character has had its Beginner's Manual (the kit's, or the one given once since 0.4.75).</summary>
+    public bool ManualGiven { get; set; }
+    /// <summary>Experience earned in each crafting and gathering vocation, independent of combat experience.</summary>
+    public Dictionary<string, uint> VocationXp { get; set; } = new();
+    [System.Text.Json.Serialization.JsonIgnore] public ulong CraftExperience => VocationXp.Values.Aggregate(0UL, (total, amount) => total + amount);
     public ulong AvailableExperience { get; set; }
     public uint SkillCredits { get; set; }
     /// <summary>Trained skills and their ranks.</summary>
@@ -85,18 +138,54 @@ internal sealed class SavedCharacter
     public bool StarterPotionGranted { get; set; }
     /// <summary>The characters on this one's friends list, by name (FriendsGameplay).</summary>
     public List<string> Friends { get; set; } = new();
+    /// <summary>Those on <see cref="Friends"/> marked as family (0.4.70, @family): every name here is on the friends list too.</summary>
+    public List<string> Family { get; set; } = new();
 
     /// <summary>The kingdom pledged to at one of its stones ("Order of Dereth", "Shadow", "Dominion"), or "".</summary>
     public string Kingdom { get; set; } = "";
 
+    /// <summary>Kingdom Points earned with each kingdom (0.4.75, KingdomGameplay.cs): kept apart, so a return finds its own again.</summary>
+    public Dictionary<string, uint> KingdomPoints { get; set; } = new();
+
     /// <summary>The character this one swore allegiance to (0: none).</summary>
     public ulong Patron { get; set; }
+
+    /// <summary>Experience credited to the patron while the current oath has been in effect.</summary>
+    public ulong AllegianceExperiencePassed { get; set; }
 
     /// <summary>
     /// The game's window and HUD layout (UISaveLocations, native 0x6F), as it last uploaded it (0x8212000E): by layout, by window,
     /// five words each (four position values and whether it is open). Sent back at login in the options profile (bit 0x10).
     /// </summary>
     public Dictionary<uint, Dictionary<uint, uint[]>> UiLayout { get; set; } = new();
+
+    /// <summary>The character turned the game's Compass (its radar, top right) off with <c>@compass off</c>: it is then returned
+    /// closed at each login instead of open (<see cref="MODAC2.Server.UiLayout.CompassWindow"/>).</summary>
+    public bool CompassOff { get; set; }
+
+    /// <summary>The places the character teleported to, the latest first (TeleportGameplay: <c>@tp</c> lists them, the host's
+    /// Teleport window shows them below where to go).</summary>
+    public List<SavedPlace> TeleportPlaces { get; set; } = new();
+
+    /// <summary>The vaults' story shards whose vision the character has seen (VaultShardGameplay: the first one rewards).</summary>
+    public List<string> ShardsSeen { get; set; } = new();
+
+    /// <summary>The attack techniques once put on the quickslot bar for the character (QuickslotGameplay: one the player took off
+    /// stays off).</summary>
+    public List<uint> QuickslotsOffered { get; set; } = new();
+
+    /// <summary>The Story scenes the character has earned (a vault shard's: VaultShardGameplay), sent in the act registry of every
+    /// session start and listed on the Quest panel's Story page, their circles checked.</summary>
+    public List<uint> StoryScenes { get; set; } = new();
+}
+
+/// <summary>A place teleported to: what <c>@tp</c> takes to go there again, how it is shown, and the named place nearest it.</summary>
+internal sealed class SavedPlace
+{
+    public string To { get; set; } = "";
+    public string Label { get; set; } = "";
+    public string Near { get; set; } = "";
+    public DateTimeOffset When { get; set; }
 }
 
 internal sealed class SavedGroundItem
@@ -130,6 +219,8 @@ internal sealed class SavedItem
     public uint Hand { get; set; } = 1;
     public uint Equipped { get; set; }
     public uint CombatMode { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public uint ShieldCombatMode { get; set; }
     /// <summary>A readable name for chat and examination. Saved with the character.</summary>
     public string Name { get; set; } = "";
 
@@ -142,11 +233,46 @@ internal sealed class SavedItem
     public uint CraftedRecipe { get; set; }
     public string CraftedBy { get; set; } = "";
     public int CraftQuality { get; set; }
+    public uint MaterialQuality { get; set; }
+    public uint MaterialPurity { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public uint MaterialRating => CraftTraitAmount + Math.Min(MaterialQuality, 3) + Math.Min(MaterialPurity, 30);
+    public Dictionary<uint, float>? CraftColours { get; set; }
+    public Dictionary<uint, CraftItemBonus>? CraftBonuses { get; set; }
+
+    public float CraftBonus(uint stat) => CraftBonuses?.GetValueOrDefault(stat) is { } bonus &&
+        bonus.ExpiresAt > DateTimeOffset.UtcNow && float.IsFinite(bonus.Magnitude) ? Math.Clamp(bonus.Magnitude, 0, 100) : 0;
+
+    /// <summary>A retail treasure property the item carries (<see cref="RetailItemProperties"/>, 0.5.3): from treasure of a grade, or a 2002 recipe's mutation.</summary>
+    public ItemProperty? Property { get; set; }
+
+    /// <summary>The percent the item's retail property adds to a stat (none for another stat, at most 15).</summary>
+    public float PropertyBonus(uint stat) => Property is { } property && property.Stat == stat && float.IsFinite(property.Percent)
+        ? Math.Clamp(property.Percent, 0, 15) : 0;
+
+    /// <summary>What the item adds to a stat in combat, in percent: its timed craft bonus and its retail property.</summary>
+    public float ItemBonus(uint stat) => CraftBonus(stat) + PropertyBonus(stat);
+
+    public void CopyCraftStateFrom(SavedItem item)
+    {
+        MaterialQuality = item.MaterialQuality;
+        if (MaterialQuality != 0) NativeName = null;
+        MaterialPurity = item.MaterialPurity;
+        CraftColours = item.CraftColours is { } colours ? new(colours) : null;
+        CraftBonuses = item.CraftBonuses is { } bonuses ? new(bonuses) : null;
+        Property = item.Property;
+    }
     /// <summary>Kingsland treasure's grade, 0 to 7 (<see cref="TreasureCatalog"/>): +1 weapon damage or armour each, named in the item's name.</summary>
     public int LootGrade { get; set; }
-    /// <summary>What the item adds to weapon damage (held) or armour (worn, or a shield): its crafted quality and its treasure grade.</summary>
+    /// <summary>What the item adds to weapon damage (held) or armour (worn, or a shield): its crafted quality, its treasure grade
+    /// and, for one of the armoury's metal swords and shields (0.4.77), its metal (copper +2 to gold +6).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public int Bonus => Math.Clamp(CraftQuality, 0, 3) + Math.Clamp(LootGrade, 0, TreasureCatalog.MaximumGrade);
+    public int Bonus => GradeBonus + MaterialBonus;
+    /// <summary>The crafted quality and treasure grade alone (what salvage gives back).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int GradeBonus => Math.Clamp(CraftQuality, 0, 3) + Math.Clamp(LootGrade, 0, TreasureCatalog.MaximumGrade);
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int MaterialBonus => GameServer.ArmouryOf(this)?.MaterialBonus ?? 0;
 
     /// <summary>
     /// An authored item (a quest's own reward, such as Mijeeko's Hollow Crown, 0.4.39): its literal name stays (never the base
@@ -161,6 +287,14 @@ internal sealed class SavedItem
     public bool Bonded { get; set; }
     public string Text { get; set; } = "";
     public int ArmourOverride { get; set; } = -1;
+    /// <summary>A weapon's own damage, the same at every level (0 and 0: by its kind and the striker's level, Weapons.cs): a new
+    /// character's starting weapon does 1 to 2 (0.4.69, your "a random weapon from unholy/holy weapons 1 to 2 damage").</summary>
+    public uint DamageLow { get; set; }
+    public uint DamageHigh { get; set; }
+    /// <summary>A head or body part (0.4.73, BodyPartsGameplay.cs): the level of the creature it came from (0: not one), and for a
+    /// head the experience a townsperson who gives hunts pays for it.</summary>
+    public uint PartLevel { get; set; }
+    public uint BountyXp { get; set; }
     public int ExperienceBonus { get; set; }
     [System.Text.Json.Serialization.JsonIgnore] public uint CraftTrait { get; set; }
     [System.Text.Json.Serialization.JsonIgnore] public uint CraftTraitAmount { get; set; }
@@ -212,9 +346,10 @@ internal sealed class SavedItem
     public void TakeDefinitionFrom(SavedItem template)
     {
         // A crafted or graded item keeps its own (literal) name; anything else is named by its definition's own text.
-        NativeName = CraftedRecipe != 0 || LootGrade > 0 || Authored ? null : template.NativeName; Icon = template.Icon;
+        NativeName = CraftedRecipe != 0 || LootGrade > 0 || MaterialQuality != 0 || Authored ? null : template.NativeName; Icon = template.Icon;
         CraftTrait = template.CraftTrait; CraftTraitAmount = template.CraftTraitAmount;
-        Preferred = template.Preferred; Secondary = template.Secondary; CombatMode = template.CombatMode;
+        Hand = template.Hand; Preferred = template.Preferred; Secondary = template.Secondary;
+        CombatMode = template.CombatMode; ShieldCombatMode = template.ShieldCombatMode;
         Worn = template.Worn; Precluded = template.Precluded; UsableBy = template.UsableBy;
         Requirements = template.Requirements;
     }
@@ -235,6 +370,13 @@ internal sealed class SavedItem
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public ushort PositionStamp { get; set; }
+
+    /// <summary>
+    /// The holding location this held item's model was last put at (<see cref="Script2002.Item"/>, <see cref="Script2002.Parent"/>;
+    /// 0: none), so a change in the other hand that moves it can put it there anew (0.4.66). Not saved.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public uint HeldAt { get; set; }
 }
 
 /// <summary>Characters kept in one JSON file.</summary>
@@ -289,8 +431,22 @@ internal sealed class CharacterStore
             Sex = request.sex,
             Class = request.classType,
             Implement = (uint)request.implement,
-            Physique = request.physiqueTypeValues.ToDictionary(p => (uint)p.Key, p => p.Value)
+            Physique = request.physiqueTypeValues.ToDictionary(p => (uint)p.Key, p => p.Value),
+            VitalsScale = KingslandScale.Target // the 2002 table's 100 health and 100 vigor (10 and 25 in Kingsland's units, when the curve is on)
         };
+        // Its own start (0.4.69, StartingRoll): maximum health and vigor of 5 to 20 each, 20 to 100 experience to spend on its
+        // skills, and one native retail weapon (Human bow, sword or staff; other species' sword); MODAC2_CLASSIC_START=1 keeps the start from before.
+        if (!StartingRoll.Classic)
+        {
+            var start = StartingRoll.Roll(Random.Shared, character.Species == SpeciesType.Human);
+            // The rolled 5 to 20 health and vigor belong to the curve's low numbers: with it off (the 2002 vitals) the level table's own start stands.
+            if (KingslandScale.Enabled) { character.StartHealth = start.Health; character.StartVigor = start.Vigor; }
+            character.AvailableExperience = start.Experience; character.StartWeapon = start.Weapon.ToString();
+            character.Gold = start.Gold; // once, here: 35 to 75 pyreal gold
+            character.Health = character.HealthCap; character.Vigor = character.VigorCap;
+            Log.Info($"{name} is made: maximum health {character.HealthCap}, vigor {character.VigorCap}, {start.Experience} experience to " +
+                     $"spend on skills, a {start.Weapon.ToString().ToLowerInvariant()} to start with, and {start.Gold} pyreal gold.");
+        }
         _characters.Add(character);
         Save();
         return (CharGenResponse.Ok, character);
@@ -311,7 +467,7 @@ internal sealed class CharacterStore
     {
         var fresh = new SavedCharacter();
         character.Position = null; character.Binding = null;
-        character.Health = fresh.Health; character.Vigor = fresh.Vigor;
+        character.Health = fresh.Health; character.Vigor = fresh.Vigor; character.VitalsScale = KingslandScale.Target;
         character.MaxHealth = fresh.MaxHealth; character.MaxVigor = fresh.MaxVigor;
         character.VitaePenalty = 0; character.VitaeProgress = 0;
         character.Level = fresh.Level; character.Gold = 0;
@@ -325,7 +481,7 @@ internal sealed class CharacterStore
         character.GroundItems = new();
         character.DeathCorpses = new();
         character.CraftProgress = new(); character.KnownRecipes = new(); character.CraftReadyAt = default;
-        character.Kingdom = ""; character.Patron = 0;
+        character.Kingdom = ""; character.Patron = 0; character.AllegianceExperiencePassed = 0;
         Save();
     }
 
@@ -338,8 +494,10 @@ internal sealed class CharacterStore
         return true;
     }
 
-    public static CharacterEntry Entry(SavedCharacter character) =>
-        new(character.Id, character.Name, Appearance.VisualDesc(character));
+    public static CharacterEntry Entry(SavedCharacter character) => Entry(character, crown: true);
+
+    public static CharacterEntry Entry(SavedCharacter character, bool crown) =>
+        new(character.Id, character.Name, Appearance.VisualDesc(character, crown));
 
     public void Save()
     {

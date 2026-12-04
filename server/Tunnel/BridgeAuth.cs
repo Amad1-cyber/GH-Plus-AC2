@@ -15,13 +15,31 @@ namespace MODAC2.Server;
 /// <item>player: <see cref="Proof"/> [32] for a known account, or <see cref="Claim"/> [stored key 32] to choose the password</item>
 /// <item>host: <see cref="Result"/> [0 = signed in, 1 = refused][message, UTF-8]</item>
 /// </list>
-/// See <see cref="AccountPasswords"/> for the proof.
+/// A player who wants a new password instead of a game (account grade 3) starts with <see cref="ChangeAccount"/> [account name] in place of
+/// <see cref="Account"/> and proves the old password the same way; the host then sends a second <see cref="Challenge"/> (unknown form: a fresh
+/// salt, as for a new account), the player answers with a <see cref="Claim"/> of the key made from the new password, and the host ends with a
+/// <see cref="Result"/>. No game follows. See <see cref="AccountPasswords"/> for the proof.
 /// </summary>
 internal static class BridgeAuth
 {
     public const byte Channel = 2;
     public const byte Hello = 1, Account = 2, Challenge = 3, Proof = 4, Claim = 5, Result = 6;
-    public const byte PasswordsRequired = 1;
+    /// <summary>
+    /// The latency meter (Networking grade 3): once signed in, the player sends [2][Ping][8 bytes: its clock] every couple of seconds and the host
+    /// answers [2][Pong][the same 8 bytes] at once, so the player knows how long a message takes there and back. A bridge before grade 3 drops both.
+    /// </summary>
+    public const byte Ping = 7, Pong = 8;
+    /// <summary>The player's first message when it changes its password (account grade 3): the same body as <see cref="Account"/>. A host before grade 3 refuses it.</summary>
+    public const byte ChangeAccount = 9;
+    /// <summary>The greeting's flags: bit 1, this world asks for a password; bit 2 (account grade 3), a player may change its own. Players test the bits, so older ones see only the first.</summary>
+    public const byte PasswordsRequired = 1, PasswordChange = 2;
+    /// <summary>
+    /// The messenger (0.4.94, MessengerHost.cs): the greeting's bit 4 says this host has one. A Player that wants it opens a session with <see cref="MessengerAccount"/> [account name] in
+    /// place of <see cref="Account"/>, proves the password as for a game, and after the host's <see cref="Result"/> exchanges <see cref="MessengerRequest"/>, <see cref="MessengerReply"/> and
+    /// <see cref="MessengerPush"/> messages, whose body is JSON. No game follows.
+    /// </summary>
+    public const byte MessengerSupported = 4;
+    public const byte MessengerAccount = 10, MessengerRequest = 12, MessengerReply = 13, MessengerPush = 14;
     public const byte SignedIn = 0, Refused = 1;
 
     /// <summary>How long either end waits for the other's next step.</summary>

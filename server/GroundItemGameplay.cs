@@ -15,6 +15,8 @@ internal sealed partial class GameServer
             {
                 if (drop.Position is null || !_world.Population.ItemTemplates.TryGetValue(drop.Item.Entity, out var template) ||
                     _world.Population.Actors.ContainsKey(drop.Item.Id) || _characters.All.Any(c => c.Items.Any(i => i.Id == drop.Item.Id))) continue;
+                // An armoury piece (0.4.77) keeps its fitted definition (its human-only worn table and its icon), not its base item's.
+                if (ArmouryOf(drop.Item) is { } armoury && _world.Population.ItemTemplates.TryGetValue(armoury.Template, out var fitted)) template = fitted;
                 drop.Item.TakeDefinitionFrom(template);
                 if (drop.Item.CraftedRecipe != 0) drop.Item.NativeName = null;
                 PlaceGroundItem(who, drop);
@@ -49,6 +51,9 @@ internal sealed partial class GameServer
         var item = bag[(int)request.Slot];
         if (item.Quantity != request.Quantity) { Refuse("Split the stack before dropping part of it."); return; }
         if (item.Quest != 0) { Refuse("Quest items cannot be dropped."); return; }
+        // Attuned gear (the starting weapon, the Hollow Crown, a once-only reward) stays its owner's: on the ground anyone could take it
+        // (0.5.2 build 157; before, a drop let another player pick it up).
+        if (item.Bonded) { Refuse($"{item.Name} is attuned to you and cannot be dropped."); return; }
         if (who.GroundItems.Count >= 128) { Refuse("Pick up some of your dropped items before dropping more."); return; }
         var oldInstance = item.InstanceFor(who);
         var nextInstance = unchecked((ushort)(oldInstance + 1)); if (nextInstance == 0) nextInstance = 1;
@@ -69,12 +74,15 @@ internal sealed partial class GameServer
         if (client.Playing is not { Health: > 0 } who || !client.Visible.Contains(id) ||
             WorldPopulation.Distance(Position(who), entry.Drop.Position) > 4)
         { client.Send(Script2002.Chat("Move within four meters of the dropped item while alive.")); return true; }
-        if (who.Items.Count(i => i.Equipped == 0) >= 42) { client.Send(Script2002.Chat("Your backpack is full.")); return true; }
+        if (who.Items.Count(i => i.Equipped == 0) >= Backpack.Capacity) { client.Send(Script2002.Chat("Your backpack is full.")); return true; }
         var original = entry.Drop.Item;
         var acquired = new SavedItem { Id = NextCharacterItemId(who), Entity = original.Entity, Visual = original.Visual,
             Implement = original.Implement, Mask = original.Mask, Hand = original.Hand, Name = original.Name, Quantity = original.Quantity,
-            CraftedRecipe = original.CraftedRecipe, CraftedBy = original.CraftedBy, CraftQuality = original.CraftQuality, LootGrade = original.LootGrade, Authored = original.Authored, Text = original.Text, ArmourOverride = original.ArmourOverride, ExperienceBonus = original.ExperienceBonus };
+            CraftedRecipe = original.CraftedRecipe, CraftedBy = original.CraftedBy, CraftQuality = original.CraftQuality, LootGrade = original.LootGrade, Authored = original.Authored, Text = original.Text, ArmourOverride = original.ArmourOverride, ExperienceBonus = original.ExperienceBonus, PartLevel = original.PartLevel, BountyXp = original.BountyXp, DamageLow = original.DamageLow, DamageHigh = original.DamageHigh };
         acquired.TakeDefinitionFrom(original);
+        acquired.CopyCraftStateFrom(original);
+        // One dropped before build 157 refused attuned gear stays attuned when it is picked up.
+        acquired.Bonded = original.Bonded;
         who.Items.Add(acquired); entry.Owner.GroundItems.Remove(entry.Drop);
         _characters.Save();
         _groundItems.Remove(id);

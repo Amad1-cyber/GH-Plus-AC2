@@ -45,13 +45,37 @@ internal static class EffectsScenario
         {
             var def = SkillDefinition.Read(portal.readFileBytes(new DataId(RecordOf(skill))), skill, _ => "")!;
             return def.TargetEffects.Select(r => (r, MODAC2.Server.WState.Read(portal.readFileBytes(new DataId(r)))))
-                .Select(p => p.Item2 is { Count: > 0 } m ? SkillEffect.Read(p.r, m[0].Fields) : null).OfType<SkillEffect>().ToList();
+                .Select(p => p.Item2 is { Count: > 0 } m ? SkillEffect.Read(p.r, m) : null).OfType<SkillEffect>().ToList();
         }
         var heal = EffectsOf(EaseSuffering).FirstOrDefault(e => e.Kind == EffectKind.InstantVital && e.Vital == 1);
         var burn = EffectsOf(FlameBolt).FirstOrDefault(e => e.Kind == EffectKind.VitalOverTime && e.Vital == 1);
         Check(heal is not null && heal.ChangeAt(1) == 25 && burn is not null && burn.ChangeAt(1) == -1 && burn.Tick == 3 && burn.Duration == 30,
             $"the installed records: Ease Suffering heals {heal?.ChangeAt(1)} at rank 1 ({heal?.ChangeAt(50)} at 50); Flame Bolt burns for " +
             $"{-burn?.ChangeAt(1)} every {burn?.Tick} s for {burn?.Duration} s ({-burn?.ChangeAt(50)} at rank 50)");
+        // Harmful curses, damage modifiers and creature armor vulnerabilities (1.0.00).
+        var dmgEff = new SkillEffect(0x7000088C, EffectKind.Modifier, 0, true, 60, 0, 1, -0.10f, 10, -0.25f, 0x1F) { Stats = [0x301F5] };
+        var vulnEff = new SkillEffect(0x7000079A, EffectKind.Modifier, 0, true, 30, 0, 1, -15f, 50, -150f, 0x16) { Stats = [0x40125] };
+        Check(Math.Abs(SkillEffect.DamageFactor([new ActiveEffect { Effect = dmgEff, Source = "Curse", Change = 0, Magnitude = -0.25f, Caster = 1, EndsAt = 60 }]) - 0.75) < 1e-6 &&
+              Math.Abs(SkillEffect.DamageFactor([new ActiveEffect { Effect = dmgEff, Source = "Buff", Change = 0, Magnitude = 0.30f, Caster = 1, EndsAt = 60 }]) - 1.30) < 1e-6 &&
+              Math.Abs(SkillEffect.VulnerabilityFactor([new ActiveEffect { Effect = vulnEff, Source = "Breach", Change = 0, Magnitude = -50f, Caster = 1, EndsAt = 30 }]) - 2.0) < 1e-6,
+            "Combat_DamageMod (0x301F5) curses/buffs scale damage relative to 1.0 and NaturalArmor (0x40125) curses increase creature vulnerability");
+        float ScaleOf(uint record, float rank, uint stat)
+        {
+            var members = MODAC2.Server.WState.Read(portal.readFileBytes(new DataId(record)));
+            var effect = members is null ? null : SkillEffect.Read(record, members);
+            return effect is null ? -1 : SkillEffect.MovementScale(
+                [new ActiveEffect { Effect = effect, Source = "Installed data", Change = 0, Caster = 1, Rank = rank, EndsAt = effect.Duration }], stat);
+        }
+        Check(Math.Abs(ScaleOf(0x700007CB, 50, SkillEffect.Velocity) - 1.4f) < .001f &&
+              Math.Abs(ScaleOf(0x700007CB, 50, SkillEffect.Acceleration) - 1.1f) < .001f,
+            "Sprint reads separate 1.4 velocity and 1.1 acceleration scales at rank 50");
+        Check(Math.Abs(ScaleOf(0x700007E9, 1, SkillEffect.Velocity) - .9f) < .001f &&
+              Math.Abs(ScaleOf(0x700007E9, 50, SkillEffect.Velocity) - .6f) < .001f &&
+              Math.Abs(ScaleOf(0x700007E9, 50, SkillEffect.Acceleration) - .9f) < .001f,
+            "Hamstring slows velocity more at higher ranks and reads acceleration separately");
+        Check(ScaleOf(0x70000791, 10, SkillEffect.Velocity) == 0 && ScaleOf(0x70000791, 10, SkillEffect.Acceleration) == 0 &&
+              ScaleOf(0x700008AB, 10, SkillEffect.CombatAnimation) == 0,
+            "Tangle Foot roots a target and Ringing Ears carries its distinct stun scale");
         if (heal is null || burn is null) return failures + 1;
 
         using var client = new ReplayClient(port);
@@ -83,13 +107,15 @@ internal static class EffectsScenario
         }
 
         // ---- a heal, by the record's amount --------------------------------------------------------------------------
-        client.Drain(); Say("@hurt 60");
+        // On Kingsland's curve at level 5 (0.4.59): the game's 60 is a few points of its 25, and the heal's own amount scales alike.
+        client.Drain(); Say($"@hurt {KingslandScale.Health(60, 5)}");
         client.WaitFor(() => Chats().Any(t => t.StartsWith("You lose health")), 3); client.Collect(0.3);
         var hurt = Health(client.Transcript);
+        var restored = KingslandScale.Health((uint)heal.ChangeAt(1), 5);
         client.Drain(); client.Script(Wire.UseSkillRequest, Wire.UseSkill(1, EaseSuffering, id.id));
-        Check(client.WaitFor(() => Chats().Contains($"Ease Suffering restores {heal.ChangeAt(1)} health."), 3) &&
-              client.WaitFor(() => Health(client.Inbox) == hurt + (uint)heal.ChangeAt(1), 2),
-            $"used from the quickslot bar, Ease Suffering heals {heal.ChangeAt(1)} at rank 1, its record's amount ({hurt} -> {Health(client.Inbox)})");
+        Check(client.WaitFor(() => Chats().Contains($"Ease Suffering restores {restored} health."), 3) &&
+              client.WaitFor(() => Health(client.Inbox) >= hurt + restored, 2),
+            $"used from the quickslot bar, Ease Suffering heals its record's {heal.ChangeAt(1)} at rank 1: {restored} at level 5 ({hurt} -> {Health(client.Inbox)})");
 
         // ---- weapons by species, from the items' own text -------------------------------------------------------------
         client.Drain(); Say("@item 0x47000807"); // the Lugians' Chuck: "Missile weapon usable by Lugians."
@@ -124,7 +150,13 @@ internal static class EffectsScenario
         var self = Wire.ExamineProfiles(client.Inbox).FirstOrDefault();
         Check(boots.Id != 0 && self.WellFormed && self.Texts.Contains("Armour 5: creatures' blows do 95% of their damage."),
             $"wearing Leather Boots gives armour 5, and examining yourself says what it does ({string.Join(" | ", (self.Texts ?? []).TakeLast(2))})");
-        // A shield in the off hand adds its own armour (the Buckler: 4), then comes off again so the staff can be held.
+        // A shield in the off hand adds its own armour (the Buckler: 4), then comes off again so the staff can be held. A shield goes
+        // with a one-handed weapon in the main hand (0.4.66, your "the shield must be on one hand and the weapon on the other"): a
+        // dagger first, put back in the pack afterwards.
+        client.Drain(); Say("@item dagger main");
+        client.WaitFor(() => Chats().Any(t => t.EndsWith("is put in your backpack (development aid).")), 3); client.Collect(0.5);
+        client.Drain(); Say("@wield dagger main");
+        client.WaitFor(() => Chats().Any(t => t.StartsWith("Equipped ")), 3); client.Collect(0.3);
         client.Drain(); Say("@item 0x47000FEF");
         client.WaitFor(() => Chats().Any(t => t.EndsWith("is put in your backpack (development aid).")), 3); client.Collect(0.3);
         var buckler = ReadItems(dataPath, "Mender").LastOrDefault(i => i.Entity == 0x47000FEF);
@@ -144,6 +176,8 @@ internal static class EffectsScenario
             client.WaitFor(() => Chats().Any(t => t.StartsWith("Unequipped ") || t.StartsWith("Took off ") || t.Contains("pack")), 3); client.Collect(0.5);
         }
         else Check(false, "the Buckler is put in the pack");
+        client.Drain(); Say("@unwield main"); // the dagger back in the pack: the staff takes both hands
+        client.WaitFor(() => Chats().Any(t => t.StartsWith("Unequipped ") || t.StartsWith("Took off ") || t.Contains("pack") || t.Contains("holds nothing")), 3); client.Collect(0.5);
 
         // ---- a hit, then the burn --------------------------------------------------------------------------------------
         var items = ReadItems(dataPath, "Mender");
@@ -161,7 +195,7 @@ internal static class EffectsScenario
         client.WaitFor(() => Chats().Any(t => t.StartsWith("Hunting grounds:")), 4); client.Collect(1.5);
         var here = Wire.PositionsOf(client.Transcript, id.id).LastOrDefault();
         var candidates = client.Transcript.Where(m => m.Length > 80 && BitConverter.ToUInt32(m, 0) == Wire.CreateObject && BitConverter.ToUInt64(m, 4) >> 48 == 0x8140)
-            .Select(m => (Id: BitConverter.ToUInt64(m, 4), Cell: BitConverter.ToUInt32(m, 32), X: BitConverter.ToSingle(m, 36), Y: BitConverter.ToSingle(m, 40), Z: BitConverter.ToSingle(m, 44)))
+            .Select(Wire.Description).OfType<Wire.Described>().Select(d => (Id: d.Id, Cell: d.Cell, X: d.X, Y: d.Y, Z: d.Z))
             .DistinctBy(c => c.Id)
             .OrderBy(c => c.Cell >> 16 == here.Cell >> 16 ? MathF.Sqrt((c.X - here.X) * (c.X - here.X) + (c.Y - here.Y) * (c.Y - here.Y)) : float.MaxValue).ToList();
         (ulong Id, uint Cell, float X, float Y, float Z)? target = null;
@@ -169,7 +203,7 @@ internal static class EffectsScenario
         {
             client.Drain(); client.Script(Wire.SelectRequest, Wire.Identity(c.Id));
             if (client.WaitFor(() => Wire.Selections(client.Inbox).Any(s => s.Id == c.Id), 1) &&
-                Wire.Selections(client.Inbox).First(s => s.Id == c.Id) is { Maximum: >= 30 } s && s.Health == s.Maximum) { target = c; break; }
+                Wire.Selections(client.Inbox).First(s => s.Id == c.Id) is { Maximum: >= 3 } s && s.Health == s.Maximum) { target = c; break; }
         }
         Check(target is not null, "a creature with enough health to outlast a hit stands near the hunting grounds");
         if (target is { } t)
@@ -185,17 +219,19 @@ internal static class EffectsScenario
                 if (!hit) client.Collect(1.0);
             }
             Check(hit, "Flame Bolt hits the creature");
-            Check(client.WaitFor(() => Chats().Any(x => Regex.IsMatch(x, $@"^Your Flame Bolt will hurt .+ for {-burn.ChangeAt(1)} every {burn.Tick:0} seconds for {burn.Duration:0} seconds\.$")), 2),
-                "and sets it burning, by its record's amount, tick and duration");
+            // The burn's record amount on Kingsland's curve at the caster's level 5, in whole points (0.4.60, KingslandScale).
+            var burnt = Regex.Escape(KingslandScale.Shown(KingslandScale.Damage(-burn.ChangeAt(1), 5)));
+            Check(client.WaitFor(() => Chats().Any(x => Regex.IsMatch(x, $@"^Your Flame Bolt will hurt .+ for {burnt} every {burn.Tick:0} seconds for {burn.Duration:0} seconds\.$")), 2),
+                $"and sets it burning, by its record's amount ({-burn.ChangeAt(1)}: {burnt} at level 5), tick and duration");
             var before = Wire.PositionsOf(client.Transcript, t.Id).Count();
             client.Drain();
-            var ticked = client.WaitFor(() => Chats().Any(x => Regex.IsMatch(x, $@"^Your Flame Bolt hurts .+ for {-burn.ChangeAt(1)} damage\.$")), burn.Tick + 1.5);
-            Check(ticked, $"about {burn.Tick:0} s later the burn hurts it for {-burn.ChangeAt(1)}, with no other attack");
+            var ticked = client.WaitFor(() => Chats().Any(x => Regex.IsMatch(x, $@"^Your Flame Bolt hurts .+ for {burnt} damage\.$")), burn.Tick + 1.5);
+            Check(ticked, $"about {burn.Tick:0} s later the burn hurts it for {burnt}, with no other attack");
             client.Drain();
-            Check(client.WaitFor(() => Chats().Any(x => Regex.IsMatch(x, $@"^Your Flame Bolt hurts .+ for {-burn.ChangeAt(1)} damage\.$")), burn.Tick + 1.5),
+            Check(client.WaitFor(() => Chats().Any(x => Regex.IsMatch(x, $@"^Your Flame Bolt hurts .+ for {burnt} damage\.$")), burn.Tick + 1.5),
                 "and again a tick later");
-            // The creature fights back; the boots take part of each blow (rounded down, so at least 1 of any blow of 2 or more).
-            Check(client.WaitFor(() => Wire.Chats(client.Transcript).Any(x => Regex.IsMatch(x, @"hits you for \d+ damage[.!] Your armour took [1-9]\d*\.$")), 12),
+            // The creature fights back; the boots take part of each blow, told in whole points.
+            Check(client.WaitFor(() => Wire.Chats(client.Transcript).Any(x => Regex.IsMatch(x, @"hits you for [\d,]+ damage[.!] Your armour took [\d,]+\.$")), 12),
                 "the creature's blows are lessened by the armour: \"… hits you for N damage. Your armour took M.\"");
         }
 
@@ -206,6 +242,32 @@ internal static class EffectsScenario
         client.DeleteCharacter(id);
         Check(client.WaitFor(() => client.Has((uint)MessageOpcode.Login__CharacterSet), 3), "the character is deleted");
         ScriptLibrary.Audit(client.Transcript, gameDirectory, Check);
+        client.Drain();
+        var sprinter = client.CreateCharacter("Sprinter");
+        if (sprinter.id != 0 && client.EnterWorld(sprinter))
+        {
+            client.SceneRenderingComplete(); client.Collect(1.5);
+            Say($"@xp {PlayerProgression.ForNumber(25).Experience}");
+            client.WaitFor(() => Chats().Any(t => t.StartsWith("You reached level 25")), 6);
+            var trained = true;
+            foreach (var skill in new[] { 0x84u, 0x8Eu })
+            {
+                client.Drain(); client.Script(Wire.TrainRequest, Wire.Integer(skill));
+                trained &= client.WaitFor(() => Chats().Any(t => t.StartsWith("You have trained")), 4);
+            }
+            Check(trained, $"a level 25 Human trains Sprint after its prerequisite ({Chats().LastOrDefault()})");
+            bool PhysicsScale(uint opcode, float value) => client.Inbox.Any(m => m.Length == 20 &&
+                BitConverter.ToUInt32(m) == opcode && BitConverter.ToUInt64(m, 4) == sprinter.id &&
+                Math.Abs(BitConverter.ToSingle(m, 16) - value) < .001f);
+            client.Drain(); client.Script(Wire.UseSkillRequest, Wire.UseSkill(41, 0x8E, sprinter.id));
+            Check(client.WaitFor(() => PhysicsScale(0x10092, 1.08f) && PhysicsScale(0x10093, 1.05f), 6),
+                "the native Sprint request applies both rank-one movement scales to the player");
+            client.Drain();
+            Check(client.WaitFor(() => PhysicsScale(0x10092, 1) && PhysicsScale(0x10093, 1), 35),
+                "velocity and acceleration return to normal when the movement effect expires");
+            client.LeaveWorld(); client.Collect(.5);
+        }
+        else Check(false, "a fresh Human enters for the Sprint replay");
         client.Logoff();
         Console.WriteLine(failures == 0 ? "ALL PASSED" : $"{failures} FAILED");
         return failures;

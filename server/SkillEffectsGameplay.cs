@@ -30,13 +30,24 @@ internal sealed partial class GameServer
         return true;
     }
 
-    private void AddTimedEffect(List<ActiveEffect> effects, SavedCharacter caster, SkillDefinition skill, SkillEffect effect)
+    private void AddTimedEffect(List<ActiveEffect> effects, ulong caster, float rank, string source, SkillEffect effect)
     {
         effects.RemoveAll(e => e.Effect.Record == effect.Record || effect.Class != 0 && e.Effect.Class == effect.Class &&
             e.Effect.Kind == effect.Kind && e.Effect.Stats.Order().SequenceEqual(effect.Stats.Order()));
-        effects.Add(new ActiveEffect { Effect = effect, Source = skill.Name, Change = effect.ChangeAt(RankOf(caster, skill)),
-            Magnitude = effect.At(RankOf(caster, skill)), Caster = caster.Id, EndsAt = Elapsed + effect.Duration,
-            NextTick = effect.Kind == EffectKind.VitalOverTime ? Elapsed + effect.Tick : float.PositiveInfinity });
+        effects.Add(new ActiveEffect { Effect = effect, Source = source, Change = effect.ChangeAt(rank), Rank = rank,
+            Magnitude = effect.At(rank), Caster = caster, EndsAt = Elapsed + effect.Duration, NextTick = float.PositiveInfinity });
+    }
+
+    private void SyncPlayerMovement(Connection client, SavedCharacter character)
+    {
+        var velocity = SkillEffect.MovementScale(client.Effects, SkillEffect.Velocity);
+        var acceleration = SkillEffect.MovementScale(client.Effects, SkillEffect.Acceleration);
+        void Send(uint opcode, float value) => BroadcastPlayer(client, new RawMessage(opcode, AC2RE.Definitions.OrderingType.VISUAL_ORDERED,
+            Script2002.Build(w => { w.Write(character.Id); w.Write(character.Instance); w.Write(++client.BehaviorStamp); w.Write(value); })));
+        if (client.EffectVelocity != velocity) Send(0x10092, velocity);
+        if (client.EffectAcceleration != acceleration) Send(0x10093, acceleration);
+        client.EffectVelocity = velocity;
+        client.EffectAcceleration = acceleration;
     }
 
     /// <summary>A skill that does no weapon damage: its effects on their own. False (nothing spent) when there is nothing it can do.</summary>
@@ -46,6 +57,7 @@ internal sealed partial class GameServer
         if ((skill.ActiveFlags & HarmfulSkill) != 0)
         {
             if (effects.Count == 0) { client.Send(Script2002.Chat($"{skill.Name} has no effect this server can apply yet.")); return false; }
+            if (TouchShard(client, character, target)) return false; // a vault's story shard: its vision (VaultShardGameplay.cs)
             if (_world is null || !_world.Population.Actors.TryGetValue(target, out var actor) || !actor.IsCreature || actor.Health == 0 ||
                 !client.Visible.Contains(actor.Id))
             { client.Send(Script2002.Chat($"Select a living enemy for {skill.Name}.")); return false; }
@@ -103,7 +115,7 @@ internal sealed partial class GameServer
         {
             if (!CombatRules.PlayerHits(character, actor, ratings.Attack, ratings.Defense)) continue;
             Provoke(actor, character.Id);
-            HurtCreature(client, character, actor, normal, skill.Name);
+            HurtCreature(client, character, actor, normal, skill.Name, attack: true);
             if (actor.Health > 0) ApplyToCreature(client, character, skill, actor);
         }
     }
@@ -119,7 +131,7 @@ internal sealed partial class GameServer
             switch (effect.Kind)
             {
                 case EffectKind.InstantVital when effect.Vital == 1 && effect.At(rank) < 0:
-                    HurtCreature(client, character, actor, (uint)Math.Max(1, -Balanced(skill, effect.ChangeAt(rank))), skill.Name);
+                    HurtCreature(client, character, actor, (uint)Math.Max(1, -Balanced(skill, effect.ChangeAt(rank))), skill.Name, attack: true);
                     applied++;
                     break;
                 case EffectKind.VitalOverTime when effect.Vital == 1 && effect.At(rank) < 0:
@@ -127,7 +139,7 @@ internal sealed partial class GameServer
                     actor.Effects.RemoveAll(e => e.Effect.Record == effect.Record);
                     actor.Effects.Add(new ActiveEffect { Effect = effect, Source = skill.Name, Change = hurt, Caster = character.Id,
                         EndsAt = Elapsed + effect.Duration, NextTick = Elapsed + effect.Tick });
-                    client.Send(Script2002.Chat($"Your {skill.Name} will hurt {actor.Name} for {-hurt} every {effect.Tick:0} seconds for {effect.Duration:0} seconds.", 2));
+                    client.Send(Script2002.Chat($"Your {skill.Name} will hurt {actor.Name} for {KingslandScale.Shown(KingslandScale.Damage(-hurt, character.Level))} every {effect.Tick:0} seconds for {effect.Duration:0} seconds.", 2));
                     applied++;
                     break;
                 case EffectKind.Stun:
@@ -138,7 +150,7 @@ internal sealed partial class GameServer
                     break;
                 case EffectKind.Modifier:
                 case EffectKind.Opening:
-                    AddTimedEffect(actor.Effects, character, skill, effect);
+                    AddTimedEffect(actor.Effects, character.Id, rank, skill.Name, effect);
                     client.Send(Script2002.Chat($"{skill.Name} affects {actor.Name} for {effect.Duration:0} seconds.", 2));
                     applied++;
                     break;
@@ -175,12 +187,12 @@ internal sealed partial class GameServer
                     target.Effects.RemoveAll(e => e.Effect.Record == effect.Record);
                     target.Effects.Add(new ActiveEffect { Effect = effect, Source = skill.Name, Change = restore, Caster = character.Id,
                         EndsAt = Elapsed + effect.Duration, NextTick = Elapsed + effect.Tick });
-                    target.Send(Script2002.Chat($"{skill.Name} will restore {restore} {(effect.Vital == 1 ? "health" : "vigor")} every {effect.Tick:0} seconds for {effect.Duration:0} seconds.", 8));
+                    target.Send(Script2002.Chat($"{skill.Name} will restore {Told(effect.Vital, (uint)restore, who.Level)} {(effect.Vital == 1 ? "health" : "vigor")} every {effect.Tick:0} seconds for {effect.Duration:0} seconds.", 8));
                     applied++;
                     break;
                 case EffectKind.Modifier:
                 case EffectKind.Opening:
-                    AddTimedEffect(target.Effects, character, skill, effect);
+                    AddTimedEffect(target.Effects, character.Id, rank, skill.Name, effect);
                     who.Health = Math.Min(who.Health, who.HealthCap);
                     who.Vigor = Math.Min(who.Vigor, who.VigorCap);
                     target.Send(Script2002.Chat($"{skill.Name} affects {who.Name} for {effect.Duration:0} seconds.", 8));
@@ -188,24 +200,34 @@ internal sealed partial class GameServer
                     break;
             }
         }
-        if (applied > 0) { Script2002.SendVitals(target, who); _characters.Save(); }
+        if (applied > 0) { SyncPlayerMovement(target, who); Script2002.SendVitals(target, who); _characters.Save(); }
         return applied;
     }
 
+    /// <summary>A skill's restoring, its amount in the game's own units, on Kingsland's curve at the level of the one restored
+    /// (KingslandScale): the points gained.</summary>
     private static uint Restore(SavedCharacter who, uint vital, uint amount)
     {
-        if (vital == 1) { var gained = Math.Min(amount, who.HealthCap - Math.Min(who.Health, who.HealthCap)); who.Health += gained; return gained; }
-        var more = Math.Min(amount, who.VigorCap - Math.Min(who.Vigor, who.VigorCap)); who.Vigor += more; return more;
+        if (vital == 1) { var gained = Math.Min(KingslandScale.Health(amount, who.Level), who.HealthCap - Math.Min(who.Health, who.HealthCap)); who.Health += gained; return gained; }
+        var more = Math.Min(KingslandScale.Vigor(amount), who.VigorCap - Math.Min(who.Vigor, who.VigorCap)); who.Vigor += more; return more;
     }
 
-    /// <summary>Damage from an effect (not a weapon hit): health, the health bar for everyone who sees it, and a death.</summary>
-    private void HurtCreature(Connection? client, SavedCharacter? character, WorldActor actor, uint amount, string source)
+    /// <summary>A vital amount in the game's own units as the points it is told in, for someone of <paramref name="level"/>.</summary>
+    private static uint Told(uint vital, uint amount, uint level) => vital == 1 ? KingslandScale.Health(amount, level) : KingslandScale.Vigor(amount);
+
+    /// <summary>Damage from an effect (not a weapon hit), in the game's own units: on Kingsland's curve at its caster's level (the
+    /// creature's own when nobody's), in whole points off the creature's health; the health bar for everyone
+    /// who sees it, and a death.</summary>
+    private void HurtCreature(Connection? client, SavedCharacter? character, WorldActor actor, uint amount, string source, bool attack = false)
     {
-        var damage = Math.Min(actor.Health, Math.Max(1, amount));
+        // A Game Master's attack (a skill's blow, not its burning afterwards) does GameMasterRules.Blow.
+        var dealt = (attack && character is { GameMaster: true } ? GameMasterRules.Blow : KingslandScale.Damage(Math.Max(1, amount), character?.Level ?? actor.Level))
+            * CreatureVulnerabilityFactor(actor.Effects);
+        var damage = KingslandScale.Points(actor.Health, dealt);
         actor.Health -= damage; if (character is not null) RecordDamage(actor, character, damage);
-        ShowCreatureDamage(actor, character?.Id ?? actor.Id, -(int)damage);
-        SendCreatureHealth(actor);
-        client?.Send(Script2002.Chat($"Your {source} hurts {actor.Name} for {damage} damage.", 2));
+        ShowCreatureDamage(actor, character?.Id ?? actor.Id, -KingslandScale.Floating(damage));
+        if (damage > 0) SendCreatureHealth(actor);
+        client?.Send(Script2002.Chat($"Your {source} hurts {actor.Name} for {KingslandScale.Shown(damage)} damage.", 2));
         if (actor.Health > 0) return;
         if (client is not null && character is not null) DefeatCreature(client, character, actor);
         else CreatureDies(actor);
@@ -238,7 +260,17 @@ internal sealed partial class GameServer
                 while (effect.Effect.Kind == EffectKind.VitalOverTime && elapsed >= effect.NextTick && effect.NextTick <= effect.EndsAt)
                 {
                     effect.NextTick += effect.Effect.Tick;
-                    if (Restore(who, effect.Effect.Vital, (uint)effect.Change) > 0) changed = true;
+                    if (effect.Change >= 0)
+                    {
+                        if (Restore(who, effect.Effect.Vital, (uint)effect.Change) > 0) changed = true;
+                    }
+                    else
+                    {
+                        var loss = Told(effect.Effect.Vital, (uint)-effect.Change, who.Level);
+                        if (effect.Effect.Vital == 1) who.Health -= Math.Min(who.Health - 1, loss);
+                        else who.Vigor -= Math.Min(who.Vigor, loss);
+                        changed = true;
+                    }
                 }
                 if (elapsed >= effect.EndsAt)
                 {
@@ -248,7 +280,7 @@ internal sealed partial class GameServer
                     changed = true;
                 }
             }
-            if (changed) Script2002.SendVitals(client, who);
+            if (changed) { SyncPlayerMovement(client, who); Script2002.SendVitals(client, who); }
         }
     }
 }

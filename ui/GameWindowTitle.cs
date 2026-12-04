@@ -4,15 +4,20 @@ using System.Text;
 
 namespace MODAC2.UI;
 
-/// <summary>Labels the launched game's window, including windows created after the configuration dialog.</summary>
+/// <summary>
+/// Labels the launched game's window, including windows created after the configuration dialog. With the server the game
+/// connects to (0.4.55, your "let the app show what server it connects to: www.mod-ac2.net, for the game"), the caption ends
+/// with it: "... | Kingsland | www.mod-ac2.net".
+/// </summary>
 internal static class GameWindowTitle
 {
-    internal static string Format(string version, string build, string world) =>
-        $"Asheron's Call 2  |  MOD-AC2 {version} · Build {build}  |  {world}";
+    internal static string Format(string version, string build, string world, string? server = null) =>
+        $"Asheron's Call 2  |  MOD-AC2 {version} · Build {build}  |  {world}" + (string.IsNullOrEmpty(server) ? "" : $"  |  {server}");
 
-    public static void Track(Process game, string version, string build, string world)
+    /// <param name="live">Something that changes while the game runs (the connection's latency, Networking grade 3): added to the caption's end, read every second.</param>
+    public static void Track(Process game, string version, string build, string world, string? server = null, Func<string>? live = null)
     {
-        var title = Format(version, build, world);
+        var fixedTitle = Format(version, build, world, server);
         // Own a separate handle: callers may dispose their Process object as soon as the game starts.
         var id = game.Id;
         _ = Task.Run(async () =>
@@ -22,6 +27,7 @@ internal static class GameWindowTitle
                 using var process = Process.GetProcessById(id);
                 while (!process.HasExited)
                 {
+                    var title = live?.Invoke() is { Length: > 0 } extra ? fixedTitle + "  |  " + extra : fixedTitle;
                     EnumWindows((window, parameter) =>
                     {
                         GetWindowThreadProcessId(window, out var owner);

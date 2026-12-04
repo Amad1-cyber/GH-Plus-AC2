@@ -9,7 +9,7 @@ namespace MODAC2.Server;
 /// <summary>
 /// The world in a Cloudflare Container (<c>--cloud</c>; see <c>cloud/README.md</c>). One process runs the game server on the
 /// container's loopback and its online bridge on <see cref="BridgePort"/> for the Worker in front of it, with passwords on.
-/// The container's disk does not survive a restart, so the saved characters, accounts and bans are fetched at start from
+/// The container's disk does not survive a restart, so the saved world files are fetched at start from
 /// <c>SAVE_URL</c> (the Worker answers requests to <c>http://saves.internal/</c> from the world's own storage) and sent back
 /// whenever they change, every <see cref="SyncSeconds"/> seconds and at shutdown. If the saves cannot be fetched at start,
 /// nothing is ever sent back, so a world that could not read its saves never overwrites them.
@@ -21,13 +21,14 @@ internal static class CloudWorld
     public const int GamePort = 9000;
     public const int SyncSeconds = 30;
     private static string SeedFolder => Environment.GetEnvironmentVariable("SEED_DIR") is { Length: > 0 } s ? s : "/seed";
-    public static readonly string[] Kept = ["characters.json", "accounts.json", "bans.json", "world-objectives.json"];
+    public static readonly string[] Kept = ["characters.json", "accounts.json", "bans.json", "world-objectives.json", "kingdom-territories.json", "social.json"];
     private static int BridgePort => int.TryParse(Environment.GetEnvironmentVariable("PORT"), out var p) && p is > 0 and < 65536 ? p : 8080;
 
     public static int Run(string dats, string data, string name, bool verbose)
     {
         var token = Environment.GetEnvironmentVariable("JOIN_TOKEN") ?? "";
         var admin = Environment.GetEnvironmentVariable("ADMIN_TOKEN") ?? "";
+        var publicAddress = Environment.GetEnvironmentVariable("PUBLIC_ADDRESS");
         var saveUrl = Environment.GetEnvironmentVariable("SAVE_URL") is { Length: > 0 } u ? u.TrimEnd('/') + "/" : "http://saves.internal/";
         if (!TunnelLink.IsValidToken(token)) { Log.Warn("--cloud needs JOIN_TOKEN: 16 to 64 letters, digits, - or _."); return 2; }
         if (admin.Length is > 0 and < 16) { Log.Warn("ADMIN_TOKEN must have at least 16 characters (or be left out)."); return 2; }
@@ -58,7 +59,11 @@ internal static class CloudWorld
         using var stopping = PosixSignalRegistration.Create(PosixSignal.SIGTERM, signal => { signal.Cancel = true; cancel.Cancel(); });
         try
         {
-            using var server = new GameServer(IPAddress.Loopback, GamePort, name, characters, world, verbose, devCommands: false);
+            using var server = new GameServer(IPAddress.Loopback, GamePort, name, characters, world, verbose, devCommands: false)
+            {
+                PublicAddress = publicAddress is { Length: > 0 and <= 64 } && Uri.CheckHostName(publicAddress) == UriHostNameType.Dns
+                    ? publicAddress : null,
+            };
             var bridge = new TunnelHost(BridgePort, token, IPAddress.Loopback, GamePort, passwords: true, dataPath: data, bind: "*",
                 admin: admin.Length > 0 ? (admin, command => Log.Capture(() => server.ExecuteHostCommand(command))) : null);
             var bridgeTask = bridge.RunAsync(cancel.Token);
@@ -81,7 +86,11 @@ internal static class CloudWorld
             return 1;
         }
         // The server saved everything as it stopped (Dispose); send the final state.
-        sync.Send();
+        if (!sync.Send())
+        {
+            Log.Warn("The world stopped before all its latest saves could be confirmed in storage.");
+            return 1;
+        }
         Log.Info("The world stopped; its saves were sent.");
         return 0;
     }
@@ -90,6 +99,7 @@ internal static class CloudWorld
     internal sealed class SaveSync(HttpClient http, string baseUrl, string folder)
     {
         private readonly Dictionary<string, string> _sent = new();
+        private readonly object _sendGate = new();
         private bool _restored;
 
         public bool CanSend => _restored;
@@ -131,15 +141,27 @@ internal static class CloudWorld
             return true;
         }
 
-        public void Send()
+        public bool Send()
         {
-            if (!_restored) return;
+            // A timed-out wait for the periodic task must not let its older writes race the final save at shutdown.
+            lock (_sendGate) return SendFiles();
+        }
+
+        private bool SendFiles()
+        {
+            if (!_restored) return false;
+            var complete = true;
             foreach (var file in Kept)
             {
                 var path = Path.Combine(folder, file);
                 byte[] bytes;
                 try { if (!File.Exists(path)) continue; bytes = File.ReadAllBytes(path); }
-                catch (IOException) { continue; } // being replaced right now: the next round sends it
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    Log.Warn($"Saves: could not read {file} for upload ({ex.Message}).");
+                    complete = false;
+                    continue;
+                }
                 var hash = Convert.ToHexString(SHA256.HashData(bytes));
                 if (_sent.TryGetValue(file, out var last) && last == hash) continue;
                 try
@@ -152,8 +174,10 @@ internal static class CloudWorld
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
                 {
                     Log.Warn($"Saves: could not send {file} ({ex.Message}); trying again in {SyncSeconds} s.");
+                    complete = false;
                 }
             }
+            return complete;
         }
     }
 }

@@ -43,7 +43,7 @@ internal static class DungeonPortalsScenario
         List<string> Chats() => Wire.Chats(client.Inbox).ToList();
 
         // Since 0.4.32 (your report: "at Arwic remove … the portals as well") Arwic has no portal hall; the hall is beside the Lugian halls.
-        static bool InHall(Portal p) => (p.Id & 0xFF00000000UL) != 0xFF00000000UL; // a hall portal: its town's number (not an exit's 0xFF)
+        static bool InHall(Portal p) => (p.Id & 0xFF00000000UL) < 0xFE00000000UL;
         var atArwic = Portals(client.Transcript).DistinctBy(p => p.Id).Where(InHall).ToList();
         Check(atArwic.Count == 0, $"no portal hall stands beside Arwic any more ({atArwic.Count} hall portal(s) in view)");
         client.Drain(); Say("@goto the Lugian halls");
@@ -57,12 +57,18 @@ internal static class DungeonPortalsScenario
             made is null ? "the hall's portals are drawn with a 2002 portal model" :
                 $"drawn with a 2002 portal model (visual 0x{BitConverter.ToUInt32(made, 16):X8}, entity 0x{BitConverter.ToUInt32(made, 76):X8})");
 
+        // The New Arwic Mines and Isle of Tears have local entrances that open at level 1.
+        client.Drain(); Say("@dungeons");
+        client.WaitFor(() => Chats().Any(), 3); client.Collect(0.3);
+        Check(Chats().Any(t => t.Contains("Local entrance at 45.6N, 2.6W, level 1+")), "a new character can find the level 1 New Arwic Mines entrance");
+        client.Drain(); Say("@xp 300");
+        client.WaitFor(() => Chats().Any(t => t.StartsWith("You are given 300 experience")), 3);
         client.Drain(); Say("@dungeons");
         client.WaitFor(() => Chats().Count >= 2, 3); client.Collect(0.4);
         var listed = Chats();
         Check(listed.Count >= 2 && listed[0].Contains("dungeons have portals in the halls beside the Lugian halls") &&
               listed.Skip(1).All(t => Regex.IsMatch(t, @": (levels \d+-\d+, mostly \d+|level \d+), \d+ creature\(s\); its portal stands in the hall beside ")),
-            $"@dungeons lists the dungeons that suit a newcomer, with where their portals stand: {listed.Skip(1).FirstOrDefault()}");
+            $"at level 5 @dungeons lists the dungeons that suit it, with where their portals stand: {listed.Skip(1).FirstOrDefault()}");
 
         // Each dungeon's strongest creature is its warden, an Elder one (Kingsland's dungeon bosses).
         client.Drain(); Say("@dungeons Arwic Mines");
@@ -86,8 +92,10 @@ internal static class DungeonPortalsScenario
                 $"using it takes the character into the mines' rooms (cell 0x{inside.Cell:X8})");
             client.SendPosition(inside.Cell, inside.X, inside.Y, inside.Z, exactCell: true);
             client.Collect(2.0);
-            var shown = client.Inbox.Where(m => m.Length > 80 && BitConverter.ToUInt32(m, 0) == Wire.CreateObject && (BitConverter.ToUInt32(m, 32) >> 16) == 0x7CB9 &&
-                                                (BitConverter.ToUInt32(m, 32) & 0xFFFF) >= 0x100).Select(m => BitConverter.ToUInt64(m, 4)).Distinct().ToList();
+            // Where each object stands, read past its description (a creature's carries the target light since 0.4.67, so the cell
+            // is no longer at a fixed place: Wire.Description finds it).
+            var shown = client.Inbox.Select(Wire.Description).OfType<Wire.Described>()
+                .Where(d => d.Cell >> 16 == 0x7CB9 && (d.Cell & 0xFFFF) >= 0x100).Select(d => d.Id).Distinct().ToList();
             var exit = Portals(client.Inbox).FirstOrDefault(p => (p.Id & 0xFF00000000UL) == 0xFF00000000UL && (p.Id & 0xFFFF) == 0x7CB9);
             var creatures = shown.Count(i => i >> 40 != PortalIds);
             Check(creatures >= 1, $"down there the dungeon's own creatures are shown ({creatures} in its rooms)");
@@ -121,9 +129,44 @@ internal static class DungeonPortalsScenario
             client.Script(Wire.UseRequest, Wire.UseObject(deep.Portal.Id, id.id));
             Check(client.WaitFor(() => Chats().Any(t => Regex.IsMatch(t, @"^This portal requires level \d+\.$")), 3) &&
                   !Wire.PositionsOf(client.Inbox, id.id).Any(p => (p.Cell & 0xFFFF) >= 0x100),
-                $"{deep.Portal.Name} (its creatures mostly level {deep.Low}) turns a level 1 character away: {Chats().FirstOrDefault(t => t.StartsWith("This portal"))}");
+                $"{deep.Portal.Name} (its creatures mostly level {deep.Low}) turns a level 5 character away: {Chats().FirstOrDefault(t => t.StartsWith("This portal"))}");
         }
         else Check(false, "@dungeons NAME finds a dungeon far above a newcomer's level");
+
+        ulong Visit(string name)
+        {
+            client.Drain(); Say($"@goto {name}");
+            client.WaitFor(() => Chats().Any(t => t.StartsWith($"You travel to {name}")), 4);
+            var line = Chats().FirstOrDefault(t => t.StartsWith($"You travel to {name}")) ?? "";
+            var match = Regex.Match(line, @"object 0x(?<id>[0-9A-F]{16})");
+            client.Collect(5.2);
+            return match.Success ? Convert.ToUInt64(match.Groups["id"].Value, 16) : 0;
+        }
+
+        var explorer = Visit("Arwic Explorer");
+        var dispatch = false;
+        for (var attempt = 0; explorer != 0 && attempt < 5 && !dispatch; attempt++)
+        {
+            client.Drain(); client.Script(Wire.UseRequest, Wire.UseObject(explorer, id.id));
+            dispatch = client.WaitFor(() => Chats().Any(t => t.StartsWith("Quest accepted: Find the Arwic Mines Overseer.")), 1);
+            if (!dispatch) client.Collect(0.4);
+        }
+        Check(dispatch, "the Arwic Explorer offers the mine dispatch");
+        var overseer = Visit("Arwic Mines Overseer");
+        client.Drain(); client.Script(Wire.UseRequest, Wire.UseObject(overseer, id.id));
+        Check(client.WaitFor(() => Chats().Any(t => t.StartsWith("Quest complete: Find the Arwic Mines Overseer.")), 3),
+            "delivering the dispatch to the Overseer completes the handoff");
+
+        Visit("Isle of Tears Battle Map");
+        var island = Portals(client.Transcript).FirstOrDefault(p => (p.Id & 0xFF00000000UL) == 0xFE00000000UL && (p.Id & 0xFFFF) == 0x99C4);
+        Check(island is not null, "the Isle of Tears fort has a local dungeon portal");
+        if (island is not null)
+        {
+            client.Drain(); client.SendPosition(island.Cell, island.X, island.Y - 2, island.Z); client.Collect(0.5);
+            client.Script(Wire.UseRequest, Wire.UseObject(island.Id, id.id));
+            Check(client.WaitFor(() => Wire.PositionsOf(client.Inbox, id.id).Any(p => p.Cell >> 16 == 0x99C4 && (p.Cell & 0xFFFF) >= 0x100), 4),
+                "the local Isle of Tears portal takes the character into the correct dungeon");
+        }
 
         client.Drain();
         client.LeaveWorld();

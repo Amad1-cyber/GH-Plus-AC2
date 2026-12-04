@@ -78,7 +78,7 @@ internal sealed partial class GameServer
         }
 
         // What a person says it does, for examining it.
-        foreach (var npc in npcs.Where(n => n.RebuiltNpc))
+        foreach (var npc in npcs.Where(n => n.RebuiltNpc && n.NpcRole != "point"))
         {
             if (npc.StoreOffers.Count > 0) npc.Description = "A trader. Double-click to see what is for sale.";
             else if (_huntGivers.Contains(WorldPopulation.NpcIdentity(npc))) npc.Description = "Has work for adventurers. Double-click to ask about it.";
@@ -114,6 +114,11 @@ internal sealed partial class GameServer
                     if (species is null || item.Worn!.Keys.Any(key => (key & 0xFFF) == (uint)species))
                         yield return Offer(item, "wearable", 30);
                 break;
+            case "tools": // the game's own gathering tools (MiningGameplay.cs): 10, 30 and 90 gold by grade
+                foreach (var (toolEntity, grade) in MiningTools.Select(t => (t.Key, t.Value.Grade)).Concat(Hatchets.Select(h => (h.Key, h.Value))))
+                    if (population.ItemTemplates.TryGetValue(toolEntity, out var tool))
+                        yield return new StoreOffer(tool.Entity, Price($"tool{grade}", grade switch { 1 => 10u, 2 => 30u, _ => 90u }), tool.Name);
+                break;
             case "jewelry":
                 foreach (var item in population.Wearables.Values.Where(i => (i.Mask & 0x700) != 0 && (i.Mask & Apparel.BodySlots) == 0))
                     yield return Offer(item, "jewelry", 60);
@@ -128,7 +133,7 @@ internal sealed partial class GameServer
 
     /// <summary>A person rather than a thing: a reconstructed NPC, a vendor, a hunt giver, or one with things to tell.</summary>
     private bool IsPerson(WorldActor npc) =>
-        npc.IsNpc && (npc.RebuiltNpc || npc.StoreOffers.Count > 0 || _huntGivers.Contains(WorldPopulation.NpcIdentity(npc)) || npc.Topics.Count > 0);
+        npc.IsNpc && npc.NpcRole != "point" && (npc.RebuiltNpc || npc.StoreOffers.Count > 0 || _huntGivers.Contains(WorldPopulation.NpcIdentity(npc)) || npc.Topics.Count > 0);
 
     /// <summary>The town an NPC stands in (within 600 m of one of the event towns), or "" elsewhere.</summary>
     private string TownOf(Placement at)

@@ -37,8 +37,9 @@ internal static class CombatScenario
         client.Collect(1.5);
         var entry = client.Drain();
         var entryVitals = Wire.VitalValues(entry).ToList();
-        Check(entryVitals.Any(v => v.Key == 0x12E && v.Value == 1) && entryVitals.Any(v => v.Key == 0x100 && v.Value == 100),
-            "enters at level 1 with 100 health");
+        Check(entryVitals.Any(v => v.Key == 0x12E && v.Value == 1) && entryVitals.Any(v => v.Key == 0x100 && v.Value == 10) &&
+              entryVitals.Any(v => v.Key == 0x101 && v.Value == 25),
+            "enters at level 1 with 10 health and 25 vigor (Kingsland's curve, 0.4.59)");
         var starterItems = Wire.CreatedIds(entry, 0x8180).ToList();
         Check(starterItems.Count > 0, $"starter equipment is sent ({starterItems.Count} item(s))");
         Check(Wire.Calls(entry).Any(c => c.Function == Wire.InitializeCall), "the inventory initialisation call is sent");
@@ -47,9 +48,13 @@ internal static class CombatScenario
         // as the literal text "{{item}} " left the pack showing placeholder icons and the examine panel nameless.
         var itemObjects = entry.Where(p => p.Length >= 48 && BitConverter.ToUInt32(p, 0) == Wire.CreateObject &&
                                            BitConverter.ToUInt64(p, 4) >> 48 == 0x8180).ToList();
-        var itemNames = itemObjects.Select(Wire.ItemName).ToList();
-        Check(itemNames.Count == starterItems.Count && itemNames.All(n => n.literalValue is null && n.tableDid.id != 0 && n.variables.Count > 0),
-            $"each starter item is sent with its native name and the variables that complete it ({itemNames.Count} item(s))");
+        // Kingsland's own items (the Beginner's Manual in every starting pack since 0.4.75) are drawn as the Runic Talisman and keep
+        // their literal names (InventoryGameplay.HydrateItems); the 2002 game's items carry its own.
+        const uint KingslandsOwn = 0x470010D4;
+        var nativeObjects = itemObjects.Where(p => Wire.ItemWeenie(p).Entity != KingslandsOwn).ToList();
+        var itemNames = nativeObjects.Select(Wire.ItemName).ToList();
+        Check(itemObjects.Count == starterItems.Count && itemNames.Count > 0 && itemNames.All(n => n.literalValue is null && n.tableDid.id != 0 && n.variables.Count > 0),
+            $"each of the game's starter items is sent with its native name and the variables that complete it ({itemNames.Count} of {itemObjects.Count} item(s))");
 
         // The examine panel waits for an answer to every request it makes.
         client.Drain();
@@ -62,8 +67,14 @@ internal static class CombatScenario
         // The 2002 client reads type, order and appearance for EVERY node, a break included, and nothing after the nodes.
         // (Before 0.4.6 the breaks lacked the appearance word and the game left the panel on "Waiting for response from server".)
         Check(mine.OrdersIncrease, "every node carries its own order, counting up, as the 2002 client's node reader expects");
-        Check(mine.Texts.Count > 0 && mine.Texts[0] == "Muda" && new[] { "Human", "Level 1", "Health: 100 / 100", "Experience: 0", "Gold: 0" }.All(mine.Texts.Contains),
-            $"examining yourself shows your name, species, level, health, experience and gold ({string.Join(" | ", mine.Texts)})");
+        // The appearance word is the row's colour to the 2002 client (RGBAColor, ac2client.exe 0x45C180): opaque white, not the
+        // faint red (0x33BE4035) and faint green (0x7004964A) that the game showed for the old words.
+        Check(mine.Colours is { Count: > 0 } colours && colours.All(c => c == 0xFFFFFFFF),
+            $"every row of the examine panel is opaque white ({string.Join(", ", (mine.Colours ?? []).Distinct().Select(c => $"0x{c:X8}"))})");
+        Check(mine.Texts.Count > 0 && mine.Texts[0] == "Muda" && new[] { "Human", "Level 1", "Health: 10 / 10", "Vigor: 25 / 25", "Experience: 0 (0 to spend on skills)" }.All(mine.Texts.Contains) &&
+              mine.Texts.Any(t => t.StartsWith("Gold: 0; skill credits: ")) &&
+              mine.Texts.Contains("Attributes: Strength 1, Intellect 1, Wisdom 1, Coordination 1, Endurance 1, Speed 1, Will 1, Focus 1"),
+            $"examining yourself shows your name, species, level, health, experience, gold and your attributes ({string.Join(" | ", mine.Texts)})");
         // The layout the 2002 game really uses, from a recorded session: [kind][object id], not the later [kind][admin][id].
         Check(Wire.ExamineRequest(0x8180000000000102UL, graphId: 0x3BD7).SequenceEqual(Wire.RecordedExamineOfItem) &&
               Wire.ExamineRequest(0, clear: true, graphId: 0x3BE8).SequenceEqual(Wire.RecordedExamineClear) &&
@@ -85,7 +96,7 @@ internal static class CombatScenario
         Check(newer.WellFormed && newer.Extended && newer.Echo.SequenceEqual(Wire.ExamineNative(extendedRequest)) && newer.Texts.Contains("Level 1"),
             "a request with the newer tab word is answered in kind");
         client.Drain();
-        client.Script(Wire.ExamineRequestFunction, Wire.ExamineRequest(starterItems[0]));
+        client.Script(Wire.ExamineRequestFunction, Wire.ExamineRequest(nativeObjects.Select(p => BitConverter.ToUInt64(p, 4)).DefaultIfEmpty(starterItems[0]).First()));
         client.WaitFor(() => Wire.ExamineProfiles(client.Inbox).Any(), 3);
         var item = Wire.ExamineProfiles(client.Inbox).FirstOrDefault();
         Check(item.WellFormed && item.Texts.Skip(1).Any(t => t == "Equipped in your main hand." || t == "In your backpack."),
@@ -130,7 +141,8 @@ internal static class CombatScenario
         // ground (SurfacePlacement), so the height may differ a little from the captured one.
         var easy = everything.FirstOrDefault(c => ReplayClient.Outdoor(c.Cell, c.X - 2.5f, c.Y) is var spot && spot.Cell == arrival.Cell &&
                                                   MathF.Abs(spot.X - arrival.X) < 0.01f && MathF.Abs(spot.Y - arrival.Y) < 0.01f && MathF.Abs(c.Z - arrival.Z) < 3f);
-        Check(arrivals.Count > 0 && easy is not null && easy.Health is >= 20 and <= 60 && easy.Damage <= 12,
+        // An easy creature: 2 to 6 health on Kingsland's curve (the game's 20 to 60 at the first levels), a weak blow.
+        Check(arrivals.Count > 0 && easy is not null && KingslandScale.Health(easy.Health, easy.Level) is >= 2 and <= 6 && easy.Damage <= 12,
             easy is null ? "@hunt moves the character next to a creature from the world content"
                          : $"@hunt arrives 2.5 metres from entity 0x{easy.Entity:X8} ({easy.Health} health, {easy.Damage} damage)");
         if (easy is not null)
@@ -144,7 +156,9 @@ internal static class CombatScenario
                 if (Wire.Selections(client.Inbox).Any(s => s.Id == easy.Iid))
                     chosen = Wire.Selections(client.Inbox).First(s => s.Id == easy.Iid);
             }
-            Check(chosen is { } picked && picked.Health == easy.Health, "the creature @hunt chose can be selected right away");
+            // Its profile's health on Kingsland's curve at its level (0.4.59).
+            Check(chosen is { } picked && picked.Health == KingslandScale.Health(easy.Health, easy.Level),
+                $"the creature @hunt chose can be selected right away ({chosen?.Health} health: its profile's {easy.Health} on Kingsland's curve)");
         }
         client.Drain();
         client.Script(Wire.SayRequest, Wire.Text("@start"));
@@ -184,15 +198,17 @@ internal static class CombatScenario
                 continue;
             }
             client.Drain();
-            Check(sel.Health == c.Health && sel.Maximum == c.Health,
-                $"entity 0x{c.Entity:X8} (level {c.Level}) is selected with {sel.Health}/{sel.Maximum} health, as its profile says");
+            // Its profile's health on Kingsland's curve at its level (0.4.59, KingslandScale).
+            var health = KingslandScale.Health(c.Health, c.Level);
+            Check(sel.Health == health && sel.Maximum == health,
+                $"entity 0x{c.Entity:X8} (level {c.Level}) is selected with {sel.Health}/{sel.Maximum} health: its profile's {c.Health} on Kingsland's curve ({health})");
 
             client.Script(Wire.ExamineRequestFunction, Wire.ExamineRequest(c.Iid));
             client.WaitFor(() => Wire.ExamineProfiles(client.Inbox).Any(), 3);
             var creature = Wire.ExamineProfiles(client.Inbox).FirstOrDefault();
             var chance = creature.Texts.Select(t => System.Text.RegularExpressions.Regex.Match(t ?? "", @"^Chance to hit this target: (\d+)%$"))
                 .FirstOrDefault(m => m.Success);
-            Check(creature.WellFormed && creature.Texts.Contains($"Level {c.Level}") && creature.Texts.Contains($"Health: {c.Health} / {c.Health}") &&
+            Check(creature.WellFormed && creature.Texts.Contains($"Level {c.Level}") && creature.Texts.Contains($"Health: {health} / {health}") &&
                   chance is not null && int.Parse(chance.Groups[1].Value) is >= 5 and <= 95,
                 $"examining the creature shows its level, health and your chance to hit it ({string.Join(" | ", creature.Texts.Skip(1))})");
             client.Drain();
@@ -207,8 +223,8 @@ internal static class CombatScenario
                 client.Script(Wire.ResurrectRequest, []);
                 // Up to the maximum vitae allows (stat 0x107, the game's "cached maximum"), which deaths lower by 5% each.
                 Check(client.WaitFor(() => Wire.VitalValues(client.Transcript).LastOrDefault(v => v.Key == 0x107) is { Value: > 0 } cap &&
-                                           cap.Value < before.Health && Wire.VitalValues(client.Inbox).Any(v => v.Key == 0x102 && v.Value == cap.Value), 4),
-                    "resurrecting restores health to the maximum vitae allows, below the level's own");
+                                           cap.Value <= KingslandScale.Health(before.Health, before.Number) && Wire.VitalValues(client.Inbox).Any(v => v.Key == 0x102 && v.Value == cap.Value), 4),
+                    "resurrecting restores health to the maximum vitae allows, at most the level's own");
                 client.Collect(0.5);
                 client.Drain();
                 killedEntities.Add(c.Entity); // too strong for a level 1 character; try another kind
@@ -273,11 +289,12 @@ internal static class CombatScenario
         Check(kills > 0, $"{kills} creature(s) were defeated");
         Check(lootFound, "a defeated creature dropped loot that could be collected");
 
-        // Health regenerates out of combat (the server adds 2 every two seconds).
+        // Health regenerates out of combat: the game's 2 every two seconds on Kingsland's curve (0.4.59), a tenth of it at level 1,
+        // so a whole point comes back within ten seconds (the fractions carried from tick to tick).
         if (kills > 0 && lastHealth < lastMax)
         {
             var regen = client.WaitFor(() => Wire.VitalValues(client.Transcript.Skip(regenFrom))
-                .Any(v => v.Key == 0x102 && v.Value > lastHealth), 6);
+                .Any(v => v.Key == 0x102 && v.Value > lastHealth), 12);
             Check(regen, $"health regenerates out of combat (was {lastHealth} of {lastMax})");
         }
         else Note("regeneration not checked: the character took no damage");
@@ -289,7 +306,6 @@ internal static class CombatScenario
         {
             Check(WeaponReaches("Apprentice Staff", 0x60, 15f), "the staff's own attack button reaches a creature 15 m away (its 20 m magic bolt)");
             Check(WeaponReaches("Rusty Sword", 0xB0, 4.2f), "the sword's own attack button reaches a creature 4.2 m away (creatures strike from 4 m)");
-            client.Script(Wire.SayRequest, Wire.Text("@calm")); client.WaitFor(() => Wire.Chats(client.Inbox).Any(t => t.StartsWith("Calm:")), 2);
         }
 
         client.Drain();
@@ -330,6 +346,9 @@ internal static class CombatScenario
         /// <summary>Equips a starting weapon, stands <paramref name="metres"/> from a living creature and uses the weapon's own skill on it.</summary>
         bool WeaponReaches(string weapon, uint skillId, float metres)
         {
+            // The range check should start before creatures can hit the weakened character. A successful attack
+            // ends this protection, so release the pursuers again as soon as the attack result arrives.
+            if (!CalmCreatures()) return false;
             ulong itemId;
             using (var doc = JsonDocument.Parse(File.ReadAllText(dataPath!)))
                 itemId = doc.RootElement.EnumerateArray().Single(ch => ch.GetProperty("Id").GetUInt64() == playerId).GetProperty("Items")
@@ -348,13 +367,23 @@ internal static class CombatScenario
                 client.Drain();
                 client.Script(Wire.UseSkillRequest, Wire.UseSkill(1, skillId, c.Iid));
                 client.WaitFor(() => Wire.Chats(client.Inbox).Any(t => t.StartsWith("You hit") || t.StartsWith("Critical hit") ||
-                    t.StartsWith("Your attack misses") || t.Contains("out of range") || t.StartsWith("Equip a weapon") || t.StartsWith("Select")), 3);
+                    t.StartsWith("Your attack misses") || t.Contains("out of range") || t.StartsWith("Equip a weapon") ||
+                    t.StartsWith("Select") || t.Contains("while dead")), 3);
                 var said = Wire.Chats(client.Inbox).ToList();
                 Note($"{weapon} at {metres} m: {string.Join(" | ", said.Take(3))}");
-                return said.Any(t => t.StartsWith("You hit") || t.StartsWith("Critical hit") || t.StartsWith("Your attack misses")) &&
+                return CalmCreatures() && said.Any(t => t.StartsWith("You hit") || t.StartsWith("Critical hit") || t.StartsWith("Your attack misses")) &&
                        !said.Any(t => t.Contains("out of range"));
             }
             Note($"no living creature could be selected for the {weapon}");
+            return false;
+        }
+
+        bool CalmCreatures()
+        {
+            client.Drain();
+            client.Script(Wire.SayRequest, Wire.Text("@calm"));
+            if (client.WaitFor(() => Wire.Chats(client.Inbox).Any(t => t.StartsWith("Calm:")), 2)) return true;
+            Note("the server did not confirm that the creature pursuit ended");
             return false;
         }
 
@@ -392,53 +421,83 @@ internal static class CombatScenario
                   Wire.Calls(log).Any(x => x.Function == Wire.CombatFlagCall && BitConverter.ToUInt32(x.Args, 4) == 1),
                 "entering combat sends the combat mode and the combat flag");
 
-            // A hit does the normal damage, or 1.5 times it when its own line says it was critical (5% of hits, by chance).
+            // A hit does the normal damage, or 1.5 times it when its own line says it was critical (5% of hits, by chance), on
+            // Kingsland's curve at the character's level, in whole points (0.4.60, KingslandScale).
             static uint Critical(uint damage) => Math.Max(damage + 1, (uint)Math.Round(damage * 1.5, MidpointRounding.AwayFromZero));
-            var swings = chats.Select(t => Regex.Match(t, @"^(Critical hit! )?You hit .+ for (\d+) damage\.$")).Where(m => m.Success)
-                .Select(m => (Critical: m.Groups[1].Success, Damage: uint.Parse(m.Groups[2].Value))).ToList();
+            var swings = chats.Select(t => Regex.Match(t, @"^(Critical hit! )?You hit .+ for ([\d,]+) damage\.$")).Where(m => m.Success)
+                .Select(m => (Critical: m.Groups[1].Success, Damage: (double)uint.Parse(m.Groups[2].Value, System.Globalization.NumberStyles.AllowThousands, System.Globalization.CultureInfo.InvariantCulture))).ToList();
             var hits = swings.Select(s => s.Damage).ToList();
             var strongest = (uint)(8 + before.Number * 2);
-            uint Full((bool Critical, uint Damage) s) => s.Critical ? Critical(strongest) : strongest;
-            Check(swings.Count > 0 && hits.Sum(h => (long)h) == c.Health && swings.Take(swings.Count - 1).All(s => s.Damage == Full(s)) &&
-                  hits[^1] > 0 && hits[^1] <= Full(swings[^1]),
-                $"{hits.Count} hit(s) of {strongest} ({Critical(strongest)} when critical: {swings.Count(s => s.Critical)} were) add up to the creature's {c.Health} health");
+            // Each blow rolls within its weapon's damage range (0.4.60, Weapons): between the least any weapon does and the most.
+            (uint Low, uint High) Range(bool critical)
+            {
+                var blow = critical ? Critical(strongest) : strongest;
+                return Weapons.Envelope(blow, before.Number);
+            }
+            bool InRange((bool Critical, double Damage) s) => Range(s.Critical) is var r && s.Damage >= r.Low && s.Damage <= r.High;
+            var whole = KingslandScale.Health(c.Health, c.Level);
+            // The creature falls on the blow whose running total reaches its health.
+            Check(swings.Count > 0 && swings.Take(swings.Count - 1).All(InRange) &&
+                  swings[^1].Damage > 0 && swings[^1].Damage <= Range(swings[^1].Critical).High &&
+                  hits.Take(hits.Count - 1).Sum() < whole && hits.Sum() == whole,
+                $"{hits.Count} hit(s) of {string.Join(", ", hits)} (each {Range(false).Low}-{Range(false).High}, {Range(true).Low}-{Range(true).High} when critical: " +
+                $"{swings.Count(s => s.Critical)} were) bring down the creature's {whole} health");
 
             var series = Wire.ObjectStatValues(log, c.Iid, 0x102).ToList();
-            var expected = new List<uint>(); var left = c.Health;
-            foreach (var h in hits) { left -= h; expected.Add(left); }
-            Check(series.SequenceEqual(expected), $"the creature's health updates follow each hit: {string.Join(" > ", series)}");
+            var expected = new List<uint>(); uint left = whole;
+            foreach (var h in hits)
+            {
+                var points = KingslandScale.Points(left, h);
+                if (points == 0) continue;
+                left -= points; expected.Add(left);
+            }
+            Check(series.SequenceEqual(expected), $"the creature's health updates follow the hits' whole points: {string.Join(" > ", series)}");
 
-            // The damage number over the creature (0.4.33, your "damage counter points"): one story per hit on the creature, in the
-            // 2002 layout (PhysicsStory flags 2 and the attacker, one StoryHookData of type 1: the creature, result 0x40000008,
-            // minus the damage), 52 bytes.
-            var stories = log.Where(p => p.Length == 52 && BitConverter.ToUInt32(p, 0) == 0x100A8 && BitConverter.ToUInt64(p, 4) == c.Iid &&
+            // The damage number over the creature (0.4.33, your "damage counter points"). Since 0.4.67 the blow's own story carries it:
+            // its damage hook's health change (StoryHookData 0x800), which the game tells in its own line ("You hit the X with ... for
+            // N points of damage", 0 before) and floats as the blow lands. A blow whose story cannot carry it has the creature's own
+            // damage story as before (the 2002 layout: PhysicsStory flags 2 and the attacker, one hook of type 1: the creature,
+            // result 0x40000008, minus the damage; 52 bytes). Either way one number per hit, in order.
+            var stories = new List<int>();
+            foreach (var p in log)
+            {
+                if (p.Length == 52 && BitConverter.ToUInt32(p, 0) == 0x100A8 && BitConverter.ToUInt64(p, 4) == c.Iid &&
                     BitConverter.ToUInt32(p, 16) == 2 && BitConverter.ToUInt64(p, 20) == playerId && BitConverter.ToUInt32(p, 28) == 1 &&
                     BitConverter.ToUInt32(p, 32) == 0x981 && BitConverter.ToUInt64(p, 36) == c.Iid && BitConverter.ToUInt32(p, 44) == 0x40000008)
-                .Select(p => -BitConverter.ToInt32(p, 48)).ToList();
-            Check(stories.SequenceEqual(hits.Select(h => (int)h)), $"each hit floats its damage over the creature ({string.Join(", ", stories)})");
+                    stories.Add(-BitConverter.ToInt32(p, 48));
+                else
+                    foreach (var told in Wire.SkillStories([p], playerId).Where(s => s.Target == c.Iid))
+                        stories.AddRange(told.Hooks.Where(h => h.Health is not null).Select(h => -h.Health!.Value));
+            }
+            // The game floats whole numbers: every blow the same number its line tells (KingslandScale.Floating).
+            Check(stories.SequenceEqual(hits.Select(KingslandScale.Floating)), $"each hit floats its damage over the creature, once ({string.Join(", ", stories)})");
             var creatureStamps = Wire.VisualStamps(log, c.Iid).ToList();
-            Check(creatureStamps.Count >= hits.Count * 2 && creatureStamps.Zip(creatureStamps.Skip(1)).All(p => p.Second == (ushort)(p.First + 1)),
+            Check(creatureStamps.Count >= hits.Count + 1 && creatureStamps.Zip(creatureStamps.Skip(1)).All(p => p.Second == (ushort)(p.First + 1)),
                 $"the creature's visual updates (damage stories, health, swings, death) run on one sequence without a gap ({creatureStamps.First()}..{creatureStamps.Last()})");
 
             // Only the blows of the creature being fought: another creature that wanders in and joins hits for its own damage.
             var kill = chats.Select(t => Regex.Match(t, @"^You defeated (?<name>.+?)(?:,| and) earned (?<xp>\d+) experience")).FirstOrDefault(m => m.Success);
             var foe = kill?.Groups["name"].Value ?? "";
             var own = chats.Where(t => foe.Length > 0 && (t.StartsWith(foe + " ") || t.StartsWith("The " + foe + " "))).ToList();
-            var attacks = own.Count(t => t.EndsWith(" misses you.") || Regex.IsMatch(t, @" (critically )?hits you for \d+ damage[.!]$"));
+            var attacks = own.Count(t => t.EndsWith(" misses you.") || Regex.IsMatch(t, @" (critically )?hits you for [\d,]+ damage[.!]$"));
             Check(attacks > 0, $"the creature retaliated ({attacks} attack(s); {chats.Count(t => t.EndsWith(" misses you.") || t.Contains(" hits you for ")) - attacks} by others)");
-            var wrong = own.Select(t => Regex.Match(t, @" hits you for (\d+) damage\.$")).Where(m => m.Success)
-                .Any(m => uint.Parse(m.Groups[1].Value) != c.Damage) ||
-                own.Select(t => Regex.Match(t, @" critically hits you for (\d+) damage!$")).Where(m => m.Success)
-                .Any(m => uint.Parse(m.Groups[1].Value) != Critical(c.Damage));
-            Check(!wrong, $"every hit of the creature fought does its profile damage ({c.Damage}, or {Critical(c.Damage)} when critical)");
+            // Its profile damage on Kingsland's curve at its own level, in whole points.
+            var its = KingslandScale.Shown(KingslandScale.Damage(c.Damage, c.Level));
+            var itsCritical = KingslandScale.Shown(KingslandScale.Damage(Critical(c.Damage), c.Level));
+            var wrong = own.Select(t => Regex.Match(t, @" hits you for ([\d,]+) damage\.$")).Where(m => m.Success)
+                .Any(m => m.Groups[1].Value != its) ||
+                own.Select(t => Regex.Match(t, @" critically hits you for ([\d,]+) damage!$")).Where(m => m.Success)
+                .Any(m => m.Groups[1].Value != itsCritical);
+            Check(!wrong, $"every hit of the creature fought does its profile damage on Kingsland's curve ({c.Damage}: {its}, or {itsCritical} when critical)");
 
             // 0.4.52: the character's basic attacks are stories naming its race's own auto-attack for the weapon (a Human's bow:
             // Hum_Mi_AutoAttackMissile1-5, 0xC7-0xCB; melee: Hum_Me_AutoAttack1-5, 0x7A-0x7E), carrying its hooks with the roll's
-            // result: for the bow the arrow created and fired at the creature, then the damage hook. The number still comes from the
-            // creature's own story (above), so the hooks carry no health.
+            // result: for the bow the arrow created and fired at the creature, then the damage hook. Since 0.4.67 the damage hook of a
+            // hit carries its number (above); a miss's carries none, and no other hook ever does.
             var mine = Wire.SkillStories(log, playerId).Where(s => s.Skill is >= 0xC7 and <= 0xCB or >= 0x7A and <= 0x7E).ToList();
             var missedMine = chats.Count(t => t.StartsWith("Your attack misses "));
-            Check(mine.Count > 0 && mine.All(s => s.WellFormed && s.Target == c.Iid && s.Hooks.Count > 0 && s.Hooks.All(h => h.Health is null) &&
+            Check(mine.Count > 0 && mine.All(s => s.WellFormed && s.Target == c.Iid && s.Hooks.Count > 0 && s.Hooks.Take(s.Hooks.Count - 1).All(h => h.Health is null) &&
+                                                  (s.Hooks[^1].Health is null) == (s.Hooks[^1].Result == 0x40000007) &&
                                                   s.Hooks[^1].Type == 1 && s.Hooks[^1].Target == c.Iid),
                 $"each basic attack is a story naming the race's auto-attack for the weapon, ending in a damage hook on the creature " +
                 $"({mine.Count} stories: {string.Join(", ", mine.Take(6).Select(s => $"0x{s.Skill:X}:{string.Join("", s.Hooks.Select(h => h.Type))}"))})");
@@ -472,6 +531,8 @@ internal static class CombatScenario
                 var maxHealth = Wire.VitalValues(log).Where(v => v.Key == 0x100).Select(v => v.Value).DefaultIfEmpty(0u).Last();
                 Check(level == after.Number && maxHealth == after.Health, $"level {after.Number} brings {after.Health} maximum health");
                 Check(Wire.Calls(log).Any(x => x.Function == 0x8214000E), "the skill panel is refreshed for the new credits");
+                Check(!Wire.BehaviorsOf(log, playerId).Any(b => b is >= 0x4100012B and <= 0x4100012E),
+                    "level-up keeps its victory cheer without adding a victory dance");
             }
         }
 
@@ -481,9 +542,22 @@ internal static class CombatScenario
             client.ApproachLastReport(c.Iid); // where it fell (it may have fled first)
             client.Drain();
             client.Script(Wire.UseRequest, Wire.UseObject(c.Iid, playerId));
-            var opened = client.WaitFor(() => Wire.Calls(client.Inbox).Any(x => x.Function == Wire.OpenedLootCall), 4);
+            bool LootOpened() => Wire.Calls(client.Inbox).Any(x => x.Function == Wire.OpenedLootCall);
+            bool UseCoolingDown() => Wire.Chats(client.Inbox).Any(t => t.StartsWith("Wait a moment"));
+            client.WaitFor(() => LootOpened() || UseCoolingDown(), 4);
+            // A use within 5 s of a server move (a travel: @hunt's arrival) is told to wait; a quick kill can fall inside it (3 December,
+            // build 159: killed 4 s after the travel, refused again 1.2 s later). Try again until the wait is over.
+            for (var tries = 0; tries < 6 && !LootOpened() && UseCoolingDown(); tries++)
+            {
+                client.Collect(1.2);
+                client.Drain();
+                client.Script(Wire.UseRequest, Wire.UseObject(c.Iid, playerId));
+                client.WaitFor(() => LootOpened() || UseCoolingDown(), 4);
+            }
+            var opened = LootOpened();
             var openLog = client.Drain();
-            Check(opened, "using the corpse opens the loot window");
+            Check(opened, opened ? "using the corpse opens the loot window" :
+                $"using the corpse opens the loot window (response: {string.Join(" / ", Wire.Chats(openLog))})");
             if (!opened) return 0;
 
             var shown = Wire.CreatedIds(openLog, 0x8191).ToList();

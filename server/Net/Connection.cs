@@ -10,7 +10,12 @@ namespace MODAC2.Server;
 /// <summary>One client: sequence numbers, checksums, acks and resends.</summary>
 internal sealed class Connection
 {
-    private const float AckInterval = 2.0f;
+    /// <summary>
+    /// How often the game is told what has arrived (Networking grade 3: 0.5 s, was 2 s). The game keeps what it sent until it is told, and a
+    /// 2-second wait to be told is a 2-second wait before its next window of messages can go (the fellowship panel's buttons, clicked and
+    /// clicked again, reached the server six at a time on 1 December).
+    /// </summary>
+    private const float AckInterval = 0.5f;
     private const float TimeSyncInterval = 20.0f;
 
     private readonly byte[] _sendBuffer = new byte[NetPacket.MAX_SIZE];
@@ -53,6 +58,8 @@ internal sealed class Connection
     public float EchoServerTime { get; set; }
     public BlobQueue Incoming { get; } = new();
     public int OutstandingPackets => _sent.Count;
+    /// <summary>Packets the game sent again that had already arrived (its retransmissions of what the server had not yet acknowledged), for the network report.</summary>
+    public int DuplicatePackets { get; set; }
     public int MissingPackets => Received.Missing().Count;
 
     /// <summary>The character this client is playing, while in the world.</summary>
@@ -66,9 +73,36 @@ internal sealed class Connection
 
     /// <summary>Data records the game has asked for (type, id), each logged once.</summary>
     public HashSet<(uint Type, uint Id)> ReportedDataRequests { get; } = new();
+    /// <summary>This session's game asked for one of the armoury's headpiece records (0.4.77): it is sent bodies without them.</summary>
+    public bool LacksHeadgear { get; set; }
     public HashSet<ulong> Visible { get; } = new();
+    /// <summary>Objects the game said it does not have (ClientForceCreate, 2 December 2026): each logged once per session, and answered at most a few times a second.</summary>
+    public HashSet<ulong> ReportedForceCreates { get; } = new();
+    /// <summary>The position stamp of this player's moves as other players' games are told them (2 December 2026): one more with each move relayed, as a creature's (BroadcastCreaturePosition).</summary>
+    public ushort RelayStamp { get; set; }
+    /// <summary>Until when (server seconds) this player's game is in the air after a jump it reported (Networking grade 4): the position told to other players meanwhile carries no ground contact.</summary>
+    public float AirborneUntil { get; set; }
+    /// <summary>The position-pack flag words this game has sent (each noted once in the log), and how many of its jumps are noted.</summary>
+    public HashSet<uint> PositionFlagsSeen { get; } = new();
+    public int JumpsNoted { get; set; }
+    public float NextForceCreateAnswer { get; set; }
+    /// <summary>The last position message told about this player (server seconds) and the motion word it carried; the warm-up of a newly seen player (SceneGameplay.TickWarmups) goes by them.</summary>
+    public float LastRelayAt { get; set; }
+    public uint LastMotion { get; set; }
+    /// <summary>Players this viewer has just been shown: each is told again where they stand a few times (Networking grade 4).</summary>
+    public Dictionary<ulong, PositionWarmup> Warmups { get; } = new();
+    public sealed class PositionWarmup { public int Left { get; set; } public float At { get; set; } }
     public ulong Target { get; set; }
+    /// <summary>The last selection reported by the game, which may outlive the server's combat target after travel.</summary>
+    public ulong ClientSelection { get; set; }
+    /// <summary>What the game's examine panel shows (0 when cleared): it must not be taken from the scene under the open panel.</summary>
+    public ulong Examined { get; set; }
+    /// <summary>Until when (server seconds) the scene keeps objects it would take away: the old scene just after a relocation.</summary>
+    public float KeepSceneUntil { get; set; }
     public bool SceneReady { get; set; }
+    public bool SceneCompletionPending { get; set; }
+    public int NextCraftRecipe { get; set; } = -1;
+    public float CraftRecipesAt { get; set; }
     /// <summary>This character's friends were told it came online (its first arrival); they are told again when it leaves.</summary>
     public bool AnnouncedToFriends { get; set; }
     /// <summary>
@@ -80,6 +114,8 @@ internal sealed class Connection
     public bool PendingDeathInitialize { get; set; }
     /// <summary>The fellowship the player belongs to (session state shared by its members), or null.</summary>
     public FellowshipGroup? Fellowship { get; set; }
+    /// <summary>The profile selected in the Allegiance tab. Zero is the character's own profile.</summary>
+    public ulong AllegianceProfileTarget { get; set; }
     public string? FellowshipName => Fellowship?.Name;
 
     /// <summary>How fast the player moves; moves no runner could make are refused (see GameServer.RefuseFastMoves).</summary>
@@ -87,11 +123,16 @@ internal sealed class Connection
 
     /// <summary>Whether the player asked (<c>@movecheck</c>) to be told in chat about each move the check reports.</summary>
     public bool MovementReports { get; set; }
+    public float NextRegionNotice { get; set; }
     public HashSet<string> ChatChannels { get; } = new(StringComparer.OrdinalIgnoreCase) { "general", "trade", "lfg" };
     /// <summary>Beneficial effects over time at work on the player (heals); they end at death or logout.</summary>
     private readonly List<ActiveEffect> _idleEffects = new();
     public List<ActiveEffect> Effects => Playing?.Effects ?? _idleEffects;
+    public float EffectVelocity { get; set; } = 1;
+    public float EffectAcceleration { get; set; } = 1;
     public float StunnedUntil { get; set; }
+    /// <summary>Kingsland's rule against chained stuns: after a stun ends the player is immune to the next until this time (CreatureAfflictions.cs).</summary>
+    public float StunImmuneUntil { get; set; }
     public float NextChannelMessage { get; set; }
 
     /// <summary>Until this time creatures do not start a fight with the player (it has just arrived: login, resurrection, recall, portal).</summary>
@@ -118,7 +159,13 @@ internal sealed class Connection
     /// <summary>A meal being digested: health and vigor every 2 seconds out of combat until <see cref="MealUntil"/>.</summary>
     public float MealUntil { get; set; }
     public uint MealAmount { get; set; }
+    /// <summary>Regeneration's fractions of a point (Kingsland's curve: KingslandScale.Regain), kept from one tick to the next.</summary>
+    public double HealthCarry, VigorCarry, MealHealthCarry, MealVigorCarry;
     public float NextEmote { get; set; }
+    /// <summary>A level's light motes (CelebrationGameplay.cs): when they end (0: none).</summary>
+    public float CelebrationEndsAt { get; set; }
+    /// <summary>When the character last moved (a position report that changed where it stands).</summary>
+    public float LastMovedAt { get; set; }
     public float NextScene { get; set; }
     /// <summary>
     /// The character object's visual ordering stamp: one sequence for every visual update about it (behaviours, modes, attack
@@ -142,9 +189,43 @@ internal sealed class Connection
     public ushort ForceStamp { get; set; }
     public ushort PositionStamp { get; set; }
     public float WorldUseReadyAt { get; set; }
+    /// <summary>When (server seconds) this login's character list goes out, after its title page (GameServer.TitleSeconds); 0: none waiting.</summary>
+    public float CharacterListAt { get; set; }
+    /// <summary>Until when a vault shard's vision is playing for this player (VaultShardGameplay): it is not started again meanwhile.</summary>
+    public float VisionUntil { get; set; }
     /// <summary>The world object this player last used, so a second double-click on the same corpse re-sends its window instead of a refusal.</summary>
     public ulong LastWorldUse { get; set; }
+    public ulong LastInventoryUse { get; set; }
+    public float InventoryUseAt { get; set; }
     public ulong ShopActor { get; set; }
+    /// <summary>The vendor whose stock is open in the loot window (ShopWindowGameplay.cs, 0.4.74), and the offers shown there by item.</summary>
+    public ulong ShopWindowVendor { get; set; }
+    /// <summary>The trade in the game's own trade window this player is in (TradeGameplay.cs), or null.</summary>
+    public TradeSession? Trade { get; set; }
+    /// <summary>The Beginner's Manual opens at this arrival (a new character's first, or the one that brought its manual).</summary>
+    public bool ManualOnArrival { get; set; }
+    /// <summary>The mining stone this player is swinging at (MiningGameplay.cs; 0: none), and when the swing ends.</summary>
+    public ulong MiningStone { get; set; }
+    public float MiningDoneAt { get; set; }
+    /// <summary>When a swing at the trees ends (GatheringGameplay.cs; 0: none).</summary>
+    public float ChopDoneAt { get; set; }
+    public uint ChopLandblock { get; set; }
+    /// <summary>What the vendor said as the window opened (its Quote title).</summary>
+    public string ShopQuote { get; set; } = "";
+    public Dictionary<ulong, (int Offer, SavedItem Shown)> ShopItems { get; } = new();
+    /// <summary>The forge whose crafting bench is open in the loot window (CraftBenchWindow.cs, 0.4.91), its places (a tab: -1 - its index; a recipe: its id),
+    /// the tab and page shown.</summary>
+    public ulong BenchForge { get; set; }
+    public Dictionary<ulong, (int Code, SavedItem Shown)> BenchItems { get; } = new();
+    public int BenchTab { get; set; }
+    public int BenchPage { get; set; }
+    /// <summary>A development world's walk under way (WalkGameplay.cs): where to, how fast, and when the next step is due.</summary>
+    /// <summary>Positions the game reported with the stamps of before a server move (a teleport, a put-back), set aside; many in a
+    /// row would mean the game never took the move (the movement-jam investigation, 0.4.71).</summary>
+    public int StaleMoves;
+    public Placement? WalkTo { get; set; }
+    public float WalkPace { get; set; }
+    public float NextWalkStep { get; set; }
     public float ShopExpiresAt { get; set; }
 
     /// <summary>
@@ -155,6 +236,17 @@ internal sealed class Connection
     /// player's loot. Since 0.4.53 a window that is open is always closed before its container is destroyed.
     /// </summary>
     public ulong OpenLoot { get; private set; }
+
+    /// <summary>A development world started with <c>--log-chat</c>: every chat line a player is sent goes to the log too.</summary>
+    public static bool LogChat { get; set; }
+
+    /// <summary>
+    /// The scene the game had is gone (world entry or exit): no object of it is shown any more, and no loot window is open on one.
+    /// </summary>
+    public void ForgetScene() { Visible.Clear(); OpenLoot = 0; ClientSelection = 0; Examined = 0; }
+
+    /// <summary>Loot window calls not sent because the game no longer had their container (logged once per container).</summary>
+    private readonly HashSet<ulong> _skippedLootCalls = new();
 
     private const uint CallMessage = 0x10066, DestroyMessage = 0x100C2, OpenedLootCall = 0x820E005D, ClosedLootCall = 0x820E0060;
 
@@ -170,6 +262,7 @@ internal sealed class Connection
 
     public void Send(INetMessage msg)
     {
+        if (LogChat && msg is RawMessage { Text: { } said }) Log.Info($"Chat to {Playing?.Name ?? "a login"}: {said.TrimEnd()}");
         var buffer = new MemoryStream();
         using (var data = new AC2Writer(buffer))
         {
@@ -186,6 +279,18 @@ internal sealed class Connection
         {
             // Both calls end with the container's identity (Script2002.OpenedLoot, ClosedLoot).
             var container = BitConverter.ToUInt64(payload, payload.Length - 8);
+            // The game's handlers (CInventorySystem::CloseContainer_Done, WM_Inventory 0x60 by way of CPlayer fn 0x21, and the
+            // open one) look the container up by its id and call a method of it (gmEntity fn 0xAD, its name). An object taken from
+            // the game's scene a moment before is still found there, freed, and that call crashed the game (ac2client.exe+0x3F72D:
+            // 30 November 12:54, an @tp six seconds after Resurrect closed the window of the player's own death corpse, which had
+            // just left the view). Such a call is never sent: only for a container the game shows, or the window that is open (it
+            // goes just before its container's destroy, above).
+            if (!Visible.Contains(container) && container != OpenLoot)
+            {
+                if (_skippedLootCalls.Add(container))
+                    Log.Info($"{Playing?.Name}: a loot window call for 0x{container:X16} was not sent (the game no longer has that object).");
+                return;
+            }
             if (BitConverter.ToUInt32(payload, 4) == OpenedLootCall) OpenLoot = container;
             else if (container == OpenLoot) OpenLoot = 0;
         }

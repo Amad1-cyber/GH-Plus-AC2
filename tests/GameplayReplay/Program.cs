@@ -11,12 +11,15 @@ if (args[0] is "skills" or "skills-resume" && args.Length > 4)
     Wire.RankFromAllocatedExperience = (id, xp) => definitions.TryGetValue(id, out var skill) && tables.TryGetValue(skill.Curve, out var table)
         ? table.RankFor(xp, skill.Cap) : 1;
 }
-return args[0] switch
+var result = args[0] switch
 {
-    "soak" => SoakScenario.Run(port, dataPath ?? throw new ArgumentException("Soak requires characters.json"), args.Length > 4 ? double.Parse(args[4], System.Globalization.CultureInfo.InvariantCulture) : 14400),
+    "soak" => SoakScenario.Run(port, dataPath ?? throw new ArgumentException("Soak requires characters.json"),
+        args.Length > 4 ? double.Parse(args[4], System.Globalization.CultureInfo.InvariantCulture) : 14400,
+        args.Length > 5 ? int.Parse(args[5], System.Globalization.CultureInfo.InvariantCulture) : 3),
     "combat" => CombatScenario.Run(port, worldPath, dataPath, gameDirectory: args.Length > 4 ? args[4] : null),
     "loot-use" => CombatScenario.Run(port, worldPath, dataPath, useLootItems: true, gameDirectory: args.Length > 4 ? args[4] : null),
     "multiplayer" => MultiplayerScenario.Run(port, worldPath),
+    "resume" => ResumeScenario.Run(port),
     "equipment" when dataPath is not null => EquipmentScenario.Run(port, dataPath, args.Length > 4 ? args[4] : null),
     "travel" when dataPath is not null && args.Length > 4 => TravelScenario.Run(port, worldPath, dataPath, args[4]),
     "creature" when dataPath is not null && args.Length > 4 => CreatureScenario.Run(port, worldPath, args[4]),
@@ -26,6 +29,7 @@ return args[0] switch
     "penalties" when dataPath is not null => PenaltiesScenario.Run(port, worldPath, dataPath),
     "social" when args.Length > 4 => SocialScenario.Run(port, args[4]),
     "host-tools" when dataPath is not null && args.Length > 4 => HostToolsScenario.Run(port, worldPath, dataPath, args[4]),
+    "armoury" when dataPath is not null && args.Length > 4 => ArmouryScenario.Run(port, worldPath, dataPath, args[4]),
     "hotbar" when dataPath is not null => HotbarScenario.Run(port, dataPath),
     "recall-save" when dataPath is not null && args.Length > 4 => RecallRestartScenario.Save(port, worldPath, dataPath, args[4]),
     "recall-resume" when dataPath is not null && args.Length > 4 => RecallRestartScenario.Resume(port, worldPath, dataPath, args[4]),
@@ -43,11 +47,19 @@ return args[0] switch
     "kin-loot" => KinLootScenario.Run(port),
     "live" => LiveWorldScenario.Run(port, dataPath),
     "quests" => QuestsScenario.Run(port),
+    "broth" => BrothScenario.Run(port),
+    "wiki" => WikiScenario.Run(port),
+    "hovel" => HovelScenario.Run(port),
+    "vitals-2002" => Vitals2002Scenario.Run(port),
     "pvp" => PvpScenario.Run(port),
+    "pvp-resume" => PvpScenario.Resume(port),
     "admin" when dataPath is not null => AdminScenario.Run(port, dataPath),
     "probe" when args.Length > 3 => ProbeScenario.Run(port, args[3]),
     _ => Usage()
 };
+// A loot window call about an object the game no longer has crashed the 2002 game (ReplayClient.CrashRisks): any scenario fails on one.
+foreach (var risk in ReplayClient.CrashRisks.Distinct()) Console.WriteLine($"FAIL  the 2002 game would crash: {risk}");
+return ReplayClient.CrashRisks.Count > 0 && result == 0 ? 1 : result;
 
 static int Usage()
 {
@@ -57,5 +69,6 @@ static int Usage()
     Console.WriteLine("       GameplayReplay equipment <port> <world.json> <characters.json>");
     Console.WriteLine("       GameplayReplay travel <port> <world.json> <characters.json> <game directory>");
     Console.WriteLine("       GameplayReplay host-tools <port> <server exe> <new scratch characters.json> <game directory>");
+    Console.WriteLine("       GameplayReplay armoury <port> <server exe> <new scratch characters.json> <game directory>");
     return 2;
 }

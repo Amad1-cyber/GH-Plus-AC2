@@ -2,7 +2,7 @@ namespace MODAC2.Server;
 
 /// <summary>
 /// Dungeon bosses, Kingsland's own (the 2002 data marks no boss): each dungeon's strongest creature (highest level, then most
-/// health) is its warden, an "Elder" one: <see cref="WardenLevels"/> more levels, <see cref="WardenHealth"/> times the health and
+/// health), or the kind its content update names (<c>"warden"</c>), is its warden, an "Elder" one: <see cref="WardenLevels"/> more levels, <see cref="WardenHealth"/> times the health and
 /// experience, <see cref="WardenDamage"/> times the damage, a little larger. Everyone in the world hears when one is defeated, and it
 /// returns after <see cref="WardenRespawnSeconds"/> instead of the usual 30. <c>@dungeons</c> names each dungeon's warden.
 /// </summary>
@@ -20,9 +20,12 @@ internal sealed partial class GameServer
         if (_world is null) return;
         foreach (var dungeon in _world.Population.DungeonList)
         {
+            // A content update may name the dungeon's warden (the Hovel's Dank Vermin Filth King); else its strongest creature.
+            var named = Live.WardenKind(dungeon.Landblock, LiveWorld.Today);
             var strongest = _world.Population.Actors.Values
                 .Where(a => a.IsCreature && !a.Temporary && a.At.Cell >> 16 == dungeon.Landblock && DungeonCells.IsIndoor(a.At.Cell))
-                .OrderByDescending(a => a.Level).ThenByDescending(a => a.Maximum).FirstOrDefault();
+                .OrderByDescending(a => named is not null && a.Name.Equals(named, StringComparison.OrdinalIgnoreCase))
+                .ThenByDescending(a => a.Level).ThenByDescending(a => a.Maximum).FirstOrDefault();
             if (strongest is null) continue;
             strongest.Name = "Elder " + strongest.Name;
             strongest.NativeName = null;

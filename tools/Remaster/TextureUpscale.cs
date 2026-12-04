@@ -8,37 +8,41 @@ namespace MODAC2.Remaster;
 
 internal static class TextureUpscale
 {
-    internal static byte[] Build(RenderSurface s, uint newId)
+    /// <summary>The original surface's pixels, BGRA (4 bytes each).</summary>
+    internal static byte[] Pixels(RenderSurface s)
     {
         using var original = TextureClarity.Preview(s, s.sourceData);
-        using var enlarged = new Bitmap(original.Width * 2, original.Height * 2, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-        using (var g = Graphics.FromImage(enlarged))
-        using (var attributes = new ImageAttributes())
-        {
-            g.CompositingMode = CompositingMode.SourceCopy; g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.PixelOffsetMode = PixelOffsetMode.HighQuality; attributes.SetWrapMode(WrapMode.TileFlipXY);
-            g.DrawImage(original, new Rectangle(0, 0, enlarged.Width, enlarged.Height), 0, 0, original.Width, original.Height, GraphicsUnit.Pixel, attributes);
-        }
-        var bounds = new Rectangle(0, 0, enlarged.Width, enlarged.Height);
-        var locked = enlarged.LockBits(bounds, ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-        var pixels = new byte[enlarged.Width * enlarged.Height * 4];
-        try { for (var y = 0; y < enlarged.Height; y++) Marshal.Copy(locked.Scan0 + y * locked.Stride, pixels, y * enlarged.Width * 4, enlarged.Width * 4); }
-        finally { enlarged.UnlockBits(locked); }
-        var sharpened = (byte[])pixels.Clone();
-        for (var y = 0; y < enlarged.Height; y++) for (var x = 0; x < enlarged.Width; x++)
-        {
-            var at = (y * enlarged.Width + x) * 4;
-            for (var c = 0; c < 3; c++)
-            {
-                var center = pixels[at + c];
-                var blurred = (pixels[(y * enlarged.Width + Math.Max(0, x - 1)) * 4 + c] + pixels[(y * enlarged.Width + Math.Min(enlarged.Width - 1, x + 1)) * 4 + c] +
-                    pixels[(Math.Max(0, y - 1) * enlarged.Width + x) * 4 + c] + pixels[(Math.Min(enlarged.Height - 1, y + 1) * enlarged.Width + x) * 4 + c]) / 4d;
-                sharpened[at + c] = (byte)Math.Clamp(Math.Round(((center + (center - blurred) * .35) - 127.5) * 1.06 + 127.5), 0, 255);
-            }
-        }
-        var payload = Encode(sharpened, enlarged.Width, enlarged.Height, s.pixelFormat);
+        var locked = original.LockBits(new Rectangle(0, 0, original.Width, original.Height), ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        var pixels = new byte[original.Width * original.Height * 4];
+        try { for (var y = 0; y < original.Height; y++) Marshal.Copy(locked.Scan0 + y * locked.Stride, pixels, y * original.Width * 4, original.Width * 4); }
+        finally { original.UnlockBits(locked); }
+        return pixels;
+    }
+
+    /// <summary>Remastery Grade 3 (TextureGrade3): the native 2x surface, Lanczos-enlarged, detail restored by content, fitted compression.</summary>
+    internal static byte[] Build(RenderSurface s, uint newId, float detailStrength = 0.6f)
+    {
+        int width = (int)s.width * 2, height = (int)s.height * 2;
+        var enlarged = TextureGrade3.Detail(TextureGrade3.Enlarge(Pixels(s), (int)s.width, (int)s.height), width, height, detailStrength);
+        var payload = Encode(enlarged, width, height, s.pixelFormat);
         var record = new byte[24 + payload.Length];
-        foreach (var (at, value) in new[] { (0, newId), (4, s.unk1), (8, (uint)enlarged.Width), (12, (uint)enlarged.Height), (16, (uint)s.pixelFormat), (20, (uint)payload.Length) })
+        foreach (var (at, value) in new[] { (0, newId), (4, s.unk1), (8, (uint)width), (12, (uint)height), (16, (uint)s.pixelFormat), (20, (uint)payload.Length) })
+            BitConverter.GetBytes(value).CopyTo(record, at);
+        payload.CopyTo(record, 24); return record;
+    }
+
+    /// <summary>
+    /// Remastery Grade 4 (TextureGrade4): a material's bump map at twice its size, enlarged as data (normals made unit length
+    /// again, heights as heights), never sharpened, in its own format.
+    /// </summary>
+    internal static byte[] BuildBump(RenderSurface s, uint newId, out TextureGrade4.BumpKind kind)
+    {
+        int width = (int)s.width * 2, height = (int)s.height * 2;
+        var pixels = Pixels(s);
+        kind = TextureGrade4.Classify(pixels);
+        var payload = Encode(TextureGrade4.Enlarge(pixels, (int)s.width, (int)s.height, kind), width, height, s.pixelFormat);
+        var record = new byte[24 + payload.Length];
+        foreach (var (at, value) in new[] { (0, newId), (4, s.unk1), (8, (uint)width), (12, (uint)height), (16, (uint)s.pixelFormat), (20, (uint)payload.Length) })
             BitConverter.GetBytes(value).CopyTo(record, at);
         payload.CopyTo(record, 24); return record;
     }
@@ -56,6 +60,31 @@ internal static class TextureUpscale
             for (var i = 0; i < width * height; i++) Array.Copy(pixels, i * 4, rgb, i * 3, 3);
             return rgb;
         }
+        var stride = format == AC2RE.Definitions.PixelFormat.DXT1 ? 8 : 16;
+        var result = new byte[((width + 3) / 4) * ((height + 3) / 4) * stride]; var offset = 0;
+        // Grade 3: each block fitted to its colours' main axis (TextureGrade3.ColourBlock); Grade 2's encoder below is kept
+        // for comparison (EncodeGrade2) in the self-test.
+        for (var by = 0; by < height; by += 4) for (var bx = 0; bx < width; bx += 4, offset += stride)
+        {
+            var colours = new System.Numerics.Vector3[16]; var alpha = new int[16]; var clear = new bool[16];
+            for (var n = 0; n < 16; n++)
+            {
+                var at = (Math.Min(height - 1, by + n / 4) * width + Math.Min(width - 1, bx + n % 4)) * 4;
+                colours[n] = new(pixels[at + 2], pixels[at + 1], pixels[at]); alpha[n] = pixels[at + 3];
+            }
+            var cutOut = format == AC2RE.Definitions.PixelFormat.DXT1 && alpha.Any(a => a < 128);
+            for (var n = 0; n < 16; n++) clear[n] = cutOut && alpha[n] < 128;
+            TextureGrade3.ColourBlock(colours, clear, cutOut, result.AsSpan(offset + (stride == 8 ? 0 : 8), 8));
+            if (format == AC2RE.Definitions.PixelFormat.DXT3)
+                for (var n = 0; n < 16; n++) result[offset + n / 2] |= (byte)(((alpha[n] * 15 + 127) / 255) << (4 * (n % 2)));
+            if (format == AC2RE.Definitions.PixelFormat.DXT5) TextureGrade3.AlphaBlock(alpha, result.AsSpan(offset, 8));
+        }
+        return result;
+    }
+
+    /// <summary>Grade 2's block compression (the brightest and darkest pixel as end points), for comparison.</summary>
+    internal static byte[] EncodeGrade2(byte[] pixels, int width, int height, AC2RE.Definitions.PixelFormat format)
+    {
         var stride = format == AC2RE.Definitions.PixelFormat.DXT1 ? 8 : 16;
         var result = new byte[((width + 3) / 4) * ((height + 3) / 4) * stride]; var offset = 0;
         for (var by = 0; by < height; by += 4) for (var bx = 0; bx < width; bx += 4, offset += stride)

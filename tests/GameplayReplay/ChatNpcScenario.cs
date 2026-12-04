@@ -33,8 +33,9 @@ internal static class ChatNpcScenario
         var options = Wire.Calls(a.Transcript).Where(c => c.Function == Wire.InitializeCall).Select(c => Wire.ReadOptions(c.Args)).Last();
         // Since 0.4.33 the panes split the text (your "message box not to clutter"): tab 1 all but combat and log lines, tab 2 the
         // combat log, tab 3 conversation and channels, tab 4 everything; every category still reaches at least one pane.
+        // Since 0.4.61 Broadcast text (0x100: a vault shard's vision) shows in every tab.
         var filters = options.ChatFilters;
-        Check(options.WellFormed && filters.Count == 4 && filters.GetValueOrDefault(0u) == (uint.MaxValue & ~0x82u) && filters.GetValueOrDefault(1u) == 0x82u &&
+        Check(options.WellFormed && filters.Count == 4 && filters.GetValueOrDefault(0u) == (uint.MaxValue & ~0x82u) && filters.GetValueOrDefault(1u) == 0x182u && (filters.GetValueOrDefault(2u) & 0x100) != 0 &&
               (filters.GetValueOrDefault(2u) & 0x10) != 0 && (filters.GetValueOrDefault(2u) & 0x2) == 0 && filters.GetValueOrDefault(3u) == uint.MaxValue,
             $"the 6330 options object gives the four chat panes their text categories, combat apart from tab 1, with no trailing words ({string.Join(", ", filters.Select(f => $"{f.Key}:{f.Value:X}"))})");
 
@@ -64,6 +65,8 @@ internal static class ChatNpcScenario
             Check(Wait(() => Heard(a, "@ask about") && Heard(a, "crafting")), "the selected NPC lists gameplay subjects");
             a.Drain(); Say(a, "@ask skills");
             Check(Wait(() => Heard(a, "quickslot bar") && Heard(a, "unfinished")), "NPC advice explains skill use and states unfinished effects accurately");
+            a.Drain(); Say(a, "@ask crafting");
+            Check(Wait(() => Heard(a, "2002 Craft tab") && Heard(a, "not retail Craft 2.0") && Heard(a, "not been reconstructed")), "NPC crafting advice names the retail Craft tab and excludes unverified Kingsland formulas");
             a.Drain(); Say(a, "@ask about");
             Check(Wait(() => Wire.Chats(a.Inbox).Any(t => !t.Contains("Select an NPC"))), "the NPC's own description remains available");
             a.Drain(); a.Script(Wire.UseRequest, CapturedUse(n.Id, first.id));

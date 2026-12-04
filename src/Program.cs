@@ -24,7 +24,10 @@ internal static class Program
 #if !OPEN_EDITION
         var hostSettings = Array.FindIndex(args, a => a == "--host-settings");
         var settingsPath = hostSettings >= 0 && hostSettings + 1 < args.Length ? Path.GetFullPath(args[hostSettings + 1]) : Settings.FilePath;
-        if (args.Contains("--host-background") || args.Contains("--online")) return BackgroundHost.Run(settingsPath, !args.Contains("--host-local"));
+        if (args.Contains("--host-background")) return BackgroundHost.Run(settingsPath, !args.Contains("--host-local"));
+        // The automatic starts (0.4.55): Windows sign-in (--online) and the 24/7 task. Both stand aside after an ordered shutdown.
+        if (args.Contains("--online") || args.Contains(AlwaysOn.Argument))
+            return BackgroundHost.RunAutomatically(settingsPath, !args.Contains("--host-local"));
         if (args.Contains("--host-start"))
         {
             var online = !args.Contains("--host-local");
@@ -32,13 +35,45 @@ internal static class Program
             Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(status));
             return 0;
         }
-        foreach (var (option, command) in new[] { ("--host-status", "status"), ("--host-stop", "stop") })
-            if (args.Contains(option))
+        if (args.Contains("--host-status"))
+        {
+            var status = BackgroundHost.RequestAsync("status", settingsPath).GetAwaiter().GetResult();
+            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(status));
+            return status is null ? 1 : 0;
+        }
+        // Kingsland runs around the clock (0.4.55): only a shutdown you order in VS Code ends it (tools\Kingsland.ps1, the
+        // "Kingsland: shut down" task, or Claude on your word), and that is the one that says --ordered.
+        if (args.Contains("--host-stop"))
+        {
+            if (!args.Contains("--ordered"))
             {
-                var status = BackgroundHost.RequestAsync(command, settingsPath).GetAwaiter().GetResult();
-                Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(status));
-                return status is null ? 1 : 0;
+                Console.Error.WriteLine("Kingsland runs around the clock. Only a shutdown ordered in VS Code ends it: --host-stop --ordered.");
+                return 2;
             }
+            var status = BackgroundHost.ShutdownAsync(settingsPath).GetAwaiter().GetResult();
+            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(status));
+            return status is null ? 1 : 0;
+        }
+        var alwaysOn = Array.FindIndex(args, a => a == "--host-always-on");
+        if (alwaysOn >= 0)
+        {
+            var mode = alwaysOn + 1 < args.Length ? args[alwaysOn + 1] : "status";
+            try
+            {
+                if (mode == "on") AlwaysOn.Install();
+                else if (mode == "off") AlwaysOn.Remove();
+                var program = AlwaysOn.InstalledProgram();
+                Console.WriteLine(program is null ? "The 24/7 task is not in place."
+                    : $"The 24/7 task is in place: it starts {program} {AlwaysOn.Argument} at sign-in and every {AlwaysOn.Minutes} minutes.");
+                return 0;
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or TimeoutException or
+                System.ComponentModel.Win32Exception)
+            {
+                Console.WriteLine("The 24/7 task could not be changed: " + ex.Message);
+                return 1;
+            }
+        }
 #endif
         _quiet = args.Contains("--snapshot", StringComparer.OrdinalIgnoreCase);
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
@@ -78,13 +113,7 @@ internal static class Program
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
 
-        var editorSnapshot = Array.FindIndex(args, a => a == "--editor-snapshot");
-        if (editorSnapshot >= 0 && editorSnapshot + 1 < args.Length)
-        {
-            var settings = Settings.Load();
-            using var editor = new WorldEditorForm(Path.GetDirectoryName(settings.ServerPath)!, settings.GameDir);
-            editor.Snapshot(args[editorSnapshot + 1]); return 0;
-        }
+        // (--editor-snapshot went with the 2D editor window in 0.5.4: World Craft's own --snapshot draws the 3D editor.)
 
         var snapshot = Array.FindIndex(args, a => a.Equals("--snapshot", StringComparison.OrdinalIgnoreCase));
         if (snapshot >= 0 && snapshot + 1 < args.Length)

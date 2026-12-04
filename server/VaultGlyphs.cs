@@ -184,7 +184,9 @@ internal sealed class VaultGlyphs
         foreach (var vault in placed)
         {
             var entrance = vault.Entrance!;
-            var hoarders = population.Actors.Values.Where(a => a.Glyph == vault.Glyph).ToList();
+            // The route follows the recorded hoarders only: Kingsland's stand-ins (creatures restored as their kin, 0.4.59) carry and
+            // drop the glyph too, but would move a newcomers' vault such as Arwic's to a harder dungeon.
+            var hoarders = population.Actors.Values.Where(a => a.Glyph == vault.Glyph && !a.Generated).ToList();
             var level = hoarders.Count > 0 ? hoarders.OrderBy(a => a.Level).ElementAt(hoarders.Count / 2).Level : 1;
             var families = hoarders.SelectMany(a => a.Name.Split(' ')).Where(w => w.Length > 3).ToHashSet(StringComparer.OrdinalIgnoreCase);
             vault.Dungeon = entrance.Destination is { } recovered

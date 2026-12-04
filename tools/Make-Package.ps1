@@ -11,8 +11,13 @@ if ($DistDir -eq '') { $DistDir = Join-Path $project 'dist' }
 if ($OutputDir -eq '') { $OutputDir = Join-Path $project 'release' }
 $exe = Join-Path $DistDir 'MOD-AC2S.exe'
 if (-not (Test-Path $exe)) { throw "No built launcher in $DistDir. Run build.cmd first." }
-$parts = (Get-Item $exe).VersionInfo.FileVersion.Split('.')
-if ($parts.Count -ne 4) { throw "Unexpected launcher version '$((Get-Item $exe).VersionInfo.FileVersion)'." }
+$version = (Get-Item -LiteralPath $exe).VersionInfo.FileVersion
+$parts = $version.Split('.')
+if ($parts.Count -ne 4) { throw "Unexpected launcher version '$version'." }
+$server = Get-Item -LiteralPath (Join-Path $DistDir 'server\MODAC2.Server.exe')
+if ($server.VersionInfo.FileVersion -ne $version) {
+    throw "Launcher version $version and server version $($server.VersionInfo.FileVersion) must match."
+}
 $name = "MOD-AC2S-$($parts[0]).$($parts[1]).$($parts[2])-build$($parts[3])"
 $stage = Join-Path $OutputDir $name
 $zip = "$stage.zip"
@@ -20,29 +25,41 @@ if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 if (Test-Path $zip) { Remove-Item $zip -Force }
 New-Item -ItemType Directory -Path $stage | Out-Null
 
-# This PC's own files, never packaged: settings, saved characters, the online world's passwords, its admins (on another PC
-# they would make an account an admin there before anyone has set its password) and its bans.
-$personal = @('settings.json', 'characters.json', 'characters.json.tmp', 'accounts.json', 'admins.json', 'bans.json', 'accounts.json.lock', 'world-objectives.json', 'world-objectives.json.tmp', 'teleporters.json', 'teleporters.json.tmp')
-$root = (Resolve-Path $DistDir).Path.TrimEnd('\')
+# Copy only the shipped programs and content. The distribution tree is also the running host's working directory.
+$dependencies = 'AC2RE.Definitions.dll', 'AC2RE.Utils.dll', 'MODAC2.WorldCraft.dll', 'Serilog.dll'
+$programs = @{
+    '' = @('MOD-AC2S.exe', 'MOD-AC2S.dll', 'MOD-AC2S.deps.json', 'MOD-AC2S.runtimeconfig.json', 'MODAC2.WorldCraft.dll')
+    'server' = @('MODAC2.Server.exe', 'MODAC2.Server.dll', 'MODAC2.Server.deps.json', 'MODAC2.Server.runtimeconfig.json', 'AC2RE-LICENSE.txt', 'PYREALIUM-LICENSE.txt') + $dependencies
+    'server\content' = @('world.json', 'events.json', 'npc-life.json', 'dungeons.json', 'combat.json', 'glyphs.json', 'updates.json', 'pvp.json', 'couriers.json', 'incursions.json', 'consumables.json', 'creature-roles.json', 'shards.json', 'lifestones.json', 'holy-arms.json', 'removed-props.json', 'dungeon-restore.json', 'retail-restored.json', 'quest-places.json', 'wiki-quests.json', 'wiki-places.json', 'kingdoms.json', 'start-area.json')
+}
+if (Test-Path -LiteralPath (Join-Path $DistDir 'remaster\Remaster.exe') -PathType Leaf) {
+    $programs['remaster'] = @('Remaster.exe', 'Remaster.dll', 'Remaster.deps.json', 'Remaster.runtimeconfig.json', 'README.md', 'AC2RE-LICENSE.txt') + $dependencies
+}
+# MOD-AC2 World Craft (0.5.4), the 3D world editor the launcher opens.
+if (Test-Path -LiteralPath (Join-Path $DistDir 'worldcraft\MOD-AC2 World Craft.exe') -PathType Leaf) {
+    $programs['worldcraft'] = @('MOD-AC2 World Craft.exe', 'MOD-AC2 World Craft.dll', 'MOD-AC2 World Craft.deps.json', 'MOD-AC2 World Craft.runtimeconfig.json') + $dependencies
+}
+# An authored World Craft document is part of the world. Its runtime cache and backups stay on the host.
+if (Test-Path -LiteralPath (Join-Path $DistDir 'server\content\world-craft.json') -PathType Leaf) {
+    $programs['server\content'] += 'world-craft.json'
+}
 $copied = 0
-Get-ChildItem $root -Recurse -File | ForEach-Object {
-    $relative = $_.FullName.Substring($root.Length + 1)
-    $skip = $personal -contains $_.Name -or
-            $_.Name -like 'server.log*' -or $_.Name -like 'host.log*' -or $_.Extension -in @('.old', '.pdb', '.part', '.tmp') -or
-            $relative -match '(^|\\)backups(\\|$)' -or $relative -match '(^|\\)snapshots(\\|$)' -or
-            $relative -match '(^|\\)(editor-runtime|craft-backups)(\\|$)' -or
-            $relative -match '^player\\'  # MOD-AC2S Player has its own package (tools\Make-PlayerPackage.ps1)
-    if (-not $skip) {
-        $target = Join-Path $stage $relative
-        New-Item -ItemType Directory -Force -Path (Split-Path $target) | Out-Null
-        Copy-Item $_.FullName $target
-        $script:copied++
+foreach ($folder in $programs.Keys) {
+    $source = Join-Path $DistDir $folder
+    $target = Join-Path $stage $folder
+    New-Item -ItemType Directory -Force -Path $target | Out-Null
+    foreach ($file in $programs[$folder]) {
+        Copy-Item -LiteralPath (Join-Path $source $file) -Destination $target
+        $copied++
     }
 }
-foreach ($doc in 'PLAYER-GUIDE.md', 'README.md', 'DEVELOPMENT-CHECKLIST.md', 'WORLD-EDITOR.md', '1.0.00-CHECKLIST.md', 'FEATURE-CHECKLIST.md', 'ROADMAP-1.0.md', 'MAINTENANCE.md') {
+foreach ($doc in 'PLAYER-GUIDE.md', 'README.md', 'DEVELOPMENT-CHECKLIST.md', 'WORLD-EDITOR.md', '1.0.00-CHECKLIST.md', 'DUNGEON-CHECKLIST.md', 'FEATURE-CHECKLIST.md', 'ROADMAP-1.0.md', 'MAINTENANCE.md') {
     $source = Join-Path $project $doc
     if (Test-Path $source) { Copy-Item $source $stage; $copied++ }
 }
+# Networking grade 3: the firewall rules for players on the host's own network (MAINTENANCE.md, "Players on your own network").
+$lan = Join-Path $PSScriptRoot 'Allow-LanPlay.ps1'
+if (Test-Path $lan) { Copy-Item $lan $stage; $copied++ }
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip
 Write-Output "Packaged $copied files: $zip"
 Write-Output "PACKAGE=$zip"

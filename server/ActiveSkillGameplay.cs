@@ -7,9 +7,36 @@ internal sealed partial class GameServer
         mode is 0x41000010 or 0x41000015 ? (12u, 13u) : (7u, 8u);
 
     private static uint EffectDamage(IEnumerable<ActiveEffect> effects, uint damage) =>
-        (uint)Math.Max(1, SkillEffect.Modify(effects, 0x301F5, damage));
+        (uint)Math.Max(1, Math.Round(damage * SkillEffect.DamageFactor(effects)));
 
-    private float AttackInterval(SavedCharacter character) => (float)(1.5 / Math.Clamp(SkillEffect.Modify(character.Effects, 0x30129, 1), 0.1, 5));
+    /// <summary>Seconds between a character's blows: its main-hand weapon's pace (Weapons, 0.4.60), quicker or slower with
+    /// attack-speed effects.</summary>
+    private float AttackInterval(SavedCharacter character) =>
+        (float)(CraftWeaponSeconds(MainHand(character)) / Math.Clamp(SkillEffect.Modify(character.Effects, 0x30129, 1), 0.1, 5)
+                / (1 + CraftGearBonus(character, 0x40263) / 100)
+                * CharacterAttributes.PaceFactor(character.Attributes)); // Speed (0.4.69)
+
+    private static double CraftWeaponSeconds(SavedItem? weapon) => Weapons.Seconds(weapon) / (1 + (weapon?.ItemBonus(0x40259) ?? 0) / 100);
+
+    private static double CraftGearBonus(SavedCharacter who, uint stat) =>
+        Math.Min(60, who.Items.Where(i => i.Equipped != 0).Sum(i => i.ItemBonus(stat)));
+
+    private static double CraftWeaponDamage(SavedItem? weapon) => 1 + (weapon?.ItemBonus(0x40258) ?? 0) / 100;
+
+    /// <summary>
+    /// A weapon blow as it lands (0.4.60): from <paramref name="standard"/> (the character's standard blow in the game's own units,
+    /// after armour), the weapon's average blow on Kingsland's curve at the striker's level, and this blow a whole number of points
+    /// anywhere in its range (Weapons, 0.4.66: an average of 3 is 2-4). A Game Master's every attack does
+    /// <see cref="GameMasterRules.Blow"/> (your "GM should do 500 damage each attack").
+    /// </summary>
+    private static double WeaponBlow(SavedCharacter character, double standard, SavedItem? weapon) =>
+        character.GameMaster ? GameMasterRules.Blow
+            // Strength, Coordination or Intellect for the weapon's way of fighting (CharacterAttributes, 0.4.69).
+            : Weapons.Roll(weapon, standard * CharacterAttributes.BlowFactor(character.Attributes, weapon?.CombatMode ?? 0), character.Level)
+                * CraftWeaponDamage(weapon);
+
+    /// <summary>The weapon in the main hand, or null.</summary>
+    internal static SavedItem? MainHand(SavedCharacter character) => character.Items.FirstOrDefault(i => i.Equipped == 0x40);
 
     private bool HandleEffectsCommand(Connection client, string text)
     {

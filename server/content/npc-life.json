@@ -28,6 +28,14 @@
     "Coin for goods, goods for coin, {player}. Double-click me to see what I have.",
     "Ah, a customer. Take your time, {player}; double-click me to browse."
   ],
+  "shopQuotes": [
+    "Fine goods at fair prices. Look all you like, {player}.",
+    "Coin for goods, goods for coin. That is the oldest law in Dereth.",
+    "Buy what keeps you alive, {player}. Sell what weighs you down.",
+    "Every blade here has a story. Yours begins with a few pyreals.",
+    "Pay what is asked, and I will remember your face kindly.",
+    "Steel does not ask who swings it, {player}. Neither do I."
+  ],
   "giverGreetings": [
     "{player}! I could use a capable hand. Double-click me if you are willing.",
     "You look like someone who can handle trouble, {player}. I have work for you.",
@@ -45,18 +53,83 @@
     "Talk to the traders if you need a better blade. Gold buys what courage cannot.",
     "The teaching stones still speak, if you have the patience to listen."
   ],
-  "prices": { "weapon": 40, "wearable": 30, "jewelry": 60 },
+  "prices": {
+    "weapon": 40,
+    "wearable": 30,
+    "jewelry": 60
+  },
   "shops": [
-    { "vendor": "Human Weapon Vendor", "stock": [ "weapons:Human" ] },
-    { "vendor": "Lugian Weapon Vendor", "stock": [ "weapons:Lugian" ] },
-    { "vendor": "Tumerok Weapon Vendor", "stock": [ "weapons:Tumerok" ] },
-    { "vendor": "Empyrean Weapon Vendor", "stock": [ "weapons:all" ] },
-    { "vendor": "Sabine the Trader", "stock": [ "wearables:Human" ] },
-    { "vendor": "Harald the Trader", "stock": [ "wearables:Human", "jewelry" ] },
-    { "vendor": "Furs Turfna", "stock": [ "wearables:Tumerok" ] },
-    { "vendor": "Morl", "stock": [ "wearables:Lugian" ] },
-    { "vendor": "Ivriya", "stock": [ "jewelry" ] },
-    { "vendor": "Brisin", "stock": [ "wearables:all" ] },
-    { "vendor": "Song Pyun Vendor", "stock": [ "weapons:all", "jewelry" ] }
+    {
+      "vendor": "Human Weapon Vendor",
+      "stock": [
+        "weapons:Human"
+      ]
+    },
+    {
+      "vendor": "Lugian Weapon Vendor",
+      "stock": [
+        "weapons:Lugian"
+      ]
+    },
+    {
+      "vendor": "Tumerok Weapon Vendor",
+      "stock": [
+        "weapons:Tumerok"
+      ]
+    },
+    {
+      "vendor": "Empyrean Weapon Vendor",
+      "stock": [
+        "weapons:all"
+      ]
+    },
+    {
+      "vendor": "Sabine the Trader",
+      "stock": [
+        "wearables:Human",
+        "tools"
+      ]
+    },
+    {
+      "vendor": "Harald the Trader",
+      "stock": [
+        "wearables:Human",
+        "jewelry",
+        "tools"
+      ]
+    },
+    {
+      "vendor": "Furs Turfna",
+      "stock": [
+        "wearables:Tumerok"
+      ]
+    },
+    {
+      "vendor": "Morl",
+      "stock": [
+        "wearables:Lugian"
+      ]
+    },
+    {
+      "vendor": "Ivriya",
+      "stock": [
+        "jewelry"
+      ]
+    },
+    {
+      "vendor": "Brisin",
+      "stock": [
+        "wearables:all",
+        "tools"
+      ]
+    },
+    {
+      "vendor": "Song Pyun Vendor",
+      "stock": [
+        "weapons:all",
+        "jewelry",
+        "tools"
+      ]
+    }
   ]
 }

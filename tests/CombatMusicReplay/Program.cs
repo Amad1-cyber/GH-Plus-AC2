@@ -90,5 +90,6 @@ finally
     Console.WriteLine($"Combat/music evidence: {scratch}");
 }
 Check(stderr.Result.Length == 0 && !stdout.Result.Contains("WARNING") && !stdout.Result.Contains("Error while serving"), "combat and music produce no server warnings or errors");
+Check(ReplayClient.CrashRisks.Count == 0, "nothing the 2002 game would crash on was sent" + string.Concat(ReplayClient.CrashRisks.Distinct().Select(r => $"; {r}")));
 Console.WriteLine(failures == 0 ? "ALL COMBAT/MUSIC CHECKS PASSED" : $"{failures} FAILED");
 return failures == 0 ? 0 : 1;

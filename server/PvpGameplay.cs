@@ -1,3 +1,5 @@
+using MODAC2.WorldCraft;
+
 namespace MODAC2.Server;
 
 /// <summary>
@@ -26,7 +28,9 @@ internal sealed partial class GameServer
         if (foeClient?.Playing is not { } foe || !client.Visible.Contains(foe.Id)) return false;
         if (foe.Health == 0) { client.Attacking = false; client.Send(Script2002.Chat($"{foe.Name} is already down.")); return true; }
         var a = Position(character); var d = Position(foe);
-        if (Pvp.WhyNot((character.Name, character.Kingdom, a.Cell, a.X, a.Y), (foe.Name, foe.Kingdom, d.Cell, d.X, d.Y)) is { } why)
+        var safe = CraftRegionAt(a, CraftRegionKind.Safe) ?? CraftRegionAt(d, CraftRegionKind.Safe);
+        if (Pvp.WhyNot((character.Name, character.Kingdom, a.Cell, a.X, a.Y), (foe.Name, foe.Kingdom, d.Cell, d.X, d.Y),
+            safe?.Name, CraftRegionAt(a, CraftRegionKind.Conflict) is not null, CraftRegionAt(d, CraftRegionKind.Conflict) is not null) is { } why)
         { client.Attacking = false; client.Send(Script2002.Chat(why)); return true; }
         var mode = WeaponMode(character);
         var behavior = skill != 0 && _world?.Population.Skills.TryGetValue(skill, out var active) == true && active.Behavior != 0 ? active.Behavior : BasicBehavior(mode);
@@ -44,8 +48,21 @@ internal sealed partial class GameServer
         var ratings = CombatRatings(mode);
         var hits = CombatRules.PlayerHitsPlayer(character, foe, ratings.Attack, ratings.Defense);
         var critical = hits && RollCritical(false);
+        // A blow that lands is worked out before it is shown, so the attack's story can carry its number (0.4.67, see
+        // CombatPresentation.WriteHooks): the game tells it in its own line and floats it once.
+        uint damage = 0;
+        if (hits)
+        {
+            var normal = EffectDamage(character.Effects, BalancedPlayerDamage((uint)(8 + character.Level * 2 + (skill == 0 ? 0 : character.Skills.GetValueOrDefault(skill) * 3)) + CraftWeaponBonus(character)));
+            var full = critical ? CriticalHits.Damage(normal) : normal;
+            // After armour, on Kingsland's curve at the striker's level, in whole points (KingslandScale).
+            var dealt = WeaponBlow(character, ArmourRule.Reduce(full, ArmourOf(foe)), MainHand(character));
+            damage = KingslandScale.Points(foe.Health, dealt);
+        }
+        var carried = spell is not null && damage > 0 && CarriesHealth(spell);
         if (spell is not null)
-            BroadcastPlayer(client, SpellStory(character.Id, character.Instance, ++client.BehaviorStamp, behavior, foe.Id, spell, SpellResult(hits, critical), MainWeaponId(character)));
+            BroadcastPlayer(client, SpellStory(character.Id, character.Instance, ++client.BehaviorStamp, behavior, foe.Id, spell, SpellResult(hits, critical), MainWeaponId(character),
+                carried ? -KingslandScale.Floating(damage) : 0));
         if (!hits)
         {
             client.Send(Script2002.Chat($"Your attack misses {foe.Name}.", 2));
@@ -53,15 +70,12 @@ internal sealed partial class GameServer
         }
         else
         {
-            var normal = EffectDamage(character.Effects, BalancedPlayerDamage((uint)(8 + character.Level * 2 + (skill == 0 ? 0 : character.Skills.GetValueOrDefault(skill) * 3)) + CraftWeaponBonus(character)));
-            var full = critical ? CriticalHits.Damage(normal) : normal;
-            var blow = Math.Min(foe.Health, ArmourRule.Reduce(full, ArmourOf(foe)));
-            foe.Health -= blow;
-            ShowPlayerDamage(foeClient, character.Id, -(int)blow);
+            foe.Health -= damage;
+            if (!carried) ShowPlayerDamage(foeClient, character.Id, -KingslandScale.Floating(damage));
             Script2002.SendVitals(foeClient, foe);
             client.Send(Script2002.Selection(foe.Id, foe.Health, foe.HealthCap, foe.Vigor, foe.VigorCap));
-            client.Send(Script2002.Chat($"{(critical ? "Critical hit! " : "")}You hit {foe.Name} for {blow} damage.", 2));
-            foeClient.Send(Script2002.Chat($"{character.Name} {(critical ? "critically hits" : "hits")} you for {blow} damage.", 2));
+            client.Send(Script2002.Chat($"{(critical ? "Critical hit! " : "")}You hit {foe.Name} for {KingslandScale.Shown(damage)} damage.", 2));
+            foeClient.Send(Script2002.Chat($"{character.Name} {(critical ? "critically hits" : "hits")} you for {KingslandScale.Shown(damage)} damage.", 2));
             _positionsChanged = true;
         }
         if (skill == 0) StrikeOffhandPlayer(client, character, foeClient, healthFloor: 0);
@@ -71,7 +85,11 @@ internal sealed partial class GameServer
         client.Send(Script2002.Chat($"You have slain {foe.Name}.", 8));
         var zone = Pvp.ConflictAt(d.Cell, d.X, d.Y);
         if (zone is not null && character.Kingdom.Length > 0 && foe.Kingdom.Length > 0)
+        {
             AnnounceToAll($"[Kingsland] {character.Name} of the {character.Kingdom} has slain {foe.Name} of the {foe.Kingdom} in {zone.Name}.");
+            if (!character.Kingdom.Equals(foe.Kingdom, StringComparison.OrdinalIgnoreCase))
+            { AwardKingdomPoints(client, character, KingdomContent.KingdomKill, $"{foe.Name} of the {foe.Kingdom} slain"); _characters.Save(); }
+        }
         Log.Info($"PvP: {character.Name} slew {foe.Name}{(zone is null ? "" : $" in {zone.Name}")}.");
         return true;
     }
@@ -84,7 +102,8 @@ internal sealed partial class GameServer
         foreach (var zone in Pvp.ConflictZones.Where(z => z.Contested))
         {
             if (!_territories.TryGetValue(zone.Name, out var territory)) _territories[zone.Name] = territory = new Territory();
-            var inside = _clients.Values.Where(c => c.SceneReady && c.Playing is { Health: > 0 } p && Position(p) is var at && Pvp.ConflictAt(at.Cell, at.X, at.Y) == zone).ToList();
+            // Only those of the shrines' level (none since 1 December 2026: KingdomContent.ShrineLevel 0) and more take or hold a territory (KingdomGameplay.cs).
+            var inside = _clients.Values.Where(c => c.SceneReady && c.Playing is { Health: > 0 } p && p.Level >= ShrineLevel && Position(p) is var at && Pvp.ConflictAt(at.Cell, at.X, at.Y) == zone).ToList();
             var kingdoms = inside.Select(c => c.Playing!.Kingdom).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             // Held alone: one kingdom's members there, and nobody else (nobody of another kingdom, nobody unpledged).
             var alone = kingdoms.Count == 1 && kingdoms[0].Length > 0 ? kingdoms[0] : "";
@@ -101,13 +120,15 @@ internal sealed partial class GameServer
             territory.Holder = alone; territory.Claimant = "";
             AnnounceToAll($"[Kingsland] The {alone} has taken {zone.Name}{(before.Length > 0 ? $" from the {before}" : "")}!");
             Log.Info($"Territory: the {alone} took {zone.Name}{(before.Length > 0 ? $" from the {before}" : "")}.");
+            SaveTerritories(); RedressFort(zone.Name, alone); // kept across restarts; its fort's stone is the new holder's (KingdomGameplay.cs)
             foreach (var member in _clients.Values.Where(c => c.SceneReady && c.Playing is { } p && p.Kingdom.Equals(alone, StringComparison.OrdinalIgnoreCase)))
             {
                 var p = member.Playing!;
                 var span = PlayerProgression.ForNumber(p.Level + 1).Experience - PlayerProgression.ForNumber(p.Level).Experience;
                 var reward = (uint)Math.Clamp((decimal)span * (decimal)Pvp.ClaimRewardPercent / 100m, 1, 1_000_000);
-                AwardExperience(member, p, reward);
-                member.Send(Script2002.Chat($"Your kingdom holds {zone.Name}: you gain {reward} experience.", 8));
+                AwardKingdomPoints(member, p, KingdomContent.Claim, $"your kingdom took {zone.Name}");
+                var gained = AwardExperience(member, p, reward); // what was given, worn items' bonus included
+                member.Send(Script2002.Chat($"Your kingdom holds {zone.Name}: you gain {gained} experience.", 8));
             }
         }
     }
@@ -136,8 +157,10 @@ internal sealed partial class GameServer
             client.Send(Script2002.Chat($"Fights between players: {rule}. Safe zones: {string.Join(", ", Pvp.SafeZones.Select(z => $"{z.Name} ({z.Metres:0} m)"))}. " +
                                         $"Conflict zones: {(Pvp.ConflictZones.Count == 0 ? "none" : string.Join("; ", Pvp.ConflictZones.Select(Where)))}. " +
                                         "A death at another player's hands costs no vitae.", 8));
-            var here = Pvp.SafeAt(at.Cell, at.X, at.Y) is { } safe ? $"You are in the safe zone of {safe.Name}."
-                : Pvp.ConflictAt(at.Cell, at.X, at.Y) is { } conflict ? $"You are in {conflict.Name}: a conflict zone." : "";
+            var safeName = CraftRegionAt(at, CraftRegionKind.Safe)?.Name ?? Pvp.SafeAt(at.Cell, at.X, at.Y)?.Name;
+            var conflictName = CraftRegionAt(at, CraftRegionKind.Conflict)?.Name ?? Pvp.ConflictAt(at.Cell, at.X, at.Y)?.Name;
+            var here = safeName is not null ? $"You are in the safe zone of {safeName}."
+                : conflictName is not null ? $"You are in {conflictName}: a conflict zone." : "";
             if (here.Length > 0) client.Send(Script2002.Chat(here, 8));
             return true;
         }

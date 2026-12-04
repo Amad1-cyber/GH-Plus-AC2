@@ -1,5 +1,6 @@
 param(
-    [Parameter(Mandatory)][string]$OutputDir   # where to build the launcher for this check
+    [Parameter(Mandatory)][string]$OutputDir,
+    [string]$CandidateDirectory = ''
 )
 # The launcher must carry its name and build count, and its window must draw at any size without error
 # (a window squeezed too short once crashed the painting code). Pictures are drawn off-screen with --snapshot.
@@ -8,16 +9,28 @@ $project = Split-Path -Parent $PSScriptRoot
 $failed = 0
 function Check([bool]$ok, [string]$what) { if ($ok) { Write-Output "PASS  $what" } else { Write-Output "FAIL  $what"; $script:failed++ } }
 
-& dotnet build (Join-Path $project 'src\MODAC2.csproj') -c Release -o $OutputDir --nologo -v quiet
-if ($LASTEXITCODE -ne 0) { throw 'Launcher build failed.' }
+$OutputDir = [IO.Path]::GetFullPath($OutputDir)
+if ($CandidateDirectory) {
+    $programDir = (Resolve-Path -LiteralPath $CandidateDirectory).Path
+    $server = Get-Item -LiteralPath (Join-Path $programDir 'server\MODAC2.Server.exe')
+    $expectedVersion = $server.VersionInfo.FileVersion
+} else {
+    & dotnet build (Join-Path $project 'src\MODAC2.csproj') -c Release -o $OutputDir --nologo -v quiet
+    if ($LASTEXITCODE -ne 0) { throw 'Launcher build failed.' }
+    $programDir = $OutputDir
+}
 
-$exe = Join-Path $OutputDir 'MOD-AC2S.exe'
+$exe = Join-Path $programDir 'MOD-AC2S.exe'
 Check (Test-Path $exe) 'the launcher program is MOD-AC2S.exe'
 $info = (Get-Item $exe).VersionInfo
 Check ($info.ProductName -eq 'MOD-AC2S') "the product name is MOD-AC2S ('$($info.ProductName)')"
-$build = (Get-Content (Join-Path $project 'build.number')).Trim()
-Check ($info.FileVersion -match "^\d+\.\d+\.\d+\.$build$") "the file version carries the build count $build ($($info.FileVersion))"
-Check (-not (Test-Path (Join-Path $OutputDir 'MODAC2.exe'))) 'no leftover MODAC2.exe beside it'
+if ($CandidateDirectory) {
+    Check ($info.FileVersion -eq $expectedVersion) "the launcher and candidate server carry the same version and build ($expectedVersion)"
+} else {
+    $build = (Get-Content (Join-Path $project 'build.number')).Trim()
+    Check ($info.FileVersion -match "^\d+\.\d+\.\d+\.$build$") "the file version carries the build count $build ($($info.FileVersion))"
+}
+Check (-not (Test-Path (Join-Path $programDir 'MODAC2.exe'))) 'no leftover MODAC2.exe beside it'
 
 $pictures = Join-Path $OutputDir 'snapshots'
 New-Item -ItemType Directory -Force $pictures | Out-Null
@@ -78,7 +91,7 @@ try {
     Remove-Item Env:MOD_AC2S_DESKTOP -ErrorAction SilentlyContinue
 }
 
-& dotnet run --project (Join-Path $PSScriptRoot 'LauncherLogTests\LauncherLogTests.csproj') -c Release
+& dotnet run --project (Join-Path $PSScriptRoot 'LauncherLogTests\LauncherLogTests.csproj') -c Release "-p:BuildNumber=$($parts[3])"
 if ($LASTEXITCODE -ne 0) { throw 'Launcher Activity timestamp checks failed.' }
 if ($failed -gt 0) { throw "$failed launcher check(s) failed." }
 Write-Output 'ALL PASSED'

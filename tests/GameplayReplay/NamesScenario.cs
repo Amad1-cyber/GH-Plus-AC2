@@ -33,10 +33,16 @@ internal static class NamesScenario
         client.SceneRenderingComplete();
         client.Collect(1.5);
         var entry = client.Drain();
+        // Kingsland's own items (the Beginner's Manual in every starting pack, glyphs, quest items) are drawn as the Runic Talisman
+        // and always carry their literal names (InventoryGameplay.HydrateItems); only the 2002 game's items have native names.
+        const uint KingslandsOwn = 0x470010D4;
         var items = entry.Where(p => p.Length >= 48 && BitConverter.ToUInt32(p, 0) == Wire.CreateObject &&
-                                     BitConverter.ToUInt64(p, 4) >> 48 == 0x8180).Select(Wire.ItemName).ToList();
-        Check(items.Count > 0 && items.All(n => n.literalValue is null && n.tableDid.id != 0 && n.variables.Count > 0),
-            $"its items are sent with their native names ({items.Count} item(s))");
+                                     BitConverter.ToUInt64(p, 4) >> 48 == 0x8180 && Wire.ItemWeenie(p).Entity != KingslandsOwn)
+            .Select(Wire.ItemName).ToList();
+        var literal = items.Where(n => n.literalValue is not null || n.tableDid.id == 0 || n.variables.Count == 0)
+            .Select(n => n.literalValue is { } text ? $"'{text}'" : $"table {n.tableDid.id:X8} with {n.variables.Count} variable(s)").ToList();
+        Check(items.Count > 0 && literal.Count == 0,
+            $"its items are sent with their native names ({items.Count} item(s){(literal.Count > 0 ? "; not native: " + string.Join(", ", literal) : "")})");
 
         client.LeaveWorld();
         Check(client.WaitFor(() => client.Has(0x10027), 3), "leaving the world is confirmed");

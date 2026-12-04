@@ -41,6 +41,15 @@ internal sealed class TerrainGround
 
     internal void Freeze() => _frozen = true;
 
+    /// <summary>The world's lowest height: land there is water (World Craft draws it so).</summary>
+    internal float SeaLevel => _heights.Min();
+
+    /// <summary>Whether a landblock's landscape is known (read at start-up, or since by <see cref="Add"/>).</summary>
+    internal bool Has(uint landblock) => _blocks.ContainsKey((landblock << 16) | 0xFFFF);
+
+    /// <summary>A landblock's landscape record read after start-up (the map teleport, 0.4.55); used even after Freeze.</summary>
+    internal void Add(uint landblock, byte[] bytes) => _blocks[(landblock << 16) | 0xFFFF] = bytes;
+
     private static uint Word(byte[] bytes, int at) => BitConverter.ToUInt32(bytes, at);
 
     internal static float? Sample(byte[] bytes, uint block, float[] heights, uint mask, float px, float py)

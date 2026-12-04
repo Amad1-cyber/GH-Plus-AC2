@@ -1,3 +1,4 @@
+using L = MODAC2.UI.ControllerLayout;
 using MODAC2;
 using MODAC2.Online;
 
@@ -256,6 +257,91 @@ Check(TunnelLink.FindQuickTunnelUrl("visit https://example.com/trycloudflare.com
           MODAC2.Server.ArmourRule.Reduce(1, 50) == 1 && MODAC2.Server.ArmourRule.Reduce(0, 50) == 0,
         "a blow does damage x 100 / (100 + armour), rounded down, never less than 1 (and nothing stays nothing)");
     Check(MODAC2.Server.ArmourRule.Percent(5) == 95 && MODAC2.Server.ArmourRule.Percent(0) == 100, "the share that gets through, for the examine panel");
+    // Remastery Grade 4's nature distances (0.4.59, ui/GamePreferences.cs): the game's own options raised in place to High,
+    // a missing one added to [Graphics], nothing else touched, never lowered; on a Grade 4 copy only.
+    {
+        var raised = new List<string>();
+        var options = "[General]\r\nRunConfigTool=1\r\n[Graphics]\r\nSceneryDrawDistance=High\r\nLandscapeFrillDistance=Low\r\nTextureDetail=VeryHigh\r\n[Sound]\r\nAmbientVolume=1.000000\r\nNumPlayingSounds=32.000000\r\n";
+        var after = MODAC2.UI.GamePreferences.Raise(options, raised);
+        Check(after.Contains("LandscapeFrillDistance=High\r\n") && after.Contains("LandscapeDrawDistance=High\r\n") && after.Contains("SceneryDrawDistance=High\r\n") &&
+              after.Contains("TextureDetail=VeryHigh\r\n") && after.Contains("AmbientVolume=1.000000\r\n") && after.Contains("NumPlayingSounds=64.000000\r\n") &&
+              raised.Count == 3 && MODAC2.UI.GamePreferences.Raise(after, new List<string>()) == after,
+            $"Grade 4 raises the grass and flowers' distance from Low to High, adds the landscape's and gives the ambience room (64 sounds), nothing else touched ({string.Join("; ", raised)})");
+        var folder = Path.Combine(Path.GetTempPath(), "modac2-prefs-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var file = Path.Combine(folder, "Preferences.ini");
+            File.WriteAllText(file, options);
+            var classic = MODAC2.UI.GamePreferences.RaiseNatureDistances(folder, file);
+            File.WriteAllText(Path.Combine(folder, "remaster-grade1.json"), "{\"grade\":4}");
+            var grade4 = MODAC2.UI.GamePreferences.RaiseNatureDistances(folder, file);
+            Check(classic.Count == 0 && grade4.Count == 3 && File.ReadAllText(file).Contains("LandscapeFrillDistance=High") &&
+                  File.ReadAllText(file + ".before-remastery") == options,
+                "only a Grade 4 copy raises them, and the options as they were are kept beside them once");
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+    // Remastery Grade 6 (1 December 2026, ui/GamePreferences.cs): the game's own Anisotropic Filtering and Cloud Shadows checkboxes
+    // switched on at Play, only from Grade 6 on, only ever raised, a missing one added to [Graphics], a second pass a no-op.
+    {
+        var options = "[Graphics]\r\nLandscapeFrillDistance=High\r\nSceneryDrawDistance=High\r\nLandscapeDrawDistance=High\r\nLandscapeCloudShadows=0\r\nAnisotropicFiltering=0\r\nTrilinearFiltering=1\r\n[Sound]\r\nNumPlayingSounds=64.000000\r\n";
+        var raised = new List<string>();
+        var grade6 = MODAC2.UI.GamePreferences.Raise(options, raised, 6);
+        var grade5 = MODAC2.UI.GamePreferences.Raise(options, new List<string>(), 5);
+        var already = MODAC2.UI.GamePreferences.Raise(options.Replace("AnisotropicFiltering=0", "AnisotropicFiltering=1"), new List<string>(), 6);
+        var missing = MODAC2.UI.GamePreferences.Raise("[Graphics]\r\nSceneryDrawDistance=High\r\nLandscapeFrillDistance=High\r\nLandscapeDrawDistance=High\r\n[Sound]\r\n", new List<string>(), 6);
+        Check(grade6.Contains("AnisotropicFiltering=1\r\n") && grade6.Contains("LandscapeCloudShadows=1\r\n") && grade6.Contains("TrilinearFiltering=1\r\n") &&
+              raised.Count == 2 && MODAC2.UI.GamePreferences.Raise(grade6, new List<string>(), 6) == grade6,
+            $"Grade 6 switches the anisotropic filtering and the cloud shadows on, nothing else touched, a second pass changes nothing ({string.Join("; ", raised)})");
+        Check(grade5 == options && already.Contains("AnisotropicFiltering=1\r\n") && already.Contains("LandscapeCloudShadows=1\r\n"),
+            "a Grade 5 copy leaves them as they are; one already on stays on");
+        Check(missing.IndexOf("AnisotropicFiltering=1\r\n") is > 0 and var at1 && missing.IndexOf("LandscapeCloudShadows=1\r\n") is > 0 and var at2 &&
+              at1 < missing.IndexOf("[Sound]") && at2 < missing.IndexOf("[Sound]") && missing.StartsWith("[Graphics]\r\n"),
+            "an option missing from the file is added to [Graphics]");
+        var folder = Path.Combine(Path.GetTempPath(), "modac2-prefs6-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var file = Path.Combine(folder, "Preferences.ini");
+            File.WriteAllText(file, options);
+            File.WriteAllText(Path.Combine(folder, "remaster-grade1.json"), "{\"grade\":5}");
+            var five = MODAC2.UI.GamePreferences.RaiseNatureDistances(folder, file);
+            File.WriteAllText(Path.Combine(folder, "remaster-grade1.json"), "{\"grade\":6}");
+            var six = MODAC2.UI.GamePreferences.RaiseNatureDistances(folder, file);
+            Check(five.Count == 0 && six.Count == 2 && File.ReadAllText(file).Contains("AnisotropicFiltering=1") && File.ReadAllText(file + ".before-remastery") == options,
+                "only a Grade 6 copy switches them on, and the options as they were are kept beside them once");
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+    // The game's Configuration window is switched off at Play (2 December 2026): RunConfigTool=1 becomes 0, the file as it was kept once, nothing else touched.
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "modac2-config-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(folder);
+        try
+        {
+            var file = Path.Combine(folder, "Preferences.ini");
+            var options = "[General]\r\nRunConfigTool=1\r\n[Graphics]\r\nTextureDetail=VeryHigh\r\nRunConfigTool=1x\r\n";
+            File.WriteAllText(file, options);
+            var first = MODAC2.UI.GamePreferences.SkipConfigurationWindow(file);
+            var changed = File.ReadAllText(file);
+            var second = MODAC2.UI.GamePreferences.SkipConfigurationWindow(file);
+            Check(first && !second && changed == options.Replace("[General]\r\nRunConfigTool=1\r\n", "[General]\r\nRunConfigTool=0\r\n") && File.ReadAllText(file + ".before-no-configuration") == options,
+                "the game's Configuration window is switched off once (RunConfigTool=0, line ends and every other line kept, the file as it was beside it)");
+            Check(!MODAC2.UI.GamePreferences.SkipConfigurationWindow(Path.Combine(folder, "none.ini")), "and a game that has never run (no options file yet) is left to make its own");
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+    // The Beginner's Manual teaches gathering and crafting (1 December 2026, your "the GUI must be updated with all crafting starter
+    // knowledge"), and its rows still fit the Examine panel (at most 12 rows of 480 characters, the subtitle one of them).
+    {
+        var rows = MODAC2.UI.BeginnersManualText.SectionRows().ToList();
+        Check(rows.Count + 1 <= 12 && rows.All(r => r.Length <= 480), $"the manual's {rows.Count} section rows (longest {rows.Max(r => r.Length)} characters) fit the Examine panel");
+        Check(rows.Any(r => r.StartsWith("Gathering: ") && r.Contains("@materials") && r.Contains("@chop")) &&
+              rows.Any(r => r.StartsWith("Crafting: ") && r.Contains("@craft ID")) && rows.Any(r => r.Contains("Crafting Hall") && r.Contains("Arwic")) &&
+              rows.First().StartsWith("Moving: "),
+            "the manual teaches gathering and crafting (materials, recipes, forges, vocations) and where Arwic's Crafting Hall stands, its first rows still the keys");
+        Check(rows.Any(r => r.StartsWith("Around you") && r.Contains("Torch") && r.Contains("@torch")), "and that dungeons are dark, with the Torch every character carries (@torch gives another)");
+    }
     Check(shipped.ShieldOf("Fortress Shield") == 12 && shipped.ShieldOf("Hide Buckler") == 4 && shipped.ShieldOf("Kite Shield") == 8 &&
           shipped.ShieldOf("Targe") == 5 && shipped.ShieldOf("Rusty Sword") is null && shipped.ShieldOf("Shadow Totem") is null,
         "a shield's armour comes from the shield table (the 2002 Fortress Shield, Hide Buckler, Kite Shield, Targe); other items are not shields");
@@ -299,6 +385,23 @@ Check(TunnelLink.FindQuickTunnelUrl("visit https://example.com/trycloudflare.com
         Check(store.Reset("Friend", DateTimeOffset.Now) && store.Find("friend") is { HasPassword: false, Allowed: true },
             "the host's password reset removes it and lets the next player choose one");
         Check(!store.Claim("Closed", salt, Fast, stored, e => e is { Allowed: true }, DateTimeOffset.Now), "an account the rules do not open cannot be claimed");
+
+        // Account grade 3: a player changes its own password. The change is made only against the key the player proved it knew.
+        var newSalt = Enumerable.Range(100, 16).Select(i => (byte)i).ToArray();
+        var newKey = MODAC2.Server.AccountPasswords.StoredKeyOf(MODAC2.Server.AccountPasswords.ClientKey("new horse", newSalt, Fast));
+        Check(!store.Replace("Friend", stored, newSalt, Fast, newKey, DateTimeOffset.Now), "an account that has no password (after the reset) has none to change");
+        Check(store.Claim("Friend", salt, Fast, stored, e => e is { Allowed: true }, DateTimeOffset.Now), "the reset account takes a password again");
+        Check(!store.Replace("Friend", newKey, newSalt, Fast, newKey, DateTimeOffset.Now) && store.Find("friend")!.StoredKey == Convert.ToBase64String(stored),
+            "a change against a key that is not the account's is refused and changes nothing");
+        Check(store.Replace("FRIEND", stored, newSalt, Fast, newKey, DateTimeOffset.Now) &&
+              store.Find("friend") is { HasPassword: true } changed && changed.StoredKey == Convert.ToBase64String(newKey) && changed.Salt == Convert.ToBase64String(newSalt),
+            "the password is replaced (its salt and stored key) when the proven key is still the account's (names without case)");
+        Check(MODAC2.Server.AccountPasswords.Verify(newKey, "friend", nonce, MODAC2.Server.AccountPasswords.Proof("new horse", newSalt, Fast, "friend", nonce)) &&
+              !MODAC2.Server.AccountPasswords.Verify(newKey, "friend", nonce, MODAC2.Server.AccountPasswords.Proof("correct horse", salt, Fast, "friend", nonce)),
+            "afterwards the new password proves itself and the old one does not");
+        Check(!store.Replace("Friend", stored, newSalt, Fast, newKey, DateTimeOffset.Now), "a second change on the old proof (a race, a replay) is refused");
+        Check(!File.ReadAllText(store.FilePath).Contains("new horse") && !File.ReadAllText(store.FilePath).Contains("correct horse"), "the file still holds no password");
+
         File.WriteAllText(store.FilePath, "{ damaged");
         var failedClosed = false;
         try { store.Find("friend"); } catch (InvalidDataException) { failedClosed = true; }
@@ -521,6 +624,146 @@ Check(MODAC2.Server.AdminRule.MayActAsHost(true, System.Net.IPAddress.Loopback) 
     for (var i = 0; i < MODAC2.Server.AddressGuard.MaxAddresses + 500; i++) many.Failed($"10.0.{i / 256}.{i % 256}", t0.AddSeconds(i));
     Check(many.Count <= MODAC2.Server.AddressGuard.MaxAddresses && many.Count > 0,
         $"memory stays bounded: of {MODAC2.Server.AddressGuard.MaxAddresses + 500} addresses, {many.Count} are remembered");
+}
+
+// 0.4.67 (your "add to the MODAC2 GUI launcher, what accounts have been used in the past, dialog, pick which one to use, with saved
+// password or unsaved passwords + saved usernames"): the launcher's account list keeps names only, most recent first, one entry
+// a name whatever its case; a password is kept sealed for this Windows user in its own file, never in the list.
+{
+    var folder = Path.Combine(Path.GetTempPath(), "modac2-accounts-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(folder);
+    try
+    {
+        var listPath = Path.Combine(folder, "accounts.json"); var signInPath = Path.Combine(folder, "play-signin.json");
+        var book = new MODAC2.AccountBook.Book();
+        MODAC2.AccountBook.Of(book, "Akesto").LastUsed = DateTimeOffset.Now.AddDays(-2);
+        MODAC2.AccountBook.Of(book, "second.player").LastUsed = DateTimeOffset.Now;
+        MODAC2.AccountBook.Of(book, "AKESTO").RememberPassword = false; // the same account, whatever its case
+        book.Accounts.Add(new MODAC2.AccountBook.Entry { Name = "no spaces allowed" });
+        MODAC2.AccountBook.Save(listPath, book);
+        var read = MODAC2.AccountBook.Load(listPath);
+        Check(read.Accounts.Select(a => a.Name).SequenceEqual(["second.player", "Akesto"]) && !read.Accounts.Single(a => a.Name == "Akesto").RememberPassword &&
+              read.Accounts.Single(a => a.Name == "second.player").RememberPassword && read.AskAtPlay,
+            $"the account list reads back most recent first, one entry per name, an unusable name left out, each with its remember choice ({string.Join(", ", read.Accounts.Select(a => a.Name))})");
+        Check(MODAC2.AccountBook.Load(Path.Combine(folder, "missing.json")).Accounts.Count == 0 && MODAC2.AccountBook.IsName("a-b.c_1") && !MODAC2.AccountBook.IsName("two words"),
+            "no list yet is an empty one; account names are 1-32 letters, digits, dot, dash or underscore");
+        MODAC2.HostSignIn.Save(signInPath, "second.player", "secret-words");
+        var sealedText = File.ReadAllText(signInPath);
+        Check(MODAC2.HostSignIn.Load(signInPath, "SECOND.PLAYER") == "secret-words" && !sealedText.Contains("secret-words") && !File.ReadAllText(listPath).Contains("secret-words"),
+            "a remembered password comes back for its account (any case), sealed in its own file and never in the account list");
+        MODAC2.HostSignIn.Forget(signInPath, "second.player");
+        Check(MODAC2.HostSignIn.Load(signInPath, "second.player") is null, "a forgotten password is gone");
+    }
+    finally { Directory.Delete(folder, true); }
+}
+
+// ---- a new character's start (0.4.69, StartingRoll): health and vigor 5 to 20, 20 to 100 experience, retail starter weapons ----
+{
+    var dice = new Random(4067);
+    var starts = Enumerable.Range(0, 3000).Select(_ => MODAC2.Server.StartingRoll.Roll(dice, human: true)).ToList();
+    Check(starts.All(s => s.Health is >= 5 and <= 20) && starts.Min(s => s.Health) == 5 && starts.Max(s => s.Health) == 20,
+        $"a new character's maximum health is 5 to 20, every value reached in 3,000 rolls ({starts.Min(s => s.Health)}-{starts.Max(s => s.Health)})");
+    Check(starts.All(s => s.Vigor is >= 5 and <= 20) && starts.Min(s => s.Vigor) == 5 && starts.Max(s => s.Vigor) == 20,
+        $"and its vigor 5 to 20 ({starts.Min(s => s.Vigor)}-{starts.Max(s => s.Vigor)})");
+    Check(starts.All(s => s.Experience is >= 20 and <= 100) && starts.Min(s => s.Experience) == 20 && starts.Max(s => s.Experience) == 100,
+        $"and 20 to 100 experience to spend on skills ({starts.Min(s => s.Experience)}-{starts.Max(s => s.Experience)})");
+    var kinds = starts.GroupBy(s => s.Weapon).ToDictionary(g => g.Key, g => g.Count());
+    Check(kinds.Count == 3 && kinds.Keys.ToHashSet().SetEquals([MODAC2.Server.StartingRoll.Weapon.Bow, MODAC2.Server.StartingRoll.Weapon.Sword, MODAC2.Server.StartingRoll.Weapon.Staff]) && kinds.Values.All(n => n > 800),
+        $"and one native retail weapon, a bow, sword or staff, each about a third of the time ({string.Join(", ", kinds.Select(k => $"{k.Key} {k.Value}"))})");
+    var nonHuman = Enumerable.Range(0, 2).Select(_ => MODAC2.Server.StartingRoll.Roll(new Random(4067), human: false).Weapon).ToList();
+    Check(nonHuman.All(w => w == MODAC2.Server.StartingRoll.Weapon.Sword), "Lugian and Tumerok rolls use their installed native starter sword");
+    Check(starts.Select(s => (s.Health, s.Vigor)).Distinct().Count() > 200, "health and vigor are rolled apart, not tied to each other");
+    Check(starts.All(s => s.Gold is >= 35 and <= 75) && starts.Min(s => s.Gold) == 35 && starts.Max(s => s.Gold) == 75,
+        $"and 35 to 75 pyreal gold, once ({starts.Min(s => s.Gold)}-{starts.Max(s => s.Gold)})");
+}
+
+// ---- the Xbox controller's layout (0.4.70, ui/ControllerBridge.cs): the game's own keys for each part of the controller ------------
+{
+    HashSet<ushort> K(ushort buttons = 0, byte lt = 0, byte rt = 0, short lx = 0, short ly = 0, short rx = 0, short ry = 0) =>
+        L.Keys(new L.Pad(buttons, lt, rt, lx, ly, rx, ry));
+    Check(K().Count == 0 && K(lx: 8000, ly: -8000, rx: 9000, ry: 9000, lt: 60, rt: 60).Count == 0, "a controller at rest, or nudged inside the dead zones, holds no key");
+    Check(K(ly: 30000).SetEquals([L.W]) && K(ly: -30000).SetEquals([L.S]) && K(lx: -30000).SetEquals([L.KeyA]) && K(lx: 30000).SetEquals([L.D]) &&
+          K(lx: 30000, ly: 30000).SetEquals([L.W, L.D]), "the left stick walks and turns: W, S, A, D (and two at once on the diagonal)");
+    Check(K(rx: -30000).SetEquals([L.Numpad4]) && K(rx: 30000).SetEquals([L.Numpad6]) && K(ry: 30000).SetEquals([L.Numpad8]) && K(ry: -30000).SetEquals([L.Numpad2]),
+          "the right stick moves the camera: numpad 4, 6, 8, 2 (the game's own camera keys)");
+    Check(K(lt: 200).SetEquals([L.Z]) && K(rt: 200).SetEquals([L.C]), "the triggers step left and right: Z, C");
+    Check(K(L.A).SetEquals([L.Space]) && K(L.B).SetEquals([L.F]) && K(L.X).SetEquals([L.Grave]) && K(L.Y).SetEquals([L.Backspace]) && K(L.LeftBumper).SetEquals([L.Equals]),
+          "A jumps, B uses, X auto-attacks, Y picks the nearest foe, LB the next foe");
+    Check(K(L.DPadUp).SetEquals([L.One]) && K(L.DPadLeft).SetEquals([(ushort)(L.One + 3)]) && K((ushort)(L.DPadUp | L.RightBumper)).SetEquals([L.Five]) &&
+          K((ushort)(L.X | L.RightBumper)).SetEquals([L.Nine]) && K((ushort)(L.Y | L.RightBumper)).SetEquals([L.Zero]) && K(L.RightBumper).Count == 0,
+          "the D-pad is shortcuts 1-4, 5-8 with RB held (RB + X 9, RB + Y 0), and RB alone presses nothing");
+    Check(K(L.Start).SetEquals([L.Escape]) && K((ushort)(L.Start | L.RightBumper)).SetEquals([L.F7]) && K(L.Back).SetEquals([L.I]) &&
+          K((ushort)(L.Back | L.RightBumper)).SetEquals([L.M]) && K(L.LeftStickPress).SetEquals([L.Q]) && K(L.RightStickPress).SetEquals([L.Numpad5]),
+          "Start is Escape (RB: skills), Back the inventory (RB: the map), the stick presses run lock and the camera reset");
+}
+
+// ---- the backpack (0.4.69, Backpack): 250 items --------------------------------------------------------------------------------
+Check(MODAC2.Server.Backpack.Capacity == 250, "a backpack holds 250 items");
+
+
+// ---- Kingsland's attributes (0.4.69, CharacterAttributes): all eight at 1, then 5 points a level, the dominant ones the likelier ----
+{
+    var dice = new Random(469);
+    var fresh = new Dictionary<string, uint>(); uint upTo = 0;
+    var none = MODAC2.Server.CharacterAttributes.Grant(fresh, ref upTo, 1, dice);
+    Check(none.Count == 0 && fresh.Count == 8 && fresh.Values.All(v => v == 1), "a new character has all eight attributes at 1 and no points at level 1");
+    var grown = MODAC2.Server.CharacterAttributes.Grant(fresh, ref upTo, 10, dice);
+    Check(grown.Count == 45 && fresh.Values.Sum(v => (long)v) == 8 + 45 && upTo == 10, $"nine levels give 45 points ({MODAC2.Server.CharacterAttributes.Line(fresh)})");
+    var again = MODAC2.Server.CharacterAttributes.Grant(fresh, ref upTo, 10, dice);
+    Check(again.Count == 0, "the same levels are never given twice");
+    // Dominance: over many characters grown to level 30, the strongest attribute holds well over an even share (1/8).
+    var shares = Enumerable.Range(0, 300).Select(_ => { var a = new Dictionary<string, uint>(); uint u = 0; MODAC2.Server.CharacterAttributes.Grant(a, ref u, 30, dice);
+        return (double)a.Values.Max() / a.Values.Sum(v => (double)v); }).ToList();
+    Check(shares.Average() > 0.2, $"points go most to what is already strong: the strongest attribute holds {shares.Average():P0} on average at level 30 (an even share is 12.5%)");
+    var level1 = new Dictionary<string, uint>();
+    Check(MODAC2.Server.CharacterAttributes.BlowFactor(level1, 0x4100000A) == 1 && MODAC2.Server.CharacterAttributes.HealthBonus(level1) == 0 &&
+          MODAC2.Server.CharacterAttributes.PaceFactor(level1) == 1 && MODAC2.Server.CharacterAttributes.CriticalBonus(level1) == 0 &&
+          MODAC2.Server.CharacterAttributes.ExperiencePercent(level1) == 0, "attributes of 1 change nothing");
+    var strong = new Dictionary<string, uint> { ["Strength"] = 51, ["Coordination"] = 26, ["Intellect"] = 1, ["Endurance"] = 21, ["Speed"] = 501, ["Focus"] = 1001, ["Wisdom"] = 26 };
+    Check(Math.Abs(MODAC2.Server.CharacterAttributes.BlowFactor(strong, 0x4100000A) - 1.2) < 1e-9 &&
+          Math.Abs(MODAC2.Server.CharacterAttributes.BlowFactor(strong, 0x41000010) - 1.1) < 1e-9 &&
+          MODAC2.Server.CharacterAttributes.BlowFactor(strong, 0x41000011) == 1 && MODAC2.Server.CharacterAttributes.HealthBonus(strong) == 10 &&
+          Math.Abs(MODAC2.Server.CharacterAttributes.PaceFactor(strong) - 0.75) < 1e-9 && Math.Abs(MODAC2.Server.CharacterAttributes.CriticalBonus(strong) - 0.10) < 1e-9 &&
+          MODAC2.Server.CharacterAttributes.ExperiencePercent(strong) == 5,
+        "each attribute does its part: Strength 51 melee +20%, Coordination 26 missile +10%, Endurance 21 +10 health, Speed and Focus at their caps, Wisdom 26 +5% experience");
+}
+
+// Networking grade 3 (2 December 2026): players on the host's own network find it by a broadcast and join directly (LanDiscovery.cs).
+{
+    using var stop = new CancellationTokenSource();
+    var lanToken = TunnelLink.NewToken();
+    var answering = MODAC2.Server.LanDiscovery.AnswerAsync(lanToken, 29555, stop.Token, 29471);
+    await Task.Delay(300);
+    var lanFound = await MODAC2.Server.LanDiscovery.FindAsync(lanToken, TimeSpan.FromSeconds(2), CancellationToken.None, 29471);
+    Check(lanFound is { Scheme: "ws", Port: 29555 } && lanFound.AbsolutePath == TunnelLink.Path && System.Net.IPAddress.TryParse(lanFound.Host, out var lanAt) && MODAC2.Server.LanDiscovery.IsPrivate(lanAt),
+          $"a player on the host's network finds the LAN listener by a broadcast ({lanFound})");
+    var lanOther = await MODAC2.Server.LanDiscovery.FindAsync(TunnelLink.NewToken(), TimeSpan.FromMilliseconds(700), CancellationToken.None, 29471);
+    Check(lanOther is null, "another world's token gets no answer");
+    Check(MODAC2.Server.LanDiscovery.Tag(lanToken) != lanToken && MODAC2.Server.LanDiscovery.Tag(lanToken).Length == 12 && MODAC2.Server.LanDiscovery.Tag(lanToken) == MODAC2.Server.LanDiscovery.Tag(lanToken),
+          "the broadcast carries a short code of the token, never the token");
+    string[] privateAddresses = ["10.1.2.3", "172.16.0.9", "172.31.255.1", "192.168.1.20", "169.254.4.4", "127.0.0.1", "::1", "fe80::1", "fd12:3456:789a::1", "::ffff:192.168.0.7"];
+    string[] publicAddresses = ["8.8.8.8", "172.32.0.1", "172.15.0.1", "192.169.0.1", "100.64.0.1", "2606:4700:4700::1111", "2601:643:8d80:1aaf::2"];
+    Check(privateAddresses.All(a => MODAC2.Server.LanDiscovery.IsPrivate(System.Net.IPAddress.Parse(a))) && publicAddresses.All(a => !MODAC2.Server.LanDiscovery.IsPrivate(System.Net.IPAddress.Parse(a))),
+          "only private-range addresses are answered or accepted (10/8, 172.16/12, 192.168/16, link-local, loopback, IPv6 local)");
+    stop.Cancel();
+    try { await answering; } catch (OperationCanceledException) { }
+}
+
+// ---- a quest's title in the Quest window's list (2 December 2026, "stroy the Tanglefoot Vermin": the window cuts a too-wide title from its left end) ----
+{
+    double Em(string t) => MODAC2.Server.QuestTitles.Width(t);
+    string Show(string t) => MODAC2.Server.QuestTitles.Display(t);
+    Check(Math.Abs(Em("stroy the Tanglefoot Vermin") - 12.137) < 0.01 && Em("Destroy the Tanglefoot Vermin") > MODAC2.Server.QuestTitles.Budget,
+        $"the title the real game cut ({Em("Destroy the Tanglefoot Vermin"):0.00} ems) is wider than the room, and the 27 letters it showed measure 12.14 ems as seen in the game");
+    Check(Show("Destroy the Tanglefoot Vermin") == "Destroy Tanglefoot Vermin", $"\"Destroy the Tanglefoot Vermin\" is shown as \"{Show("Destroy the Tanglefoot Vermin")}\"");
+    Check(Show("Destroy the Ravenous Lashers (in Kingsland: Banderling Bouncers)") == "Destroy Ravenous Lashers", "a stand-in note is left to the story text");
+    Check(Show("Obelisk Search: the Ruby Obelisk of Arwic") == "Ruby Obelisk of Arwic", $"what follows a colon is kept when the whole is too wide ({Show("Obelisk Search: the Ruby Obelisk of Arwic")})");
+    Check(Show("Cleanse the Mound: the Listris") == "Cleanse Mound: Listris", "small words go first");
+    Check(Show("Obelisk Search: Arwic") == "Obelisk Search: Arwic" && Show("Kill the Filthking") == "Kill the Filthking", "a title that fits is not changed");
+    string[] samples = ["Seek the Hall of the Forgotten Ancestors and Return", "Supercalifragilisticexpialidocious Adventure", "The Quest for the Lost Crown of the Moarsman Kings of Old",
+        "Reedshark Elder Tendon Collection: the Long and Winding Road", "Rescue the Folk of the Western Farms of the Lower Plain", "Ero-Bal Purification: the Shrine of Ezheret", "A", ""];
+    Check(samples.All(t => Em(Show(t)) <= MODAC2.Server.QuestTitles.Budget + 1e-9), "every title, however long, is brought within the room: " + string.Join(" | ", samples.Take(4).Select(Show)));
+    Check(samples.Take(4).All(t => Show(t).Length > 0 && !Show(t).StartsWith("...")) && Show("Supercalifragilisticexpialidocious Adventure").EndsWith("..."), "a title that must be cut ends in three dots at a word's end, or at a letter when one word is wider than the room");
 }
 
 Console.WriteLine(failures == 0 ? "ALL PASSED" : $"{failures} FAILED");

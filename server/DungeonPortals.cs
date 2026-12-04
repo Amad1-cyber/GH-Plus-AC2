@@ -17,7 +17,10 @@ internal static class DungeonPortals
 {
     /// <summary>A dungeon: its creatures' lowest, typical (median) and highest level, and its portals.</summary>
     internal sealed record Dungeon(uint Landblock, string Name, uint MinLevel, uint TypicalLevel, uint MaxLevel, int Creatures, Placement Inside,
-        List<(string Hall, WorldActor Portal)> Entrances, WorldActor Exit);
+        List<(string Hall, WorldActor Portal)> Entrances, WorldActor Exit)
+    {
+        internal WorldActor? LocalEntrance { get; init; }
+    }
 
     private const ulong PortalIds = 0x8140EC0000000000UL;
 
@@ -34,6 +37,8 @@ internal static class DungeonPortals
         var names = new Dictionary<uint, string>();
         var halls = Towns.Select(t => t.Name).ToList();
         uint margin = 3;
+        var measured = new Dictionary<uint, Placement>();
+        var local = new Dictionary<uint, (float North, float East, uint Level)>();
         if (File.Exists(contentPath))
             try
             {
@@ -51,7 +56,22 @@ internal static class DungeonPortals
                     foreach (var unknown in listed.EnumerateArray().Select(v => v.GetString() ?? "").Where(n => !Towns.Any(t => t.Name.Equals(n, StringComparison.OrdinalIgnoreCase))))
                         Log.Warn($"Dungeons: no portal hall for '{unknown}': a hall can stand beside a town of events.json (Kingsland keeps one, beside the Lugian halls).");
                 }
+                // "arrivals": where the real game's physics settles a body arriving at a spot the data's floor lies about (cell, x, y, z measured with --only hovel-floors).
+                if (root.TryGetProperty("arrivals", out var settled) && settled.ValueKind == JsonValueKind.Array)
+                    foreach (var row in settled.EnumerateArray())
+                        if (uint.TryParse((row.TryGetProperty("landblock", out var lb) ? lb.GetString() ?? "" : "").Replace("0x", "", StringComparison.OrdinalIgnoreCase), System.Globalization.NumberStyles.HexNumber, null, out var landblock) &&
+                            uint.TryParse((row.TryGetProperty("cell", out var cl) ? cl.GetString() ?? "" : "").Replace("0x", "", StringComparison.OrdinalIgnoreCase), System.Globalization.NumberStyles.HexNumber, null, out var arrivalCell) &&
+                            row.TryGetProperty("x", out var ax) && row.TryGetProperty("y", out var ay) && row.TryGetProperty("z", out var az) && ax.TryGetSingle(out var fx) && ay.TryGetSingle(out var fy) && az.TryGetSingle(out var fz))
+                            measured[landblock] = new Placement(arrivalCell, fx, fy, fz, 0);
                 if (root.TryGetProperty("levelMargin", out var m) && m.TryGetUInt32(out var parsed) && parsed <= 100) margin = parsed;
+                if (root.TryGetProperty("localEntrances", out var routes) && routes.ValueKind == JsonValueKind.Object)
+                    foreach (var entry in routes.EnumerateObject())
+                        if (entry.Name.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && uint.TryParse(entry.Name.AsSpan(2), System.Globalization.NumberStyles.HexNumber, null, out var block)
+                            && entry.Value.ValueKind == JsonValueKind.Object
+                            && entry.Value.TryGetProperty("north", out var north) && north.TryGetSingle(out var n)
+                            && entry.Value.TryGetProperty("east", out var east) && east.TryGetSingle(out var e)
+                            && entry.Value.TryGetProperty("level", out var level) && level.TryGetUInt32(out var requiredLevel) && requiredLevel > 0)
+                            local[block] = (n, e, requiredLevel);
             }
             catch (JsonException ex) { Log.Warn($"Dungeons: content/dungeons.json could not be read ({ex.Message}); generated names are used."); }
 
@@ -73,6 +93,9 @@ internal static class DungeonPortals
                        (exitName is { Length: > 0 } ? exitName : $"the lair of the {WorldEventsContent.Plural(most)}");
             var arrival = ArrivalIn(population, group.ToList(), creatures);
             var inside = population.Surfaces.NearestGround(arrival) ?? arrival;
+            // Where the real game's own physics settles a body that arrives at a spot the data's floor lies about (content/dungeons.json "arrivals": measured
+            // with the real-game floor check, 2 December 2026: the Drudge Hideout's arrival 6 m over its floor).
+            if (measured.TryGetValue(block, out var settled)) inside = settled with { Heading = inside.Heading };
             var low = creatures.Min(a => a.Level); var high = creatures.Max(a => a.Level);
             // The typical creature decides who may go in: one weak straggler does not make a deep dungeon a beginner's.
             var typical = creatures.Select(a => a.Level).Order().ElementAt(creatures.Count / 2);
@@ -116,7 +139,31 @@ internal static class DungeonPortals
                 Description = $"Leads out of {name}, back to the portal hall."
             };
             population.Add(exit);
-            dungeons.Add(new Dungeon(block, name, low, typical, high, creatures.Count, inside, entrances, exit));
+            WorldActor? localPortal = null;
+            if (local.TryGetValue(block, out var route))
+            {
+                var at = LocalEntrance(population, route.North, route.East);
+                if (at is null) Log.Warn($"Dungeons: no free ground for the local portal to {name}.");
+                else
+                {
+                    localPortal = population.Near(at, 20).FirstOrDefault(a => a.IsPortal && a.Destination is { } d &&
+                        OutdoorGrid.IsIndoor(d.Cell) && d.Cell >> 16 == block && a.RequiredGlyph is null);
+                    if (localPortal is null)
+                    {
+                        localPortal = new WorldActor
+                        {
+                            Id = PortalIds | 0xFE00000000UL | block, Entity = model.Entity, Visual = model.Visual, Type = model.Type,
+                            At = at, SpawnAt = at, Orientation = model.Orientation, Scale = model.Scale,
+                            Name = $"Portal to {name}", Destination = inside, RequiredLevel = route.Level,
+                            Description = $"Leads into {name}. The exit leads back to the portal hall."
+                        };
+                        population.Add(localPortal);
+                        var (north, east) = GameServer.MapCoordinates(at);
+                        Log.Info($"Quest entrance: {localPortal.Name} at {GameServer.FormatMapCoordinates(north, east)} to cell 0x{inside.Cell:X8}.");
+                    }
+                }
+            }
+            dungeons.Add(new Dungeon(block, name, low, typical, high, creatures.Count, inside, entrances, exit) { LocalEntrance = localPortal });
         }
         // Recorded exits whose destination the captures lack (0.4.50, found by the world audit: "Quick Exit to Lost Wish",
         // "Quick Exit to the Esper Reaches", "Exit from Fiery Crypt"): they lead out to the portal hall as the dungeon's own exit
@@ -132,6 +179,18 @@ internal static class DungeonPortals
             if (stray.Description.Length == 0) stray.Description = "Leads out, back to the portal hall.";
         }
         return dungeons;
+    }
+
+    private static Placement? LocalEntrance(WorldPopulation population, float north, float east)
+    {
+        if (GameServer.FromMapCoordinates(north, east) is not { } near) return null;
+        foreach (var (dx, dy) in new (int, int)[] { (0, 0), (5, 0), (-5, 0), (0, 5), (0, -5), (12, 0), (-12, 0), (0, 12), (0, -12) })
+        {
+            var (cell, x, y) = OutdoorGrid.Offset(near.Cell, near.X, near.Y, dx, dy);
+            if (population.Surfaces.OpenLand(cell, x, y) is { } at &&
+                !population.Near(at, 3).Any(a => WorldPopulation.Distance(a.At, at) < 3)) return at;
+        }
+        return null;
     }
 
     /// <summary>Two metres in front of a hall portal (the traveller does not land on it).</summary>

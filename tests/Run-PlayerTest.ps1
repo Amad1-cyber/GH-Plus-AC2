@@ -97,6 +97,19 @@ try {
     $lines | Where-Object { $_ -match '^(PASS|FAIL)' } | ForEach-Object { Write-Output "      $_" }
     Check ($first.ExitCode -eq 0 -and ($lines -contains 'ALL PASSED')) "the player program's own checks pass ($(@($lines | Where-Object { $_ -match '^PASS' }).Count) of them)"
 
+    # Account grade 3: the player changes its own password (the sealed sign-in and the world's check value both), then the world takes only the new one.
+    $report = Join-Path $work 'change.txt'
+    $newPassword = 'Changed' + (Get-Random -Minimum 1000 -Maximum 9999)
+    $changer = Start-Player @('--selftest', '--data', (Join-Path $work 'profile3'), '--link', $link, '--account', $account, '--password', $password,
+        '--pin', '2580', '--port', ($PlayerPort + 20), '--change-to', $newPassword, '--report', $report); $players += $changer
+    if (-not $changer.WaitForExit(90000)) { Stop-Process -Id $changer.Id -Force }
+    $lines = Get-Report $report
+    $lines | Where-Object { $_ -match '^(PASS|FAIL)' } | ForEach-Object { Write-Output "      $_" }
+    Check ($changer.ExitCode -eq 0 -and ($lines -contains 'ALL PASSED') -and (($lines -match 'the old password is turned away').Count -gt 0) -and (($lines -match 'a change with a wrong current password is refused').Count -gt 0)) 'the player changes its own password (a wrong current one is refused first): the world takes the new one and turns the old one away'
+    Check (Wait-Line $hostBridge "'$account' changed its password from" 5) 'the host bridge logged the change'
+    $accounts = Get-Content (Join-Path $work 'accounts.json') -Raw
+    Check ($accounts -notmatch [regex]::Escape($newPassword) -and $accounts -notmatch [regex]::Escape($password)) 'the world still keeps neither password in clear'
+
     # The same account with another password is turned away by the world.
     $report = Join-Path $work 'wrong.txt'
     $wrong = Start-Player @('--selftest', '--data', (Join-Path $work 'profile2'), '--link', $link, '--account', $account, '--password', 'Different99',

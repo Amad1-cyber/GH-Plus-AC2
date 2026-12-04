@@ -20,6 +20,10 @@ internal static class CombatRules
     private static double CreatureRating(WorldActor actor, uint skill) =>
         SkillEffect.Modify(actor.Effects, 0x800000 | skill, Math.Max(1, actor.Level) * 8.0);
 
+    /// <summary>A player's rating against a blow: <see cref="GameMasterRules.DefenceFactor"/> times as high in GM mode.</summary>
+    private static double DefenceRating(SavedCharacter character, uint skill) =>
+        PlayerRating(character, skill) * (character.GameMaster ? GameMasterRules.DefenceFactor : 1);
+
     private static double Chance(double attack, double defense)
     {
         var sum = attack + defense;
@@ -36,8 +40,12 @@ internal static class CombatRules
         Roll(PlayerRating(attacker, attackSkill), CreatureRating(target, defenseSkill));
 
     public static bool CreatureHits(WorldActor attacker, SavedCharacter target, uint attackSkill = 7, uint defenseSkill = 8) =>
-        Roll(CreatureRating(attacker, attackSkill), PlayerRating(target, defenseSkill));
+        Roll(CreatureRating(attacker, attackSkill), DefenceRating(target, defenseSkill));
+
+    /// <summary>The chance a creature's blow lands on the player (for the GM checks): the same number <see cref="CreatureHits"/> rolls.</summary>
+    public static double CreatureHitChance(WorldActor attacker, SavedCharacter target, uint attackSkill = 7, uint defenseSkill = 8) =>
+        Chance(CreatureRating(attacker, attackSkill), DefenceRating(target, defenseSkill));
 
     public static bool PlayerHitsPlayer(SavedCharacter attacker, SavedCharacter target, uint attackSkill = 7, uint defenseSkill = 8) =>
-        Roll(PlayerRating(attacker, attackSkill), PlayerRating(target, defenseSkill));
+        Roll(PlayerRating(attacker, attackSkill), DefenceRating(target, defenseSkill));
 }

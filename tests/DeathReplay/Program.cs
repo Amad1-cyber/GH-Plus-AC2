@@ -39,7 +39,19 @@ var attuned = new SavedCharacter { Id = new InstanceId(InstanceId.IdType.Player,
     Species = SpeciesType.Human, Sex = SexType.Male, Class = ClassType.Warrior, Implement = starterWeapon.Implement, Level = 5,
     MaxHealth = 300, Health = 300, MaxVigor = 300, Vigor = 300, Position = start, Binding = start,
     Skills = new() { [0x343] = 1 }, Items = attunedItems, StarterGearGranted = true };
-File.WriteAllText(data, JsonSerializer.Serialize(new[] { hero, attuned }));
+// A character carrying two Death Sigils as one stack (Quantity 2; a bought sigil is an item of its own): each death spends one of it.
+var sigilTemplate = world.ItemTemplates.Values.First(t => t.Entity == VaultGlyphs.GlyphEntity);
+var stackBlade = new SavedItem { Id = 0x8180000000000301, Entity = sword.Entity, Visual = sword.Visual, Mask = sword.Mask,
+    Hand = sword.Hand, Name = "Stack Blade", Equipped = 0x40, Authored = true };
+stackBlade.TakeDefinitionFrom(sword);
+var stackedSigil = new SavedItem { Id = 0x8180000000000302, Entity = sigilTemplate.Entity, Visual = sigilTemplate.Visual, Mask = 0, Hand = 1,
+    Name = "Death Sigil", Authored = true, Quantity = 2, Text = "Carry this sigil in your pack. One is consumed on death, preserving your equipment and vitae." };
+stackedSigil.TakeDefinitionFrom(sigilTemplate);
+var keeper = new SavedCharacter { Id = new InstanceId(InstanceId.IdType.Player, 3).id, Name = "Sigilkeeper", Account = ReplayClient.Account,
+    Species = SpeciesType.Human, Sex = SexType.Male, Class = ClassType.Warrior, Implement = 2, Level = 10,
+    MaxHealth = 300, Health = 300, MaxVigor = 300, Vigor = 300, Position = start, Binding = start,
+    Skills = new() { [0x343] = 1 }, Items = [stackBlade, stackedSigil], StarterGearGranted = true };
+File.WriteAllText(data, JsonSerializer.Serialize(new[] { hero, attuned, keeper }));
 SavedCharacter Saved() => SavedNamed(hero.Name);
 SavedCharacter SavedNamed(string name) => JsonSerializer.Deserialize<SavedCharacter[]>(File.ReadAllText(data))!.Single(c => c.Name == name);
 var failures = 0;
@@ -93,6 +105,26 @@ try
         Check(Saved().DeathCorpses.Single().Items.Single().Name == "Recovery Blade", "unclaimed death equipment survives a server restart");
         Say(client, "@resurrect"); Check(client.WaitFor(() => Wire.PositionsOf(client.Inbox, hero.Id).Any(), 3), "resurrection still returns the owner to its binding");
         client.SceneRenderingComplete(); client.Collect(5.2);
+        // Your 30 November report, "the game crashed after defeat near Lost Wish vault": an @tp a few seconds after Resurrect, once
+        // the death corpse had left the view, closed that corpse's loot window (it held the player's gear), and the game crashed on
+        // the gone corpse (ac2client.exe+0x3F72D). Away until the corpse leaves the view, then home: no loot window call names it
+        // while the game does not have it (ReplayClient.CrashRisks checks every message of the run as well).
+        var fallen = Saved().DeathCorpses.Single();
+        File.WriteAllText(Path.Combine(scratch, "teleporters.json"), JsonSerializer.Serialize(new[] { $"{ReplayClient.Account}/*" }));
+        Say(client, "@tp 30.5N 5.6W");
+        Check(client.WaitFor(() => Said(client, "You teleport to 30.5N, 5.6W,"), 5), "the owner teleports far from its corpse");
+        client.SceneRenderingComplete();
+        Check(client.WaitFor(() => Wire.DestroyedIds(client.Inbox).Contains(fallen.Id), 10), "the corpse leaves the game's view a few seconds later");
+        var goneAt = client.Transcript.Count;
+        Say(client, "@tp home");
+        bool Shown(byte[] p) => p.Length >= 12 && BitConverter.ToUInt32(p, 0) == Wire.CreateObject && BitConverter.ToUInt64(p, 4) == fallen.Id;
+        Check(client.WaitFor(() => client.Transcript.Skip(goneAt).Any(Shown), 5), "teleporting home shows the corpse again");
+        var whileGone = client.Transcript.Skip(goneAt).TakeWhile(p => !Shown(p)).ToList();
+        Check(!whileGone.Any(p => p.Length >= 24 && BitConverter.ToUInt32(p, 0) == 0x10066 && BitConverter.ToUInt32(p, 4) is Wire.ClosedLootCall or Wire.OpenedLootCall &&
+                                  BitConverter.ToUInt64(p, p.Length - 8) == fallen.Id),
+            $"no loot window call names the corpse while the game does not have it ({whileGone.Count} message(s) before it is shown again)");
+        Check(ReplayClient.CrashRisks.Count == 0, "nothing the 2002 game would crash on was sent" + string.Concat(ReplayClient.CrashRisks.Select(r => $"; {r}")));
+        client.SceneRenderingComplete(); client.Collect(1.3);
         var corpse = Saved().DeathCorpses.Single(); Approach(client, corpse.Position);
         client.Script(Wire.UseRequest, Wire.UseObject(corpse.Id, hero.Id));
         Check(client.WaitFor(() => Wire.Calls(client.Inbox).Any(c => c.Function == Wire.OpenedLootCall), 3), "the restored corpse opens through the native loot window");
@@ -162,11 +194,16 @@ try
         client.Drain(); client.Script(Wire.UseRequest, Wire.UseObject(draughts[0].Id, hero.Id));
         Check(client.WaitFor(() => Said(client, "already full"), 3) && Saved().Items.Count(i => i.Name == "Minor Healing Draught") == 2,
             "at full health a draught is refused and kept");
-        Say(client, "@hurt 60"); client.WaitFor(() => Said(client, "You lose health"), 3);
+        // On Kingsland's curve (0.4.59) at the hero's level 20: the game's 60 is 12 points of its 122, a draught's 40 is 8.
+        var hurt = KingslandScale.Health(60, hero.Level); var draught = KingslandScale.Health(40, hero.Level);
+        Say(client, $"@hurt {hurt}"); client.WaitFor(() => Said(client, "You lose health"), 3);
+        Thread.Sleep(300); // the server ignores a repeated use of one item within 0.1 s (the real client's duplicates): the first use above was moments ago
         client.Drain(); client.Script(Wire.UseRequest, Wire.UseObject(draughts[0].Id, hero.Id));
-        // 60 lost, 40 back (a rest tick of 2 may fall in between); the use saves at once.
-        Check(client.WaitFor(() => Said(client, "You recover 40 health"), 3) && Saved() is var healed && healed.HealthCap - healed.Health is >= 16 and <= 20 &&
-              healed.Items.Count(i => i.Name == "Minor Healing Draught") == 1, "a draught restores its 40 health at once and is used up");
+        // 12 lost, 8 back (a rest tick may fall in between); the use saves at once.
+        Check(client.WaitFor(() => Said(client, $"You recover {draught} health"), 3) && Saved() is var healed &&
+              healed.HealthCap - healed.Health <= hurt - draught && healed.HealthCap - healed.Health + 2 >= hurt - draught &&
+              healed.Items.Count(i => i.Name == "Minor Healing Draught") == 1, $"a draught restores its 40 health ({draught} at level 20) at once and is used up" +
+              $" (told: {string.Join(" | ", Wire.Chats(client.Inbox).TakeLast(4))}; health {Saved().Health} of {Saved().HealthCap})");
         client.Drain(); client.Script(Wire.UseRequest, Wire.UseObject(draughts[1].Id, hero.Id));
         Check(client.WaitFor(() => Said(client, "before using another health draught"), 3) && Saved().Items.Count(i => i.Name == "Minor Healing Draught") == 1,
             "a second draught at once waits for the first's cooldown, and is kept");
@@ -174,10 +211,66 @@ try
         client.Drain(); client.Script(Wire.UseRequest, Wire.UseObject(ration.Id, hero.Id));
         Check(client.WaitFor(() => Said(client, "You eat Traveller's Ration"), 3) && !Saved().Items.Any(i => i.Name == "Traveller's Ration"),
             "a ration is eaten and used up");
-        // 20 short of full: the meal (6 every 2 s) with ordinary rest (2) fills it within about 6 s, saved every 5 s; rest alone
-        // would take 20 s.
-        Check(Saved() is var fed && fed.HealthCap - fed.Health <= 20 && client.WaitFor(() => Saved() is var s && s.Health == s.HealthCap, 11.5),
+        // A few points short of full: the meal (the game's 6 every 2 s) with ordinary rest (2) fills it within about 6 s, saved
+        // every 5 s; rest alone would take 20 s.
+        Check(Saved() is var fed && fed.HealthCap - fed.Health <= hurt - draught && client.WaitFor(() => Saved() is var s && s.Health == s.HealthCap, 11.5),
             "the meal restores health over the next seconds, faster than resting alone");
+        // ---- Death Sigils (the checklist's "sigil purchase, stock depletion, exactly one consumed per death, multiple sigils/stacks,
+        // protection after relogging and correct native inventory refresh"): two carried through a relog, two deaths, one each; then
+        // the vendor's stock bought out. ----
+        {
+            int SigilCount() => Saved().Items.Where(DeathSigilOf).Sum(i => (int)i.Quantity);
+            static bool DeathSigilOf(SavedItem i) => i.Authored && i.Name == "Death Sigil" && i.Equipped == 0;
+            uint? Stock()
+            {
+                for (var page = 1; page <= 20; page++)
+                {
+                    Say(client, "@shop " + page); client.Collect(0.3);
+                    var found = Regex.Match(string.Join(" ", Wire.Chats(client.Inbox)), @"\d+\. Death Sigil [^|(]*\((\d+) in stock");
+                    if (found.Success) return uint.Parse(found.Groups[1].Value);
+                }
+                return null;
+            }
+            Approach(client, vendor.At); client.Collect(1.2); client.Script(Wire.UseRequest, Wire.UseObject(vendor.Id, hero.Id)); client.Collect(0.5);
+            var sigilOffer = Offer("Death Sigil"); var stockBefore = Stock() ?? 0; var sigilsBefore = SigilCount(); var goldBeforeSigils = Saved().Gold;
+            client.Drain();
+            Say(client, "@buy " + sigilOffer); client.WaitFor(() => Said(client, "Bought Death Sigil"), 3);
+            Say(client, "@buy " + sigilOffer); client.WaitFor(() => Said(client, "Bought Death Sigil"), 3);
+            Check(SigilCount() == sigilsBefore + 2 && Saved().Gold == goldBeforeSigils - 60 && Stock() == stockBefore - 2,
+                $"two more Death Sigils are bought (30 pyreal each) and the vendor's stock falls by two ({stockBefore} -> {stockBefore - 2})");
+            // A relog: both are still carried, and both still protect.
+            client.Drain(); client.LeaveWorld(); client.WaitFor(() => client.Has(0x10027), 3); client.Collect(0.5); client.Drain();
+            Check(client.EnterWorld(new InstanceId(hero.Id)), "the hero relogs with the sigils");
+            client.SceneRenderingComplete(); client.Collect(2.0);
+            Check(SigilCount() == sigilsBefore + 2, "after relogging, both sigils are still in the pack");
+            for (var death = 1; death <= 2; death++)
+            {
+                var before = Saved(); var sigils = SigilCount();
+                client.Drain(); Say(client, "@die");
+                Check(client.WaitFor(() => Said(client, "A Death Sigil was consumed"), 3) && Saved() is var after &&
+                      SigilCount() == sigils - 1 && after.DeathCorpses.Count == before.DeathCorpses.Count && after.VitaePenalty == before.VitaePenalty &&
+                      after.Items.Count(i => i.Equipped != 0) == before.Items.Count(i => i.Equipped != 0),
+                    $"death {death} after the relog consumes exactly one sigil ({sigils} -> {SigilCount()}); worn gear and vitae stay");
+                client.Drain(); Say(client, "@resurrect"); client.WaitFor(() => Saved().Health > 0, 3); client.Collect(5.2);
+                // The pack hears of the consumed one after the resurrection (0x820E0058 removal, or the stack's new count).
+                Check(Wire.Calls(client.Inbox).Any(c => c.Function == 0x820E0058),
+                    $"after death {death}, the resurrection tells the game's pack the spent sigil is gone (0x820E0058)");
+            }
+            Check(SigilCount() == sigilsBefore, "the two sigils bought for it were spent, one a death");
+            // Stock depletion: the vendor's last sigils bought, then none.
+            Approach(client, vendor.At); client.Collect(1.2); client.Script(Wire.UseRequest, Wire.UseObject(vendor.Id, hero.Id)); client.Collect(0.5);
+            var left = Stock() ?? 0; Say(client, $"@gold {left * 30 + 100}"); client.Collect(0.3);
+            var boughtOut = 0;
+            for (var n = 0; n < left; n++)
+            {
+                Say(client, "@buy " + sigilOffer);
+                if (client.WaitFor(() => Said(client, "Bought Death Sigil"), 3)) boughtOut++;
+            }
+            var goldOut = Saved().Gold; var packOut = Saved().Items.Count;
+            Say(client, "@buy " + sigilOffer);
+            Check(boughtOut == left && client.WaitFor(() => Said(client, "sold out"), 3) && Saved().Gold == goldOut && Saved().Items.Count == packOut && Stock() == 0,
+                $"the vendor's remaining {left} sigils can be bought, then it is sold out and the next request takes nothing");
+        }
         ScriptLibrary.Audit(client.Transcript, args[1], Check);
         client.LeaveWorld(); client.Collect(0.4); client.Logoff();
     }
@@ -207,6 +300,31 @@ try
             "using it opens its (empty) loot window");
         client.Drain(); client.Script(Wire.OpenLootRequest, Wire.Identity(emptyCorpse));
         Check(client.WaitFor(() => Wire.Calls(client.Inbox).Any(c => c.Function == Wire.OpenedLootCall), 3), "and so does the game's own open request");
+        client.LeaveWorld(); client.Collect(0.4); client.Logoff();
+    }
+    // A stack of two Death Sigils (one item, Quantity 2): the first death spends one and the stack of one stays in the pack, sent
+    // again after the resurrection; the second spends the last and the pack is told the stack is gone.
+    using (var client = new ReplayClient(port))
+    {
+        Check(client.Connect() is null && client.EnterWorld(new InstanceId(keeper.Id)), "a character carrying a stack of two Death Sigils enters");
+        client.SceneRenderingComplete(); client.Collect(1.3);
+        SavedCharacter Keeper() => SavedNamed(keeper.Name);
+        Check(Keeper().Items.Single(i => i.Id == stackedSigil.Id).Quantity == 2, "its pack holds the two sigils as one stack");
+        Say(client, "@die");
+        Check(client.WaitFor(() => Said(client, "A Death Sigil was consumed"), 3) && Keeper() is var once &&
+              once.Items.SingleOrDefault(i => i.Id == stackedSigil.Id)?.Quantity == 1 && once.DeathCorpses.Count == 0 &&
+              once.Items.Single(i => i.Id == stackBlade.Id).Equipped == 0x40,
+            "the first death spends one sigil of the stack, which stays in the pack with one; the blade stays worn and no corpse takes it");
+        Say(client, "@resurrect"); client.WaitFor(() => Keeper().Health > 0, 3); client.Collect(5.2);
+        Check(Wire.CreatedIds(client.Inbox, 0x8180).Contains(stackedSigil.Id),
+            "after the resurrection the game's pack is sent the stack of one again");
+        Say(client, "@die");
+        Check(client.WaitFor(() => Said(client, "A Death Sigil was consumed"), 3) && Keeper() is var twice &&
+              !twice.Items.Any(i => i.Id == stackedSigil.Id) && twice.DeathCorpses.Count == 0 && twice.Items.Single(i => i.Id == stackBlade.Id).Equipped == 0x40,
+            "the second death spends the last of the stack, and the stack leaves the pack");
+        Say(client, "@resurrect"); client.WaitFor(() => Keeper().Health > 0, 3); client.Collect(5.2);
+        Check(Wire.Calls(client.Inbox).Any(c => c.Function == 0x820E0058) && !Wire.CreatedIds(client.Inbox, 0x8180).Contains(stackedSigil.Id),
+            "after the second resurrection the game's pack is told the stack is gone (0x820E0058), and it is not sent again");
         client.LeaveWorld(); client.Collect(0.4); client.Logoff();
     }
     Stop();
@@ -249,5 +367,6 @@ try
     }
 }
 finally { Stop(); Console.WriteLine("Death replay evidence: " + scratch); }
+Check(ReplayClient.CrashRisks.Count == 0, "in the whole run, nothing the 2002 game would crash on was sent" + string.Concat(ReplayClient.CrashRisks.Distinct().Select(r => $"; {r}")));
 Console.WriteLine(failures == 0 ? "ALL DEATH REPLAY CHECKS PASSED" : $"{failures} FAILED");
 return failures;

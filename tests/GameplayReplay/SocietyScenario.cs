@@ -117,6 +117,33 @@ internal static class SocietyScenario
         Settle(0.3);
         Check(Saved(dataPath, "Tradeb").Patron == 0, "and it is saved");
 
+        // ---- the game's own Allegiance window (2 December 2026, your "fix allegiances so swearing to another works"): the requests it sends, and what it is sent back ----
+        bool Called(ReplayClient client, uint function) => Wire.Calls(client.Inbox).Any(call => call.Function == function);
+        a.Drain(); b.Drain();
+        b.Script(0x8203000A, Wire.Identity(idA.id)); // SwearAllegiance: Tradea chosen as the patron
+        Check(Wait(() => Heard(b, "You offer your allegiance to Tradea") && Heard(a, "Tradeb offers you allegiance")), "the window's Swear Allegiance offers the oath, in chat to both");
+        Check(Wait(() => Called(a, 0x8203002F)), "the patron's game is sent its own Accept and Decline dialog (RequestVassal)");
+        a.Drain(); b.Drain();
+        a.Script(0x8203001C, Wire.Identity(idB.id)); // AcceptVassal
+        Check(Wait(() => Heard(b, "You swear allegiance to Tradea") && Heard(a, "Tradeb is now your vassal")), "the dialog's Accept makes the vassal");
+        Check(Wait(() => Called(a, 0x8203002D) && Called(b, 0x82030033)), "and each game is told the oath is sworn (Patron_SwearDone, Vassal_SwearDone)");
+        Settle(0.3);
+        Check(Saved(dataPath, "Tradeb").Patron == idA.id, "the window's oath is saved with the vassal");
+        a.Drain(); b.Drain();
+        b.Script(0x82030009, Wire.Identity(idA.id)); // BreakAllegiance
+        Check(Wait(() => Heard(b, "You break your allegiance to Tradea") && Heard(a, "Tradeb breaks their allegiance to you")), "the window's Break leaves the patron");
+        a.Drain(); b.Drain();
+        b.Script(0x8203000A, Wire.Identity(idA.id));
+        Wait(() => Called(a, 0x8203002F));
+        a.Drain(); b.Drain();
+        a.Script(0x82030029, Wire.Identity(idB.id)); // DeclineVassal
+        Check(Wait(() => Heard(a, "You decline Tradeb's allegiance") && Heard(b, "Tradea declines your allegiance")), "the dialog's Decline refuses the oath, and the one who offered it is told");
+        Settle(0.3);
+        Check(Saved(dataPath, "Tradeb").Patron == 0, "and nobody has sworn");
+        a.Drain(); b.Drain();
+        a.Script(0x8203000A, Wire.Identity(idA.id));
+        Check(Wait(() => Heard(a, "another player")), "choosing oneself as the patron is refused");
+
         // ---- player against player: only in a duel both agree to -------------------------------------------------------
         a.Drain(); b.Drain();
         a.Script(Wire.SelectRequest, Wire.Identity(idB.id)); Settle(0.3);
@@ -164,9 +191,16 @@ Check(Wait(() => Heard(a, "Select a living enemy") || Heard(a, "safe zone") || H
             a.Drain();
             Say(a, "@goto " + stones[0].Name);
             Wait(() => Heard(a, "You travel to"), 5); Settle(3.5);
+            // Level 10 is asked again (2 December 2026, your "if the kingdoms was at 10 levels and up, re-enable it"; the 2002 text: "You must be at least level N to join a Kingdom").
+            // The first character is level 10 by now (the duel above); the second is still level 1: it goes to the same stone and is refused.
+            b.Drain(); Say(b, "@goto " + stones[0].Name);
+            Wait(() => Heard(b, "You travel to"), 5); Settle(3.5);
+            b.Drain(); Say(b, "@pledge");
+            Check(Wait(() => Heard(b, "You must be at least level 10 to join a Kingdom.")) && !Heard(b, "You pledge yourself") && Saved(dataPath, "Tradeb").Kingdom.Length == 0,
+                "a level 1 character is refused at the stone: \"You must be at least level 10 to join a Kingdom.\"");
             a.Drain();
             Say(a, "@pledge");
-            Check(Wait(() => Heard(a, $"You pledge yourself to the {kingdom}")), $"@pledge beside a {kingdom} stone joins that kingdom");
+            Check(Wait(() => Heard(a, $"You pledge yourself to the {kingdom}")), $"at level 10, @pledge beside a {kingdom} stone joins that kingdom");
             Settle(0.3);
             Check(Saved(dataPath, "Tradea").Kingdom == kingdom, "the pledge is saved");
             a.Drain(); b.Drain();
@@ -176,6 +210,36 @@ Check(Wait(() => Heard(a, "Select a living enemy") || Heard(a, "safe zone") || H
             Say(a, "@renounce");
             Check(Wait(() => Heard(a, $"You renounce the {kingdom}")), "@renounce leaves it");
         }
+
+        // ---- "@goto kingdom": a kingdom's stones, shrines and forts by name (1 December 2026, your "teleport to kingdom statues") ----
+        a.Drain(); Say(a, "@goto kingdom list");
+        Check(Wait(() => Heard(a, "The Order of Dereth (") && Heard(a, "The Shadow (") && Heard(a, "The Dominion (")),
+            "@goto kingdom list tells every kingdom's places to pledge, numbered, with where they stand");
+        foreach (var full in new[] { "Order of Dereth", "Shadow", "Dominion" })
+        {
+            a.Drain(); Say(a, $"@goto kingdom {full.Split(' ')[0]}");
+            Check(Wait(() => Heard(a, "You teleport to") && Wire.Chats(a.Inbox).Any(t => System.Text.RegularExpressions.Regex.IsMatch(t, $@"the {full}'s place \d+ of \d+"))),
+                $"@goto kingdom {full.Split(' ')[0]} takes you to the {full}'s nearest place to pledge (named by its number in @goto kingdom list)");
+        }
+        a.Drain(); Say(a, "@goto statues Dominion 2");
+        Check(Wait(() => Heard(a, "the Dominion's place 2 of")), "@goto statues Dominion 2 goes to its second (\"statues\" is \"kingdom\", the number picks one)");
+        a.Drain(); Say(a, "@goto kingdom");
+        Check(Wait(() => Heard(a, "(the nearest of ")), "@goto kingdom alone goes to the nearest of all three");
+        a.Drain(); Say(a, "@goto kingdom Atlantis");
+        Check(Wait(() => Heard(a, "No kingdom is called \"Atlantis\"")), "a kingdom that is not one is refused, naming the three");
+        a.Drain(); Say(a, "@goto kingdom 3");
+        Check(Wait(() => Heard(a, "Say which kingdom's stone")), "a number without a kingdom is refused");
+        Settle(3.5);
+
+        // ---- level 10 asked at a kingdom's shrine again (2 December 2026; it was lifted on 1 December 2026, "remove level restriction on kingdom stones"); the character is level 10 by now ----
+        a.Drain(); Say(a, "@goto Shrine of the Shadow");
+        Wait(() => Heard(a, "You travel to"), 5); Settle(3.5);
+        a.Drain(); Say(a, "@pledge");
+        Check(Wait(() => Heard(a, "You pledge yourself to the Shadow")), "a level 10 character pledges at the Shadow's shrine");
+        a.Drain(); Say(a, "@use Shrine of the Shadow");
+        Check(Wait(() => Heard(a, "Kingdom Points with the Shadow")) && !Heard(a, "answers its members of level") && !Heard(a, "come back at level"),
+            "and the shrine answers it at once with its Kingdom Points and the next skill (level 10 is enough)");
+        a.Drain(); Say(a, "@renounce"); Wait(() => Heard(a, "You renounce the Shadow"));
 
         foreach (var (c, id) in new[] { (a, idA), (b, idB) })
         {

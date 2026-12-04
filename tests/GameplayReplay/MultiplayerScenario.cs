@@ -60,12 +60,18 @@ internal static class MultiplayerScenario
         Check(ownA.Count >= 2 && ownA.SequenceEqual(Enumerable.Range(1, ownA.Count).Select(i => (ushort)i)) &&
               seenB.Count >= 1 && seenB.SequenceEqual(Enumerable.Range(startB + 1, seenB.Count).Select(i => (ushort)i)) && seenB.All(ownA.Contains),
             $"A's visual updates run 1, 2, 3… for A ({string.Join(", ", ownA)}); B, shown A at {startB}, gets the next ones ({string.Join(", ", seenB)})");
-        Check(b.Transcript.Count(p => p.Length >= 4 && BitConverter.ToUInt32(p, 0) == 0x10068) >= 2,
-            "B receives A's player description as well as its own");
+        int LoginDescriptions(ReplayClient viewer) => viewer.Transcript.Count(p => BitConverter.ToUInt32(p, 0) == 0x10068);
+        Check(LoginDescriptions(a) == 1 && LoginDescriptions(b) == 1,
+            $"each client finishes login once, not again when another avatar appears (A: {LoginDescriptions(a)}, B: {LoginDescriptions(b)})");
         IEnumerable<ulong> ItemsOfA(ReplayClient viewer) =>
             Wire.CreatedIds(viewer.Transcript, 0x8180).Where(i => ((i >> 8) & 0xFFFFFFFF) == (idA.id & 0xFFFFFFFF));
         var shownBefore = ItemsOfA(b).ToHashSet();
         Check(shownBefore.Count > 0, $"B is shown A's equipped weapon ({shownBefore.Count} item(s))");
+        // Networking grade 4 warm-up (2 December 2026): played to the real game, the first jump another player makes after the body was placed in the game is dropped unless the body was told
+        // where it stands again and again for a moment (six times, 250 ms apart, from half a second after it appeared). A real game sends nothing while it stands, so the server tells.
+        Settle(1.8);
+        var warm = Wire.PositionFlagsOf(b.Transcript, idA.id).Where(p => p.Flags == 4).ToList();
+        Check(warm.Count is >= 5 and <= 6, $"B, shown A, is told 5 or 6 times where A stands in the first seconds, with ground contact ({warm.Count})");
 
         // Movement is relayed to the other player and not echoed back.
         a.Drain(); b.Drain();
@@ -78,6 +84,46 @@ internal static class MultiplayerScenario
         Check(WaitBoth(() => Wire.PositionsOf(a.Inbox, idB.id).Any(p => p == (StartCell, 135f, 15f, 126.5f)), 3),
             "B's move is relayed to A");
         Check(!Wire.PositionsOf(a.Inbox, idA.id).Any(), "A is not sent its own move back");
+
+        // Networking grade 3 (2 December 2026): a move goes on as it arrives, not at the end of the server's 50 ms beat. Thirty small moves of A, and the
+        // time each takes to be told to B (the median would be 25 ms or more if each waited for the beat).
+        var delays = new List<double>();
+        var relayStamps = new List<ushort>();
+        for (var i = 0; i < 30; i++)
+        {
+            a.Drain(); b.Drain();
+            var x = 141f + i * 0.1f;
+            var target = ReplayClient.Outdoor(StartCell, x, 20f);
+            var relayFrom = System.Diagnostics.Stopwatch.GetTimestamp();
+            a.SendPosition(StartCell, x, 20f, 126f);
+            b.WaitFor(() => Wire.PositionsOf(b.Inbox, idA.id).Any(p => p == (target.Cell, target.X, target.Y, 126f)), 1);
+            delays.Add((System.Diagnostics.Stopwatch.GetTimestamp() - relayFrom) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
+            if (Wire.PositionStampsOf(b.Inbox, idA.id).LastOrDefault() is { Length: > 0 } relayed) relayStamps.Add(relayed.Stamp);
+            a.Collect(0.03);
+        }
+        // The real-game second-player check (2 December 2026, the two-laptop test): B's game applies a position of A only when its stamp is newer than the last it has for A. A walking player's
+        // moves were relayed with one and the same stamp, so every step after the first was ignored and each saw the other standing where it was first shown.
+        Check(relayStamps.Count >= 28 && relayStamps.Zip(relayStamps.Skip(1)).All(pair => pair.Second == (ushort)(pair.First + 1)),
+            $"every move of A that B is told carries the next position stamp ({relayStamps.Count} moves, stamps {(relayStamps.Count > 0 ? relayStamps[0] : 0)} to {(relayStamps.Count > 0 ? relayStamps[^1] : 0)})");
+        delays.Sort();
+        Check(delays[delays.Count / 2] < 15 && delays[^2] < 120,
+            $"A's moves reach B as they arrive (median {delays[delays.Count / 2]:0.0} ms, slowest but one {delays[^2]:0.0} ms; waiting for the 50 ms beat would make the median 25 ms or more)");
+
+        // Networking grade 4 (2 December 2026, your "both players see each other running and idle, but the actions are not working, such as jump not sighted"): the game's position pack carries
+        // a jump (flag 0x2 and the jump velocity), and the relay used to say "on the ground" to everyone else. A's jump reaches B with its flag and velocity, the reports in the air say so
+        // (no contact), the ones after the landing say contact again, and A is not sent its own jump back.
+        a.Drain(); b.Drain();
+        a.SendJump(StartCell, 142f, 20f, 126f, 1.5f, 0.5f, 6.0f);
+        Check(b.WaitFor(() => Wire.PositionFlagsOf(b.Inbox, idA.id).Any(p => (p.Flags & 2) != 0), 2), "A's jump reaches B with the jump flag");
+        var jumped = Wire.PositionFlagsOf(b.Inbox, idA.id).FirstOrDefault(p => (p.Flags & 2) != 0);
+        Check(jumped.Jump is { } v && Math.Abs(v.X - 1.5f) < 1e-4 && Math.Abs(v.Y - 0.5f) < 1e-4 && Math.Abs(v.Z - 6.0f) < 1e-4,
+            $"with the velocity A's game reported ({(jumped.Jump is { } w ? $"{w.X:0.0}, {w.Y:0.0}, {w.Z:0.0}" : "none")})");
+        a.SendPosition(StartCell, 142.4f, 20.2f, 128f);
+        Check(b.WaitFor(() => Wire.PositionFlagsOf(b.Inbox, idA.id).Any(p => p.Flags == 0), 2), "A's next report, still in the air, says it is not in contact with the ground");
+        a.Collect(1.5); // the arc of a 6 m/s jump lasts 1.2 s
+        a.SendPosition(StartCell, 142.9f, 20.3f, 126f);
+        Check(b.WaitFor(() => Wire.PositionFlagsOf(b.Inbox, idA.id).LastOrDefault().Flags == 4, 2), "and after the landing the reports say contact again");
+        Check(!Wire.PositionFlagsOf(a.Inbox, idA.id).Any(), "A is not sent its own jump back");
 
         // Chat: speech reaches both, a tell only its recipient.
         a.Drain(); b.Drain();
@@ -111,7 +157,7 @@ internal static class MultiplayerScenario
         // A fight with B watching from two metres away.
         var candidates = Candidate.Load(worldPath);
         var killed = new HashSet<uint>(); var unseen = new Dictionary<uint, int>();
-        var kills = 0; var lootChecked = false; var started = DateTime.UtcNow;
+        var kills = 0; var lootChecked = false; var glowChecked = false; var started = DateTime.UtcNow;
         foreach (var c in candidates)
         {
             if (kills >= 6 || lootChecked || (DateTime.UtcNow - started).TotalSeconds > 140) break;
@@ -131,6 +177,22 @@ internal static class MultiplayerScenario
             }
             if (!visible) { unseen[c.Entity] = unseen.GetValueOrDefault(c.Entity) + 1; continue; }
 
+            if (!glowChecked)
+            {
+                bool Fx(ReplayClient who, uint opcode) => who.Inbox.Any(p => p.Length >= 20 &&
+                    BitConverter.ToUInt32(p, 0) == opcode && BitConverter.ToUInt64(p, 4) == c.Iid &&
+                    BitConverter.ToUInt32(p, 16) == 0x810002B2);
+                Check(Fx(a, 0x100A0) && Fx(b, 0x100A0), "both players receive a light for the enemy each selected");
+                a.Drain(); b.Drain();
+                a.Script(Wire.SelectRequest, Wire.Identity(idA.id));
+                Check(WaitBoth(() => Fx(a, 0x100A1) && Wire.ObjectStatValues(b.Inbox, c.Iid, 0x102).Any(), 3) && !Fx(b, 0x100A1),
+                    "clearing one player's enemy stops only their light; the other player's selection stays lit");
+                a.Drain(); b.Drain();
+                a.Script(Wire.SelectRequest, Wire.Identity(c.Iid));
+                Check(WaitBoth(() => Fx(a, 0x100A0) && Wire.ObjectStatValues(b.Inbox, c.Iid, 0x102).Any(), 3) && !Fx(b, 0x100A1),
+                    "reselecting restores the light without restarting the other observer's light");
+                glowChecked = true;
+            }
             a.Drain(); b.Drain();
             Note($"both players can see and select entity 0x{c.Entity:X8} (level {c.Level}, {c.Health} health)");
             a.Script(Wire.EnterCombatRequest, Wire.Identity(c.Iid));

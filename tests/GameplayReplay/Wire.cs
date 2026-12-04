@@ -65,8 +65,10 @@ internal static partial class Wire
     /// <summary>The request's own words inside <see cref="ExamineRequest"/>: what the reply must echo.</summary>
     public static byte[] ExamineNative(byte[] request) => request[24..^4];
 
-    /// <summary>A read profile: the echoed request, whether it ends with the tab word, and the text rows (name first).</summary>
-    public readonly record struct ExamineProfile(byte[] Echo, bool Extended, int Nodes, List<string?> Texts, bool WellFormed, bool OrdersIncrease = false);
+    /// <summary>A read profile: the echoed request, whether it ends with the tab word, the text rows (name first) and each text
+    /// row's appearance word (the 2002 client reads it as its colour, alpha red green blue).</summary>
+    public readonly record struct ExamineProfile(byte[] Echo, bool Extended, int Nodes, List<string?> Texts, bool WellFormed, bool OrdersIncrease = false,
+        List<uint>? Colours = null);
 
     /// <summary>The profiles in <paramref name="messages"/>; <paramref name="echoBytes"/> is the length of the request words each one echoes (12 for the 2002 layout).</summary>
     public static IEnumerable<ExamineProfile> ExamineProfiles(IEnumerable<byte[]> messages, int echoBytes = 12)
@@ -84,26 +86,28 @@ internal static partial class Wire
             var at = 24 + echo.Length;
             var nodes = (int)U32(a, at); at += 4;
             var texts = new List<string?>();
+            var colours = new List<uint>();
             var good = nodes is > 0 and < 64;
             var lastOrder = 0u; var increasing = true;
             for (var i = 0; i < nodes && good; i++)
             {
                 if (at + 12 > a.Length) { good = false; break; }
                 // The 2002 client's node reader (ac2client.exe 0x59B720): every node is type, order and appearance, then its value.
-                var type = U32(a, at); var order = U32(a, at + 4); at += 12;
+                var type = U32(a, at); var order = U32(a, at + 4); var appearance = U32(a, at + 8); at += 12;
                 if (order <= lastOrder) increasing = false;
                 lastOrder = order;
                 if (type == 0x40000004)
                 {
                     using var reader = new AC2Reader(new MemoryStream(a[at..]));
                     texts.Add(new AC2RE.Definitions.StringInfo(reader).literalValue);
+                    colours.Add(appearance);
                     at += (int)reader.BaseStream.Position;
                 }
                 else if (type != 0x40000006) good = false; // a break has no value after its appearance word
             }
             if (good && at + 8 <= a.Length && U32(a, at) == 0x203) { extended = true; at += 4; }
             good = good && at + 4 == a.Length && U32(a, at) == 0;
-            yield return new ExamineProfile(echo, extended, nodes, texts, good, increasing);
+            yield return new ExamineProfile(echo, extended, nodes, texts, good, increasing, colours);
         }
     }
 
@@ -238,6 +242,14 @@ internal static partial class Wire
     /// </summary>
     public static IEnumerable<(int Length, ushort Stamp)> PositionStampsOf(IEnumerable<byte[]> messages, ulong id) =>
         messages.Where(p => p.Length >= 56 && U32(p, 0) == PositionReport && U64(p, 4) == id).Select(p => (p.Length, BitConverter.ToUInt16(p, 48)));
+
+    /// <summary>
+    /// The pack flags and jump velocity of an object's position reports (0x10086; the flag word at byte 44 of the message: JUMP 0x2, CONTACT 0x4; a jump's velocity, three floats, after the
+    /// stamps at byte 54 of a 68-byte message), in the order they were told.
+    /// </summary>
+    public static IEnumerable<(uint Flags, (float X, float Y, float Z)? Jump)> PositionFlagsOf(IEnumerable<byte[]> messages, ulong id) =>
+        messages.Where(p => p.Length >= 56 && U32(p, 0) == PositionReport && U64(p, 4) == id)
+            .Select(p => (U32(p, 44), (U32(p, 44) & 2) != 0 && p.Length >= 66 ? ((float X, float Y, float Z)?)(BitConverter.ToSingle(p, 54), BitConverter.ToSingle(p, 58), BitConverter.ToSingle(p, 62)) : null));
 
     /// <summary>The modes an object was put in (0x10082: id, instance, stamp, mode), e.g. a creature's fighting stance 0x41000012.</summary>
     public static IEnumerable<uint> ModesOf(IEnumerable<byte[]> messages, ulong id) =>
@@ -663,6 +675,8 @@ internal static partial class Wire
         public Dictionary<uint, uint> ChatFilters { get; init; } = new();
         /// <summary>The saved window and HUD layout (bit 0x10): by layout, by window, its five words.</summary>
         public Dictionary<uint, Dictionary<uint, uint[]>> Layout { get; init; } = new();
+        /// <summary>The game's own option flags (bit 0x80; 0x04 damage numbers, 0x08 others' damage numbers), 0 when not sent.</summary>
+        public uint Flags { get; init; }
     }
 
     /// <summary>
@@ -671,11 +685,29 @@ internal static partial class Wire
     /// </summary>
     /// <summary>
     /// The visual ordering stamps of every visual update about an object, in order: behaviours, modes, its body, attack stories
-    /// and its public stats (0x1006A, such as the level). They are one sequence (the object description's single stamp).
+    /// and its public stats (0x1006A, such as the level), and its effects started and stopped (Physics__DoFX 0x100A0, StopFX 0x100A1:
+    /// the target glow). They are one sequence (the object description's single stamp).
     /// </summary>
     public static IEnumerable<ushort> VisualStamps(IEnumerable<byte[]> messages, ulong id) =>
-        messages.Where(p => p.Length >= 16 && U32(p, 0) is 0x1006A or 0x1007F or 0x10080 or 0x10082 or 0x1009F or 0x100A0 or 0x100A8 or 0x100A9 && U64(p, 4) == id)
+        messages.Where(p => p.Length >= 16 && U32(p, 0) is 0x1006A or 0x1007F or 0x10080 or 0x10082 or 0x1009F or 0x100A0 or 0x100A1 or 0x100A8 or 0x100A9 && U64(p, 4) == id)
             .Select(p => BitConverter.ToUInt16(p, 14));
+
+    /// <summary>
+    /// What a world object's CreateObject says after its body description, whatever that description's length (a creature's carries
+    /// the target light since 0.4.67, a person's its rebuilt look): [opcode][id][body][0x8080][lifetime][visual stamp][mode][cell]
+    /// [x][y][z][turn: 4 floats][0: 8 bytes][0x02000086][entity]. Null for a message that is not one.
+    /// </summary>
+    public readonly record struct Described(ulong Id, int At, ushort Instance, ushort Stamp, uint Mode, uint Cell, float X, float Y, float Z, uint Entity);
+
+    public static Described? Description(byte[] p)
+    {
+        if (p.Length < 24 || U32(p, 0) != CreateObject) return null;
+        for (var at = 12; at + 60 <= p.Length; at += 2)
+            if (U32(p, at) == 0x8080u && U32(p, at + 8) >> 24 is 0x40 or 0x41 && U32(p, at + 52) == 0x02000086u)
+                return new(U64(p, 4), at, BitConverter.ToUInt16(p, at + 4), BitConverter.ToUInt16(p, at + 6), U32(p, at + 8), U32(p, at + 12),
+                    BitConverter.ToSingle(p, at + 16), BitConverter.ToSingle(p, at + 20), BitConverter.ToSingle(p, at + 24), U32(p, at + 56));
+        return null;
+    }
 
     /// <summary>The visual ordering stamp an object's description (CreateObject) starts it at, for each description of it.</summary>
     public static IEnumerable<ushort> CreatedVisualStamps(IEnumerable<byte[]> messages, ulong id) =>
@@ -723,7 +755,7 @@ internal static partial class Wire
         var hotbar = new List<(uint, ulong)?>();
         uint rows = 0, radar = 0;
         var layout = new Dictionary<uint, Dictionary<uint, uint[]>>();
-        if ((mask & ~0x76UL) != 0) return bad; // only the parts this server writes
+        if ((mask & ~0xF6UL) != 0) return bad; // only the parts this server writes
         if ((mask & 0x02) != 0)
         {
             var count = (int)words[c++];
@@ -769,8 +801,11 @@ internal static partial class Wire
             if (entries > 32 || c + entries * 2 > words.Length) return bad;
             for (var i = 0; i < entries; i++) { var key = words[c++]; filters[key] = words[c++]; }
         }
+        // The game's option flags (bit 0x80, read last at 0x594E77 into +0x78; without it the game takes 0: no damage numbers).
+        uint flags = 0;
+        if ((mask & 0x80) != 0) { if (c >= words.Length) return bad; flags = words[c++]; }
         var endsHere = c + 1 < words.Length && words[c] == 0 && words[c + 1] == 5;
-        return new Options(endsHere, mask, hotbar, rows, radar) { ChatFilters = filters, Layout = layout };
+        return new Options(endsHere, mask, hotbar, rows, radar) { ChatFilters = filters, Layout = layout, Flags = flags };
     }
 
     /// <summary>The death-state messages the server sends the player: 1 when it dies, 0 when it is revived.</summary>

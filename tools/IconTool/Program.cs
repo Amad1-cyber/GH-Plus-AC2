@@ -3,17 +3,11 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using MODAC2;
 
-// Renders the crest into the launcher icon. Usage: IconTool <output.ico> [preview.png]
+// Renders the MOD-AC2 insignia (0.4.59: "MOD", "AC", "2+" on the crest's shield) into the launcher icon.
+// Usage: IconTool <output.ico> [preview.png]
 var iconPath = args[0];
 var previewPath = args.Length > 1 ? args[1] : null;
 int[] sizes = [16, 24, 32, 48, 64, 128, 256];
-
-// Asheron's Call 2: Fallen Kings. The lettering cannot be read at 16 pixels, so that size keeps the plain crest.
-const string IconLabel = "AC2:FK";
-string? Label(int size) => size >= 24 ? IconLabel : null;
-
-// The M is for "mod". Big enough to read even at 16 pixels, so every size has it.
-const string IconMonogram = "M";
 
 byte[] Png(int size)
 {
@@ -22,7 +16,7 @@ byte[] Png(int size)
     {
         g.Clear(Color.Transparent);
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-        Crest.Draw(g, new RectangleF(size * 0.04f, size * 0.02f, size * 0.92f, size * 0.96f), detailed: size >= 48, label: Label(size), monogram: IconMonogram);
+        Crest.DrawInsignia(g, new RectangleF(size * 0.04f, size * 0.02f, size * 0.92f, size * 0.96f), detailed: size >= 48);
     }
     using var stream = new MemoryStream();
     bitmap.Save(stream, ImageFormat.Png);
@@ -55,7 +49,7 @@ if (previewPath is not null)
     using (var g = Graphics.FromImage(sheet))
     {
         g.Clear(Palette.Black);
-        Crest.Draw(g, new RectangleF(10, 10, 310, 310), true, IconLabel, IconMonogram);
+        Crest.DrawInsignia(g, new RectangleF(10, 10, 310, 310), true);
         var x = 350;
         foreach (var size in new[] { 128, 64, 48, 32, 24, 16 })
         {
@@ -63,7 +57,7 @@ if (previewPath is not null)
             using (var sg = Graphics.FromImage(small))
             {
                 sg.Clear(Color.Transparent);
-                Crest.Draw(sg, new RectangleF(size * 0.04f, size * 0.02f, size * 0.92f, size * 0.96f), size >= 48, Label(size), IconMonogram);
+                Crest.DrawInsignia(sg, new RectangleF(size * 0.04f, size * 0.02f, size * 0.92f, size * 0.96f), size >= 48);
             }
             g.DrawImage(small, x, 20);
             x += size + 12;

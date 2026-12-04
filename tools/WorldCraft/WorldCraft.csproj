@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- MOD-AC2 World Craft (0.5.4): the 3D world editor, its own C# program. The Mod-AC2 build (dist\worldcraft, beside the launcher)
+       carries Mod-AC2's editor PIN when src\EditorPin.cs is present; the Open build (the MOD-AC2Server Tool's, -p:Edition=Open)
+       never does, and asks each host to choose a PIN of their own. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>MODAC2.WorldCraftApp</RootNamespace>
+    <AssemblyName>MOD-AC2 World Craft</AssemblyName>
+    <Product>MOD-AC2 World Craft</Product>
+    <AssemblyTitle>MOD-AC2 World Craft</AssemblyTitle>
+    <Description>The 3D world editor for Asheron's Call 2: Fallen Kings worlds</Description>
+    <ApplicationIcon>..\..\src\Assets\modac2.ico</ApplicationIcon>
+    <StartupObject>MODAC2.WorldCraftApp.Program</StartupObject>
+    <VersionPrefix>$([System.Text.RegularExpressions.Regex]::Replace($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\..\src\MODAC2.csproj')), '(?s)^.*?&lt;VersionPrefix&gt;([^&lt;]+)&lt;/VersionPrefix&gt;.*$', '$1'))</VersionPrefix>
+    <BuildNumber Condition="'$(BuildNumber)' == ''">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\..\build.number').Trim())</BuildNumber>
+    <FileVersion>$(VersionPrefix).$(BuildNumber)</FileVersion>
+    <InformationalVersion>$(VersionPrefix)+build.$(BuildNumber)</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Edition)' != 'Open' And Exists('$(MSBuildThisFileDirectory)..\..\src\EditorPin.cs')">
+    <DefineConstants>$(DefineConstants);HAS_EDITOR_PIN</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\shared\MODAC2.WorldCraft.csproj" />
+    <ProjectReference Include="..\..\third_party\ac2re\src\AC2RE-master\src\AC2RE.Definitions\AC2RE.Definitions.csproj" />
+    <Compile Include="..\..\src\EditorPinCheck.cs" Link="EditorPinCheck.cs" />
+    <Compile Include="..\AppUpdater.cs" Link="AppUpdater.cs" />
+    <Compile Include="..\TexturePixels.cs" Link="TexturePixels.cs" />
+    <Compile Include="..\Remaster\NativeDatWriter.cs" Link="NativeDatWriter.cs" />
+    <Compile Include="..\ServerTool\WanCheck.cs" Link="WanCheck.cs" />
+    <Compile Include="..\ServerTool\WorldProfile.cs" Link="WorldProfile.cs" />
+    <Compile Include="..\..\player\OnlineStatus.cs" Link="OnlineStatus.cs" />
+    <Compile Include="..\DesktopShortcut.cs" Link="DesktopShortcut.cs" />
+    <Compile Include="..\..\src\EditorPin.cs" Link="EditorPin.cs" Condition="'$(Edition)' != 'Open' And Exists('$(MSBuildThisFileDirectory)..\..\src\EditorPin.cs')" />
+    <Resource Include="..\..\src\Assets\modac2.ico" Link="modac2.ico" />
+    <InternalsVisibleTo Include="WorldCraftTests" />
+    <Using Include="System.IO" />
+  </ItemGroup>
+</Project>

@@ -4,14 +4,56 @@ namespace MODAC2.Server;
 
 internal sealed partial class GameServer
 {
+    /// <summary>
+    /// At start-up: a character bound within 8 m of where a moved lifestone stood (AddedLifestones.Moves) is bound beside it where
+    /// it stands now, 2 m in front of it, as binding there would have put it (a binding keeps the spot one stood on).
+    /// </summary>
+    private void RebindMovedLifestones()
+    {
+        var moved = 0;
+        foreach (var (block, x, y, now) in AddedLifestones.Moves)
+            foreach (var character in _characters.All.Where(c => c.Binding is { } b && b.Cell >> 16 == block &&
+                                                                (b.X - x) * (b.X - x) + (b.Y - y) * (b.Y - y) < 64))
+            {
+                var half = now.Heading * MathF.PI / 128; // the lifestone's front, 2 m out
+                character.Binding = now with { X = now.X - 2 * MathF.Sin(half), Y = now.Y - 2 * MathF.Cos(half) };
+                moved++;
+            }
+        // A lifestone taken out (content/lifestones.json "removed"): the characters bound where it stood are bound beside the nearest lifestone left.
+        var lifestones = _world?.Population.Actors.Values.Where(a => a.IsLifestone).ToList() ?? [];
+        var rebound = 0;
+        if (lifestones.Count > 0)
+            foreach (var (block, x, y) in AddedLifestones.Removed)
+                foreach (var character in _characters.All.Where(c => c.Binding is { } b && b.Cell >> 16 == block && (b.X - x) * (b.X - x) + (b.Y - y) * (b.Y - y) < 64))
+                {
+                    var from = character.Binding!;
+                    var stone = lifestones.Select(l => (Stone: l, Far: WorldPopulation.Distance(from, l.At))).Where(p => float.IsFinite(p.Far)).OrderBy(p => p.Far).Select(p => p.Stone).FirstOrDefault();
+                    if (stone is null) continue;
+                    var half = stone.At.Heading * MathF.PI / 128;
+                    character.Binding = stone.At with { X = stone.At.X - 2 * MathF.Sin(half), Y = stone.At.Y - 2 * MathF.Cos(half) };
+                    rebound++;
+                }
+        if (moved == 0 && rebound == 0) return;
+        _characters.Save();
+        if (moved > 0) Log.Info($"Lifestones: {moved} character(s) bound where a moved lifestone stood are bound beside it where it stands now.");
+        if (rebound > 0) Log.Info($"Lifestones: {rebound} character(s) bound where a lifestone was taken out are bound beside the nearest one left.");
+    }
+
+    /// <summary>How long (s) after a relocation the old scene's objects stay before they are taken away.</summary>
+    internal const float OldSceneSeconds = 5;
+
     private void Relocate(Connection client, Placement destination)
     {
         var character = client.Playing!;
         StopMusic(client);
+        StopGathering(client, notify: true);
         // End the old interaction before tearing down its scene. In particular a recall
-        // must not leave a corpse window or a merchant pointing into the previous landblock.
-        foreach (var corpse in _corpseLoot.Where(p => p.Value.Owner == character.Id))
-            client.Send(Script2002.ClosedLoot(corpse.Key));
+        // must not leave a corpse window or a merchant pointing into the previous landblock. Only the window that is open: closing
+        // every corpse that holds the player's loot also named corpses the game had already taken from its scene, and the game
+        // crashed on that (Connection.Send; 30 November 12:54, the player's own death corpse after Resurrect and an @tp).
+        CloseShopWindow(client, tell: false); // its items go while the vendor is still in view (ShopWindowGameplay.cs)
+        CloseCraftBench(client, tell: false); // and the crafting bench's while its forge is (CraftBenchWindow.cs)
+        if (client.OpenLoot != 0) client.Send(Script2002.ClosedLoot(client.OpenLoot));
         client.ShopActor = 0; client.ShopExpiresAt = 0;
         client.ProtectedUntil = Elapsed + CreatureAggression.ArrivalGrace;
         // Existing pursuers must also release this character. The perception check
@@ -28,9 +70,16 @@ internal sealed partial class GameServer
         character.Position = destination;
         client.Movement.Reset(destination.Cell, destination.X, destination.Y, Elapsed); // a move the server made is not the player's speed
         BroadcastPlayerPosition(client, destination, ((uint)destination.Heading << 24) | 0x007F7F7Fu);
+        ScheduleWarmups(client); // placed in view of the players who still see them: told again a few times (a first jump after a placement is otherwise not drawn)
         _characters.Save();
-        SetCombat(client, false); client.Target = 0;
+        SetCombat(client, false); ChangeTarget(client, 0);
         client.Send(ForcedMove(client, destination));
+        // The old scene's objects stay a few seconds more while the new one is made: an attack's story (its swing, missile and
+        // hit hooks) still running in the game names its target, and the game's script engine crashed when that target was
+        // destroyed under it (ac2client.exe+0x3F72D: 29 November 18:24 after Resurrect, 30 November 01:36 after a portal taken
+        // in the middle of a fight).
+        client.KeepSceneUntil = Elapsed + OldSceneSeconds;
+        client.SceneCompletionPending = true;
         RefreshScene(client);
         client.WorldUseReadyAt = Elapsed + 5;
         Log.Info($"{character.Name} travelled to cell 0x{destination.Cell:X8}.");
@@ -92,15 +141,32 @@ internal sealed partial class GameServer
     private void UseWorldObject(Connection client, ulong id)
     {
         var character = client.Playing!;
-        if (PickupGroundItem(client, id)) return;
+        if (PickupGroundItem(client, id) || PickupCraftItem(client, id)) return;
         // One's own corpse is only shown after Resurrect (DeathDropsGameplay): a dead owner reaching for it is told why.
         if (character.Health == 0 && _deathCorpses.TryGetValue(id, out var owner) && owner.Id == character.Id)
         { client.Send(Script2002.Chat("You must be alive to recover your corpse. Use Resurrect, then return to it.")); return; }
         if (_world is null || !_world.Population.Actors.TryGetValue(id, out var actor) || !client.Visible.Contains(id))
         { client.Send(Script2002.Chat("That world object is not available.")); return; }
+        if (actor.CraftSign)
+        {
+            if (character.Health == 0) client.Send(Script2002.Chat("You must be alive to read the sign."));
+            else if (WorldPopulation.Distance(Position(character), actor.At) > 4) client.Send(Script2002.Chat("Move closer to read the sign."));
+            else if (client.WorldUseReadyAt <= Elapsed)
+            {
+                client.Send(Script2002.Chat($"{actor.Name}: {actor.Description}", 8));
+                client.LastWorldUse = id;
+                client.WorldUseReadyAt = Elapsed + 1;
+            }
+            return;
+        }
         if (_deathCorpses.ContainsKey(id)) { OpenCorpse(client, actor); return; }
+        if (OpenChest(client, actor)) return; // a treasure chest (TreasureChestGameplay.cs)
+        // A communal forge first: it has a mine's entity (CraftingVocations.ForgeEntity), so the mining code would take it for a stone.
+        if (UseForge(client, actor)) return; // a communal forge (CraftingVocations.cs)
+        if (UseProp(client, actor)) return; // a Standing Torch (DungeonProps.cs): it has a mine's entity too
+        if (character.Health > 0 && UseMine(client, actor)) return; // a mining stone (MiningGameplay.cs)
         if (character.Health == 0) { client.Send(Script2002.Chat("You cannot use world objects while dead.")); return; }
-        if (WorldPopulation.Distance(Position(character), actor.At) > (actor.IsNpc ? 8 : 4))
+        if (WorldPopulation.Distance(Position(character), actor.At) > (actor.IsNpc ? 8 : IsShard(actor) ? ShardReach : 4))
         { client.Send(Script2002.Chat(actor.IsNpc
             ? $"Move closer (within 8 metres) to talk to {actor.Name}; you are {WorldPopulation.Distance(Position(character), actor.At):0} metres away."
             : "Move closer to use that object.", 8)); return; }
@@ -117,6 +183,7 @@ internal sealed partial class GameServer
             client.Send(Script2002.Chat("Wait a moment before using another world object.")); return;
         }
         client.LastWorldUse = id;
+        if (UseVaultShard(client, character, actor)) return; // a vault's story shard (VaultShardGameplay.cs)
         if (actor.IsCreature && actor.Health == 0)
         {
             OpenCorpse(client, actor);
@@ -136,6 +203,8 @@ internal sealed partial class GameServer
             }
             if (character.Level < actor.RequiredLevel) { client.Send(Script2002.Chat($"This portal requires level {actor.RequiredLevel}.")); return; }
             if (!OpenVault(client, character, actor)) return; // a vault's portal opens for its glyph (GlyphGameplay.cs)
+            Log.Info($"{character.Name} used portal 0x{actor.Id:X16} to cell 0x{destination.Cell:X8} " +
+                     $"(selection 0x{client.ClientSelection:X16}, examined 0x{client.Examined:X16}).");
             client.Send(Used(character, actor, destination)); Relocate(client, destination);
         }
         else if (actor.IsLifestone)
@@ -155,8 +224,11 @@ internal sealed partial class GameServer
         {
             Select(client, actor.Id);
             client.ConversationNpc = actor.Id;
-            var questHandled = UseHuntNpc(client, actor);
-            var shopOpened = !questHandled && OpenNpcShop(client, actor);
+            // Heads handed in first to a townsperson who gives hunts (BodyPartsGameplay.cs, 0.4.73); the click goes on to their quests.
+            if (!actor.CraftPerson && _huntGivers.Contains(WorldPopulation.NpcIdentity(actor))) TurnInHeads(client, character, actor);
+            // A kingdom's stone, shrine or fort grants its skills to its members (KingdomGameplay.cs), after any errand to it.
+            var questHandled = UseHuntNpc(client, actor) || (!actor.CraftPerson && UseKingdomShrine(client, character, actor));
+            var shopOpened = (!questHandled || actor.CraftMerchant) && OpenNpcShop(client, actor);
             if (!questHandled && !shopOpened && actor.Topics.Count > 0)
             {
                 var index = client.NpcTopicIndex.GetValueOrDefault(actor.Id) % actor.Topics.Count;
@@ -164,7 +236,7 @@ internal sealed partial class GameServer
                 client.NpcTopicIndex[actor.Id] = (index + 1) % actor.Topics.Count;
             }
             // A resident with no task, stock or story of its own talks (content/npc-life.json).
-            else if (!questHandled && !shopOpened && actor.RebuiltNpc && SpeakAsResident(client, actor)) { }
+            else if (!questHandled && !shopOpened && actor.RebuiltNpc && actor.NpcRole != "point" && SpeakAsResident(client, actor)) { }
             // A teaching stone teaches and a kingdom stone tells its kingdom's purpose: the object's own text from the data.
             else if (!questHandled && !shopOpened && actor.Description.Length > 0)
             {
@@ -196,14 +268,21 @@ internal sealed partial class GameServer
         var target = fields[9] | ((ulong)fields[10] << 32);
         if (character.Items.Any(saved => saved.Id == item))
         {
-            UseInventoryItem(client, item, target);
+            // The real client can send repeated uses of the same item within a few milliseconds, toggling it back off.
+            if (client.LastInventoryUse != item || Elapsed - client.InventoryUseAt >= 0.1f)
+            {
+                client.LastInventoryUse = item;
+                client.InventoryUseAt = Elapsed;
+                UseInventoryItem(client, item, target);
+            }
+            else Log.Info($"Ignored a repeated inventory use of 0x{item:X16} from {character.Name}.");
             // Whatever the use did, the game keeps an hourglass over the item until it is told the use is over. Styles A and
             // B re-create the item instead, and C is kept as it was, for comparison.
             if (client.EquipStyle is 'D' or 'E') client.Send(Script2002.ItemUsed(character.Id, item, target));
         }
-        else if (!UseCorpseItem(client, item, target))
+        else if (!UseCorpseItem(client, item, target) && !UseShopItem(client, item, target) && !UseBenchItem(client, item, target))
         {
-            if (_world?.Population.Actors.GetValueOrDefault(item) is { IsNpc: true } || _groundItems.ContainsKey(item))
+            if (_world?.Population.Actors.GetValueOrDefault(item) is { IsNpc: true } || _groundItems.ContainsKey(item) || _craftGround.ContainsKey(item) || IsChest(item))
             {
                 // Finish the pending use even when the player is too far away, dead or still waiting.
                 // A refusal used to leave the 2002 usage system holding the interaction open.

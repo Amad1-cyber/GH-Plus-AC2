@@ -13,7 +13,8 @@ namespace MODAC2.Server;
 /// <item>It stalks its prey: it follows while it can see them (within <see cref="StalkSight"/>), then goes where it last saw
 /// them, and gives up only once it has lost them for <see cref="LoseTrackSeconds"/>, when they go where it cannot follow, or
 /// when it is led <see cref="StalkLeash"/> from home.</item>
-/// <item>At <see cref="FleeHealthPercent"/>% of its health it turns and flees for <see cref="FleeSeconds"/> s, once a life
+/// <item>At <see cref="FleeHealthPercent"/>% of its health, or on its last point (health is in whole points since 0.4.60: a
+/// creature of 5 health is never at 15%), it turns and flees for <see cref="FleeSeconds"/> s, once a life
 /// (outdoors; not a dungeon's warden or a world event's creature). Its attacker then decides: one who kept after it (within
 /// <see cref="FleeFollow"/> m) it fights to the death; from one who let it go it retreats home. There it recovers its health
 /// once it has been left alone for <see cref="RecoverSeconds"/> s; until then, found again, it fights to the death.</item>
@@ -80,7 +81,11 @@ internal static class CreatureAggression
     /// </summary>
     public static bool ShouldFlee(WorldActor creature) =>
         !creature.Fled && creature.FleeUntil == 0 && creature.Health > 0 && creature.WardenOf is null && !creature.Temporary &&
-        OutdoorGrid.IsOutdoor(creature.At.Cell) && (ulong)creature.Health * 100 <= (ulong)creature.Maximum * FleeHealthPercent;
+        OutdoorGrid.IsOutdoor(creature.At.Cell) &&
+        (HealthLeft(creature) * 100 <= creature.Maximum * (double)FleeHealthPercent || creature.Health == 1 && creature.Maximum > 1);
+
+    /// <summary>What is left of a creature's health, in whole points (0.4.60: blows take whole points).</summary>
+    public static double HealthLeft(WorldActor creature) => creature.Health;
 
     /// <summary>A place <paramref name="metres"/> from <paramref name="place"/>, straight away from <paramref name="threat"/> (outdoors).</summary>
     public static Placement AwayFrom(Placement place, Placement threat, float metres)

@@ -29,6 +29,25 @@ internal sealed partial class GameServer
             case 0x82030005:
                 QueryAllegiance(client, data.ReadBytes((int)size));
                 break;
+            // The Allegiance window's swear, accept, decline and break (SocietyGameplay.cs): the chosen player's identity.
+            case 0x8203000A or 0x8203001C or 0x82030029 or 0x82030009:
+                HandleAllegianceRequest(client, function, data.ReadBytes((int)size));
+                break;
+            case 0x82060006 when size == 28:
+                AddCraftIngredient(client, Identity(), Integer(), Integer());
+                break;
+            case 0x82060012:
+                ExecuteCraftRequest(client, data);
+                break;
+            // The game's own trade window (TradeGameplay.cs): the retail trade requests, which the 2002 game sends with the same numbers.
+            case 0x8215002F when size == 12: OpenTrade(client, Identity()); break;               // OpenTradeNegotiations: the player
+            case 0x82150015 when size == 20: var tradeAmount = Integer(); OfferTradeItem(client, tradeAmount, Identity()); break; // amount, item
+            case 0x8215003F when size == 12: RevokeTradeItem(client, Identity()); break;         // RevokeTradeItem: the item
+            case 0x82150035: data.ReadBytes((int)size); AcceptTrade(client); break;              // AcceptTrade: the game's view of the trade
+            case 0x82150023: data.ReadBytes((int)size); DeclineTrade(client); break;
+            case 0x8215002E: data.ReadBytes((int)size); ResetTrade(client); break;
+            case 0x8215003E: data.ReadBytes((int)size); CloseTrade(client); break;               // CloseTradeNegotiations
+            case 0x82150016: data.ReadBytes((int)size); break;                                    // QueryTrade: answered by the window's own state
             case 0x820C001B:
                 CreateFellowship(client, data.ReadBytes((int)size));
                 break;
@@ -45,7 +64,7 @@ internal sealed partial class GameServer
                 if (function == 0x820C0015) InviteToFellowship(client, who); else DismissFromFellowship(client, who);
                 break;
             case 0x820C000D or 0x820C001A:
-                AnswerInvitation(client, accept: function == 0x820C000D);
+                AnswerInvitation(client, accept: function == 0x820C000D, fromDialog: true);
                 break;
             case 0x820E004F or 0x820E0015:
                 var equipmentData = data.ReadBytes((int)size);
@@ -119,9 +138,17 @@ internal sealed partial class GameServer
                     if (cooldown > 0) { client.Send(Script2002.Chat($"This skill is still recharging. Try again in {Math.Ceiling(cooldown)} seconds.")); break; }
                     if (_world?.Population.Skills.TryGetValue(skillId, out var skill) == true) {
                         if (!CheckSkillState(client, character, skill, skillTarget)) break;
-                        var vigorCost = (uint)SkillEffect.Modify(character.Effects, 0x40128, skill.Vigor);
+                        // The game data's vigor cost, a quarter on Kingsland's curve (KingslandScale; the 2002 skills name none).
+                        var vigorCost = KingslandScale.Vigor((uint)Math.Max(0,
+                            SkillEffect.Modify(character.Effects, 0x40128, skill.Vigor) * (1 - CraftGearBonus(character, 0x40261) / 100)));
                         if (character.Vigor < vigorCost) { client.Send(Script2002.Chat("You do not have enough vigor.")); break; }
                         if (skillId == 0x343) { RecallToLifestone(client, skill); break; }
+                        // A kingdom skill Kingsland works itself (Awe, Refresh, Call, ...: KingdomGameplay.cs); the others go on below.
+                        if (UseKingdomSkill(client, character, skill, skillTarget) is { } kingdomUse)
+                        {
+                            if (kingdomUse) { character.Vigor -= Math.Min(character.Vigor, vigorCost); _characters.Save(); Script2002.SendVitals(client, character); }
+                            break;
+                        }
                         if ((skill.ActiveFlags & NonDamagingSkill) != 0)
                         {
                             // Heals, curses, stuns: the skill's own effects, read from its record (nothing is spent if none applies).
@@ -129,7 +156,7 @@ internal sealed partial class GameServer
                         }
                         else
                         {
-                            client.Target = skillTarget;
+                            ChangeTarget(client, skillTarget);
                             if (!Attack(client, skillId, out var struck)) break;
                             if (struck is not null) ApplyToCreature(client, character, skill, struck);
                             ApplyToPlayer(client, character, skill, EffectsOf(skill.UserEffects), client, userEffects: true);
@@ -146,16 +173,7 @@ internal sealed partial class GameServer
             case 0x82050006: // 6330 say: one StringInfo, without the later channel argument
                 var text = Script2002.ReadText(data);
                 if (data.BaseStream.Position != data.BaseStream.Length) throw new InvalidDataException("Trailing chat data.");
-                if (HandleIncursionCommand(client, text) || HandleMusicCommand(client, text) || HandleEmoteCommand(client, text) || HandleEffectsCommand(client, text) || HandleChatCommand(client, text) || HandleConversationCommand(client, text) || HandleFellowshipCommand(client, text) ||
-                    HandlePvpCommand(client, text) || HandleSocietyCommand(client, text) || HandleTrainerCommand(client, text) || HandleDuelCommand(client, text) ||
-                    HandleGlyphCommand(client, text) || HandleLiveCommand(client, text) || HandleObjectiveCommand(client, text) || HandleAdminCommand(client, text) || HandleQuestCommand(client, text) || HandleCraftCommand(client, text) ||
-                    HandlePlayerCommand(client, text) || HandleNpcCommand(client, text) || HandleDungeonCommand(client, text) || HandleFriendsCommand(client, text) ||
-                    HandleTeleportCommand(client, text) || HandleDevCommand(client, text) || HandleShopCommand(client, text)) break;
-                // Say uses the scene's 180 m radius; tells remain available across the world.
-                foreach (var other in _clients.Values.Where(c => c.Playing is { } listener &&
-                             (c == client || c.SceneReady && WorldPopulation.SightDistance(Position(character), Position(listener)) <= 180)))
-                    other.Send(Script2002.Chat($"{character.Name} says, \"{text}\"", 0x10));
-                Log.Info($"Chat: {character.Name}: {text}");
+                Say(client, character, text);
                 break;
             case 0x8205000B when size == 8:
                 PerformEmote(client, Integer());
@@ -188,8 +206,29 @@ internal sealed partial class GameServer
                 else if (client.ReportedMessages.Add(function))
                     Log.Info($"A window layout upload from {character.Name} could not be read ({size} bytes): {Convert.ToHexString(layoutBody)}");
                 break;
+            case 0x8212000C when size >= 8:
+            {
+                // The game's Options (WM_Player UploadGameOptions): packed values, each a tag and a word (Int 1, Float 3): the option
+                // flags first (damage numbers 0x04, others' 0x08, map coordinates on the radar 0x10, ...), then the radar categories
+                // and the damage-text range. The flags come back at the next login (Script2002.OptionsWords, bit 0x80).
+                var body = data.ReadBytes((int)Math.Min(size, 64));
+                if (BitConverter.ToUInt32(body, 0) == 1)
+                {
+                    var flags = BitConverter.ToUInt32(body, 4);
+                    character.OptionsVersion = 1; // what the game has now, our accept flags included (Script2002.AcceptOptions)
+                    if (character.GameOptions != flags)
+                    {
+                        Log.Info($"{character.Name}'s game options kept: flags 0x{flags:X} (damage numbers {((flags & 0x04) != 0 ? "on" : "off")}); " +
+                                 $"they come back at the next login (the upload: {Convert.ToHexString(body)}).");
+                        character.GameOptions = flags; _characters.Save();
+                    }
+                }
+                else if (client.ReportedMessages.Add(function))
+                    Log.Info($"A settings upload 0x{function:X8} from {character.Name} could not be read ({size} bytes): {Convert.ToHexString(body)}");
+                break;
+            }
             case 0x8212000C or 0x8212002D or 0x82120031:
-                // The game uploading its settings (game, chat and interface options, shortcuts): nothing to answer.
+                // The game uploading its other settings (chat and interface options, shortcuts): nothing to answer.
                 if (client.ReportedMessages.Add(function))
                     Log.Info($"Ignored settings upload 0x{function:X8} ({size} bytes).");
                 break;

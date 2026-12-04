@@ -1,0 +1,49 @@
+MOD-AC2S Remastery Grade 7: the graphics layer pack
+====================================================
+
+This pack is the part of Remastery Grade 7 that may legally be handed out. It holds NO file of Asheron's Call 2: the Grade 7 copy of the game is made
+on your own PC, by the MOD-AC2S Player's "Get Grade 7" button, from the game you have installed (which is not changed). Its textures and lighting are
+made there; this pack only adds the graphics layer that draws the game on a modern Windows.
+
+What is in the pack
+-------------------
+
+d3d8.dll                     d3d8to9 1.16.0, by Patrick Mours (crosire). BSD 2-clause licence: graphics-layer-licenses\d3d8to9-LICENSE.txt
+                             Source: https://github.com/crosire/d3d8to9 (release v1.16.0, SHA-256 122928CFE225C25D30DECF7184A5D37E490CECF3B58256BA3206C7E1853F8AB8).
+                             Turns the game's Direct3D 8 calls into Direct3D 9. Unmodified.
+d3d9.dll                     ReShade 6.8.0 (32-bit), by Patrick Mours (crosire). BSD 3-clause licence: graphics-layer-licenses\ReShade-LICENSE.txt
+                             Source: https://reshade.me, https://github.com/crosire/reshade. The post-processing injector. Unmodified.
+ReShade.ini, ReShadePreset.ini
+                             The settings of the Grade 7 look (anti-aliasing, ambient occlusion, bloom, sharpening, colour grading with the shadows lifted).
+                             Written by MOD-AC2S (tools\Install-GraphicsLayer.ps1 -Grade 7).
+reshade-shaders\Textures\UIMask.png
+                             The mask that keeps the game's windows clear of the effects. Made by MOD-AC2S.
+reshade-shaders\Shaders\ReShade.fxh
+                             From https://github.com/crosire/reshade-shaders (slim branch). CC0 1.0 (the file says so itself).
+reshade-shaders\Shaders\SweetFX\SMAA.fx, SMAA.fxh, CAS.fx
+                             SMAA anti-aliasing (SweetFX by CeeJayDK, MIT licence: graphics-layer-licenses\SweetFX-LICENSE.txt; SMAA.fxh is by Jorge Jimenez et al.,
+                             MIT, with its notice in the file) and AMD's Contrast Adaptive Sharpening (MIT, with AMD's notice in the file). Unmodified.
+reshade-shaders\Textures\SweetFX\AreaTex.png, SearchTex.png
+                             SMAA's two precomputed lookup pictures, from the SMAA distribution by Jorge Jimenez et al. (MIT, with the notice in SMAA.fxh, which
+                             travels with them). SMAA.fx cannot run without them. Unmodified.
+reshade-shaders\Shaders\FakeMotionBlur.fx
+                             By Ganossa (2015), with the permission notice in the file. Unmodified.
+
+What is NOT in the pack, and where it comes from
+------------------------------------------------
+
+These shader files are published by their authors without a licence that lets anyone else pass them on, so MOD-AC2S does not hand them out. The Player
+fetches each one straight from its author's repository, at a fixed version, and takes it only if its SHA-256 is the one the pack's manifest names (this is
+what ReShade's own installer does with these repositories):
+
+  qUINT_mxao.fx, qUINT_bloom.fx, qUINT_dof.fx, qUINT_lightroom.fx, qUINT_common.fxh
+      qUINT by Pascal Gilcher (Marty McFly): https://github.com/martymcmodding/qUINT (commit 98fed77b2666...), "Copyright (c) Pascal Gilcher / Marty McFly.
+      All rights reserved."
+  UIMask.fx, ReShadeUI.fxh
+      https://github.com/crosire/reshade-shaders (slim branch, commit fd0022170615...), UIMask.fx by luluco250.
+
+Redistribution
+--------------
+
+The BSD licences above require their text to travel with the binaries: it is in graphics-layer-licenses\ inside every Grade 7 copy the Player makes.
+The names "crosire", "Patrick Mours" and "ReShade" are not used to endorse MOD-AC2S (ReShade's licence, clause 3).

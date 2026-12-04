@@ -19,11 +19,11 @@ internal static class Program
             var ticks = 0; var observed = 0;
             timer.Tick += (_, _) =>
             {
-                if (GameWindowTitle.Read(form.Handle) == GameWindowTitle.Format("0.4.46", "70", "Kingsland")) observed++;
+                if (GameWindowTitle.Read(form.Handle) == GameWindowTitle.Format("0.4.55", "82", "Kingsland", "www.mod-ac2.net")) observed++;
                 if (++ticks == 4) form.Text = "Asheron's Call 2"; // the game can reset its own caption during startup
                 if (ticks == 10) { File.WriteAllText(args[1], observed.ToString()); form.Close(); }
             };
-            form.Shown += (_, _) => { GameWindowTitle.Track(Process.GetCurrentProcess(), "0.4.46", "70", "Kingsland"); timer.Start(); };
+            form.Shown += (_, _) => { GameWindowTitle.Track(Process.GetCurrentProcess(), "0.4.55", "82", "Kingsland", "www.mod-ac2.net"); timer.Start(); };
             Application.Run(form); return 0;
         }
         return RunAsync(args).GetAwaiter().GetResult();
@@ -73,8 +73,9 @@ internal static class Program
         using (var title = Process.Start(fixtureInfo)!)
         {
             await title.WaitForExitAsync();
-            Check(title.ExitCode == 0 && File.Exists(titleReport) && int.Parse(File.ReadAllText(titleReport)) >= 3,
-                "native Windows caption gains version, build and Kingsland, and recovers after a startup caption reset");
+            Check(title.ExitCode == 0 && File.Exists(titleReport) && int.Parse(File.ReadAllText(titleReport)) >= 3 &&
+                  GameWindowTitle.Format("0.4.55", "82", "Kingsland", "www.mod-ac2.net").EndsWith("|  Kingsland  |  www.mod-ac2.net"),
+                "native Windows caption gains version, build, Kingsland and the server it connects to (www.mod-ac2.net), and recovers after a startup caption reset");
         }
         if (args.Length < 3) return failed == 0 ? 0 : 1;
         var candidate = Path.GetFullPath(args[2]);
@@ -95,13 +96,21 @@ internal static class Program
             ServerArgs = "--bind 127.0.0.1 --port {port} --dats \"{worlddir}\""
         }));
         var before = File.ReadAllBytes(settingsPath);
-        Process Control(string option)
+        Process Control(params string[] options)
         {
             var info = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-            foreach (var arg in new[] { option, "--host-settings", settingsPath, "--host-local" }) info.ArgumentList.Add(arg);
+            foreach (var arg in options.Concat(["--host-settings", settingsPath, "--host-local"])) info.ArgumentList.Add(arg);
             info.Environment["MOD_AC2S_WORLD_COPY"] = Path.GetFullPath(args[1]); // read-only test data; no AppData copy is changed
             return Process.Start(info)!;
         }
+        async Task<int> RunControl(params string[] options)
+        {
+            using var process = Control(options);
+            var output = process.StandardOutput.ReadToEndAsync(); var errors = process.StandardError.ReadToEndAsync();
+            await process.WaitForExitAsync(); await output; await errors;
+            return process.ExitCode;
+        }
+        bool PortsFree() => !IPGlobalProperties.GetIPGlobalProperties().GetActiveUdpListeners().Any(e => e.Port == port || e.Port == port + 1);
         async Task<HostingStatus?> WaitStatus(Func<HostingStatus, bool> match, int seconds = 30)
         {
             var until = DateTime.UtcNow.AddSeconds(seconds);
@@ -138,13 +147,48 @@ internal static class Program
             var restarted = await WaitStatus(s => s.Running && s.ServerPid != initial.ServerPid, 45);
             Check(restarted is not null && restarted.HostPid == initial.HostPid, "the background supervisor restarts a crashed server with no launcher running");
             Check(File.ReadAllBytes(settingsPath).SequenceEqual(before), "host lifecycle operations preserve the selected game and server settings");
+
+            // 24/7 (0.4.55, "nothing can shut it down unless I command it to shut down here in VS Code"): the old Stop request (every
+            // earlier launcher's Stop button and newer-build restart), the server's own "stop" through the pipe, and --host-stop
+            // without --ordered all leave Kingsland running.
             await BackgroundHost.RequestAsync("stop", settingsPath);
+            await BackgroundHost.RequestAsync("command stop", settingsPath);
             await Task.Delay(2500);
-            Check(await BackgroundHost.RequestAsync("status", settingsPath, 500) is null &&
-                !IPGlobalProperties.GetIPGlobalProperties().GetActiveUdpListeners().Any(e => e.Port == port || e.Port == port + 1),
-                "explicit Stop shuts down the supervisor and its server without restarting them");
+            var still = await BackgroundHost.RequestAsync("status", settingsPath, 500);
+            Check(still is { Running: true } && still.HostPid == initial.HostPid && still.ServerPid == restarted?.ServerPid &&
+                  still.Lines.Any(l => l.Text.Contains("A stop request was refused")) && still.Lines.Any(l => l.Text.Contains("\"stop\" was refused")),
+                "the old Stop request and the server's own stop command are refused: the same host and server keep running");
+            Check(await RunControl("--host-stop") == 2 && (await BackgroundHost.RequestAsync("status", settingsPath, 500))?.HostPid == initial.HostPid,
+                "--host-stop without --ordered is refused and the host keeps running");
+            // The shutdown ordered in VS Code ends it, and the automatic starts (Windows sign-in, the 24/7 task) then stand aside.
+            Check(await RunControl("--host-stop", "--ordered") == 0, "the ordered shutdown is answered");
+            await Task.Delay(1000);
+            Check(await BackgroundHost.RequestAsync("status", settingsPath, 500) is null && PortsFree() && BackgroundHost.StoppedOnOrder(settingsPath),
+                "a shutdown ordered in VS Code stops the supervisor and its server without restarting them, and leaves its note");
+            var standAside = await RunControl(AlwaysOn.Argument);
+            await Task.Delay(1500);
+            Check(standAside == 0 && await BackgroundHost.RequestAsync("status", settingsPath, 500) is null && PortsFree(),
+                "after an ordered shutdown the 24/7 task's start stands aside");
+            // A start someone asks for removes the note; the 24/7 task's start then finds the running host and ends at once.
+            Check(await RunControl("--host-start") == 0, "a start asked for (--host-start) is answered");
+            var again = await WaitStatus(s => s.Running);
+            Check(again is not null && !BackgroundHost.StoppedOnOrder(settingsPath), "it brings Kingsland back and removes the note");
+            var keepalive = Stopwatch.StartNew();
+            Check(await RunControl(AlwaysOn.Argument) == 0 && keepalive.Elapsed.TotalSeconds < 10 &&
+                  (await BackgroundHost.RequestAsync("status", settingsPath, 500))?.HostPid == again?.HostPid,
+                "with Kingsland running, the 24/7 task's start finds it and ends at once (no second host)");
+            Check(AlwaysOn.TaskXml(@"C:\Kingsland & Co\MOD-AC2S.exe", @"PC\someone", new DateTime(2026, 11, 29, 22, 0, 0)) is var xml &&
+                  System.Xml.Linq.XDocument.Parse(xml) is { } task && xml.Contains("<Command>\"C:\\Kingsland &amp; Co\\MOD-AC2S.exe\"</Command>") &&
+                  xml.Contains("<Arguments>--host-keepalive</Arguments>") && xml.Contains("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>") &&
+                  xml.Contains("<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>") && xml.Contains("<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>") &&
+                  xml.Contains("<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>") && xml.Contains("<Interval>PT2M</Interval>") &&
+                  xml.Contains("<StartBoundary>2026-11-29T22:00:00</StartBoundary>") && xml.Contains("<LogonTrigger>"),
+                "the 24/7 task: at sign-in and every 2 minutes, no time limit, on battery too, one at a time, a quoted and escaped program path");
+            await BackgroundHost.ShutdownAsync(settingsPath);
+            await Task.Delay(1000);
+            Check(await BackgroundHost.RequestAsync("status", settingsPath, 500) is null && PortsFree(), "the ordered shutdown ends it again");
         }
-        finally { await BackgroundHost.RequestAsync("stop", settingsPath, 500); }
+        finally { await BackgroundHost.ShutdownAsync(settingsPath, 5000); }
         Console.WriteLine(failed == 0 ? "ALL HOSTING CHECKS PASSED" : $"{failed} HOSTING CHECK(S) FAILED");
         return failed == 0 ? 0 : 1;
     }

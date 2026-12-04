@@ -260,10 +260,11 @@ internal static class TravelScenario
             Check(Near(back, StartCell, StartX, StartY, StartZ, 0.2f), $"with nothing bound it is the starting place again (cell 0x{back.Cell:X8})");
             Check(Wire.DeathStates(c.Inbox).Contains(0u), "the client is told it is alive again");
             Check(Wire.DeathLocks(c.Inbox).SequenceEqual([0u]), "and its interface is unlocked");
-            // One death costs 5 vitae: the maximum the game shows (stat 0x107/0x108) is 95% of the level's (0x100/0x101).
-            Check(Wire.VitalValues(c.Inbox).Any(v => v.Key == 0x102 && v.Value == 95) && Wire.VitalValues(c.Inbox).Any(v => v.Key == 0x103 && v.Value == 95) &&
-                  Wire.VitalValues(c.Inbox).Any(v => v.Key == 0x107 && v.Value == 95) && Wire.VitalValues(c.Inbox).Any(v => v.Key == 0x100 && v.Value == 100),
-                "health and vigor are full again, up to the 95% one death's vitae allows (95 of 100)");
+            // One death costs 5 vitae: the maximum the game shows (stat 0x107/0x108) is 95% of the level's (0x100/0x101), on
+            // Kingsland's curve (0.4.59): health 10 (9.5 rounds to it), vigor 24 of 25.
+            Check(Wire.VitalValues(c.Inbox).Any(v => v.Key == 0x102 && v.Value == 10) && Wire.VitalValues(c.Inbox).Any(v => v.Key == 0x103 && v.Value == 24) &&
+                  Wire.VitalValues(c.Inbox).Any(v => v.Key == 0x107 && v.Value == 10) && Wire.VitalValues(c.Inbox).Any(v => v.Key == 0x100 && v.Value == 10),
+                "health and vigor are full again, up to what one death's vitae allows (health 10 of 10, vigor 24 of 25)");
             c.Drain();
             c.Script(Wire.ResurrectRequest, []);
             c.Collect(1.0);
@@ -317,7 +318,7 @@ internal static class TravelScenario
             if (recall.Vigor > 0)
             {
                 var firstVigor = Wire.VitalValues(c.Inbox).Where(v => v.Key == 0x103).Select(v => (uint?)v.Value).FirstOrDefault();
-                Check(firstVigor == 100 - recall.Vigor, $"recall costs the {recall.Vigor} vigor the game data names (vigor is {firstVigor})");
+                Check(firstVigor == 25 - MODAC2.Server.KingslandScale.Vigor(recall.Vigor), $"recall costs the {recall.Vigor} vigor the game data names, a quarter on Kingsland's curve (vigor is {firstVigor})");
             }
             var cooldowns = Saved().GetProperty("SkillCooldowns");
             var ready = cooldowns.TryGetProperty(RecallSkill.ToString(), out var readyAt) ? readyAt.GetDateTimeOffset() : (DateTimeOffset?)null;
@@ -336,10 +337,16 @@ internal static class TravelScenario
 
         // ---- a portal --------------------------------------------------------------------------------------------
         Route? used = null; ushort teleportsBefore = 0, forcesBefore = 0; uint cellBefore = 0;
-        foreach (var r in routes.Where(r => r.Level <= 1).OrderByDescending(r => r.Portal.Cell >> 16 == StartCell >> 16).Take(12))
+        foreach (var r in routes.Where(r => r.Level <= 1 &&
+                     (Math.Abs((int)(r.Portal.Cell >> 24) - (int)(r.DestCell >> 24)) >= 4 ||
+                      Math.Abs((int)((r.Portal.Cell >> 16) & 255) - (int)((r.DestCell >> 16) & 255)) >= 4))
+                 .OrderByDescending(r => r.Portal.Cell >> 16 == StartCell >> 16).Take(12))
         {
             WaitUsable();
             if (!Approach(r.Portal)) continue;
+            c.Drain();
+            c.Script(Wire.ExamineRequestFunction, Wire.ExamineRequest(r.Portal.Iid));
+            Check(c.WaitFor(() => Wire.ExamineProfiles(c.Inbox).Any(), 3), "the portal's examine panel opens before travel");
             teleportsBefore = c.TeleportStamp; forcesBefore = c.ForceStamp; cellBefore = r.Portal.Cell;
             c.Drain();
             Use(r.Portal.Iid);
@@ -360,6 +367,20 @@ internal static class TravelScenario
                                 : c.ForceStamp == (ushort)(forcesBefore + 1) && c.TeleportStamp == teleportsBefore,
                 $"the {(crossesBlocks ? "teleport" : "force")} stamp advances by exactly one");
             Check(Near(PlaceOf("Position"), used.DestCell, used.DestX, used.DestY, arrived.Z, 0.0001f), "the new position is saved");
+            c.Collect(6.5);
+            Check(!Wire.DestroyedIds(c.Inbox).Contains(used.Portal.Iid), "the selected and examined portal stays after the old scene expires");
+            c.Script(Wire.ExamineRequestFunction, Wire.ExamineRequest(0, clear: true));
+            c.Collect(1.5);
+            Check(!Wire.DestroyedIds(c.Inbox).Contains(used.Portal.Iid), "the selected portal stays after examination is cleared");
+            c.Drain();
+            c.Script(Wire.ExamineRequestFunction, Wire.ExamineRequest(used.Portal.Iid));
+            Check(c.WaitFor(() => Wire.ExamineProfiles(c.Inbox).Any(), 3), "the retained portal can still be examined");
+            c.Script(Wire.SelectRequest, Wire.Identity(0));
+            c.Collect(1.5);
+            Check(!Wire.DestroyedIds(c.Inbox).Contains(used.Portal.Iid), "the examined portal stays after selection is cleared");
+            c.Script(Wire.ExamineRequestFunction, Wire.ExamineRequest(0, clear: true));
+            Check(c.WaitFor(() => Wire.DestroyedIds(c.Inbox).Contains(used.Portal.Iid), 3),
+                "the distant portal leaves after selection and examination are cleared");
 
             // The client keeps reporting its old position until the forced move arrives, with the old stamps; those must not undo it.
             c.SendPosition(used.DestCell, used.DestX + 30f, used.DestY, used.DestZ, teleportsBefore, forcesBefore);

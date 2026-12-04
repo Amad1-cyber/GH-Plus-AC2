@@ -168,4 +168,6 @@ internal static class PlayerProgression
     }
 
     public static PlayerLevel ForNumber(uint number) => Levels[Math.Clamp((int)number - 1, 0, Levels.Length - 1)];
+    /// <summary>The table's last level (150): the maximum a character can reach (<c>@maxlevel</c>).</summary>
+    public static PlayerLevel Last => Levels[^1];
 }

@@ -8,5 +8,13 @@
     <ProjectReference Include="../../server/MODAC2.Server.csproj" />
     <Compile Include="../GameplayReplay/ReplayClient.cs" Link="ReplayClient.cs" />
     <Compile Include="../GameplayReplay/Wire.cs" Link="Wire.cs" />
+    <Compile Include="../../tools/AppUpdater.cs" Link="AppUpdater.cs" />
+    <Compile Include="../../tools/WorldCraft/WorldAdmin.cs" Link="WorldAdmin.cs" />
+    <Compile Include="../../tools/WorldCraft/CraftMerge.cs" Link="CraftMerge.cs" />
+    <Compile Include="../../tools/WorldCraft/TerrainArchive.cs" Link="TerrainArchive.cs" />
+    <Compile Include="../../tools/Remaster/NativeDatWriter.cs" Link="NativeDatWriter.cs" />
+    <Compile Include="../../tools/ServerTool/WanCheck.cs" Link="WanCheck.cs" />
+    <Compile Include="../../tools/ServerTool/WorldProfile.cs" Link="WorldProfile.cs" />
   </ItemGroup>
+  <ItemGroup><Compile Include="..\KingslandMode.cs" Link="KingslandMode.cs" /></ItemGroup>
 </Project>

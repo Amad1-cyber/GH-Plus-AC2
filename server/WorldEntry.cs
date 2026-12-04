@@ -69,10 +69,10 @@ internal sealed class WorldData
     /// its combat mode, where it stands), then its description. A player entering starts at stamp 0 in peace; another player
     /// who starts seeing them is given their stamp and mode as they are now (the connection's BehaviorStamp and CombatMode).
     /// </summary>
-    public byte[] CreateObject(SavedCharacter character, Placement at, ushort instance, ushort visualStamp = 0, uint mode = 0x40000001u) => Build(data =>
+    public byte[] CreateObject(SavedCharacter character, Placement at, ushort instance, ushort visualStamp = 0, uint mode = 0x40000001u, bool crown = true) => Build(data =>
     {
         data.Write(character.Id);
-        data.Write(Appearance.VisualDesc(character));
+        data.Write(Appearance.VisualDesc(character, crown));
 
         data.Write(0x8080u); // physics: position and mode present
         data.Write(instance);
@@ -101,7 +101,7 @@ internal sealed class WorldData
         var numbers = Table(56, _intCount);
         foreach (var (key, value) in new (uint, uint)[]
         {
-            (0x100, character.MaxHealth), (0x101, character.MaxVigor),
+            (0x100, character.RawHealth), (0x101, character.RawVigor),
             (0x102, character.Health), (0x103, character.Vigor),
             (0x107, character.HealthCap), (0x108, character.VigorCap),
             (0x12E, character.Level), (0xC1C, character.Gold),
@@ -194,12 +194,13 @@ internal sealed class RawMessage(uint code, OrderingType ordering, byte[] body) 
     public MessageOpcode opcode => (MessageOpcode)code;
     public OrderingType orderingType => ordering;
     public void write(AC2Writer data) => data.Write(body);
+    /// <summary>A chat line's words (<see cref="Script2002.Chat"/>), for a development world's chat log (<c>--log-chat</c>).</summary>
+    public string? Text { get; set; }
 }
 
 /// <summary>Message numbers used in the world.</summary>
 internal static class Op
 {
-    public const uint CharacterExitGame = 0x10027;
     public const uint CreateObject = 0x10058;
     public const uint CreatePlayer = 0x10060;
     public const uint PlayerDescription = 0x10068;

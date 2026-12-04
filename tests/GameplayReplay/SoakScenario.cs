@@ -3,15 +3,26 @@ using System.Text.Json;
 
 namespace GameplayReplay;
 
-/// <summary>Three persistent simulated clients, real elapsed time, loss recovery and exact-once saved XP.</summary>
+/// <summary>Persistent simulated clients, real elapsed time, loss recovery and exact-once saved XP.</summary>
 internal static class SoakScenario
 {
-    internal static int Run(int port, string savePath, double seconds)
+    internal static int Run(int port, string savePath, double seconds, int playerCount)
     {
         if (seconds < 30) throw new ArgumentOutOfRangeException(nameof(seconds), "Use at least 30 seconds; release soak is 14400.");
-        var clients = Enumerable.Range(0, 3).Select(_ => new ReplayClient(port)).ToArray();
-        var names = new[] { "Soak Alin", "Soak Bera", "Soak Cora" };
+        if (playerCount is not (3 or 4)) throw new ArgumentOutOfRangeException(nameof(playerCount), "Use three or four simulated players.");
+        var clients = Enumerable.Range(0, playerCount).Select(_ => new ReplayClient(port)).ToArray();
+        var names = new[] { "Soak Alin", "Soak Bera", "Soak Cora", "Soak Deni" };
         var earned = new ulong[clients.Length];
+        (ulong Total, ulong Available)[] SavedExperience()
+        {
+            using var saved = JsonDocument.Parse(File.ReadAllText(savePath));
+            var characters = saved.RootElement.EnumerateArray().ToDictionary(c => c.GetProperty("Name").GetString()!);
+            return names.Take(playerCount).Select(name =>
+            {
+                var character = characters[name];
+                return (character.GetProperty("Experience").GetUInt64(), character.GetProperty("AvailableExperience").GetUInt64());
+            }).ToArray();
+        }
         var timer = Stopwatch.StartNew(); var cycle = 0; var nextAward = 0d; var nextRelog = 1800d;
         void Pump(double duration)
         {
@@ -36,8 +47,10 @@ internal static class SoakScenario
                 c.SceneRenderingComplete();
             }
             Pump(1);
+            // The normal starter kit may grant spendable XP independently of total XP.
+            var startingExperience = SavedExperience();
             timer.Restart();
-            Console.WriteLine($"START {DateTimeOffset.UtcNow:O}; 3 simulated clients; required {seconds:0} actual seconds.");
+            Console.WriteLine($"START {DateTimeOffset.UtcNow:O}; {playerCount} simulated clients; required {seconds:0} actual seconds.");
             while (timer.Elapsed.TotalSeconds < seconds)
             {
                 cycle++;
@@ -64,7 +77,7 @@ internal static class SoakScenario
                         Wire.Chats(c.Inbox).Any(t => t.Contains("Your skills"))), "Loss recovery stalled an XP award or following skill request.");
                     for (var i = 0; i < clients.Length; i++) earned[i]++;
                     nextAward += 60;
-                    Console.WriteLine($"PROGRESS {DateTimeOffset.UtcNow:O}; elapsed {timer.Elapsed.TotalSeconds:0}/{seconds:0}s; cycle {cycle}; XP {earned[0]}; all 3 responsive.");
+                    Console.WriteLine($"PROGRESS {DateTimeOffset.UtcNow:O}; elapsed {timer.Elapsed.TotalSeconds:0}/{seconds:0}s; cycle {cycle}; XP {earned[0]}; all {playerCount} responsive.");
                 }
                 if (timer.Elapsed.TotalSeconds >= nextRelog)
                 {
@@ -73,21 +86,21 @@ internal static class SoakScenario
                     Until(() => c.Has((uint)AC2RE.Definitions.MessageOpcode.Login__CharacterSet), "Periodic leave-world was not acknowledged.");
                     c.Drain(); if (!c.EnterWorld(id)) throw new IOException("Periodic re-entry failed.");
                     c.SceneRenderingComplete(); nextRelog += 1800;
-                    Console.WriteLine($"PASS periodic re-entry at {timer.Elapsed.TotalMinutes:0} minutes; two peers remain online.");
+                    Console.WriteLine($"PASS periodic re-entry at {timer.Elapsed.TotalMinutes:0} minutes; {playerCount - 1} peers remain online.");
                 }
                 Pump(Math.Min(4, Math.Max(0, seconds - timer.Elapsed.TotalSeconds)));
             }
             foreach (var c in clients) { c.Drain(); c.LeaveWorld(); }
             Until(() => clients.All(c => c.Has((uint)AC2RE.Definitions.MessageOpcode.Login__CharacterSet)), "Final leave-world was not acknowledged.");
-            using var saved = JsonDocument.Parse(File.ReadAllText(savePath));
+            var finalExperience = SavedExperience();
             for (var i = 0; i < clients.Length; i++)
             {
-                var character = saved.RootElement.EnumerateArray().Single(c => c.GetProperty("Name").GetString() == names[i]);
-                if (character.GetProperty("Experience").GetUInt64() != earned[i] || character.GetProperty("AvailableExperience").GetUInt64() != earned[i])
-                    throw new InvalidDataException($"{names[i]}: lost or duplicated saved XP.");
+                var expected = (startingExperience[i].Total + earned[i], startingExperience[i].Available + earned[i]);
+                if (finalExperience[i] != expected)
+                    throw new InvalidDataException($"{names[i]}: expected saved XP {expected}, got {finalExperience[i]}.");
             }
             foreach (var c in clients) c.Logoff();
-            Console.WriteLine($"ALL SOAK CHECKS PASSED: {timer.Elapsed.TotalSeconds:0} actual seconds, {cycle} cycles, 3 saved characters, exact-once XP under packet loss.");
+            Console.WriteLine($"ALL SOAK CHECKS PASSED: {timer.Elapsed.TotalSeconds:0} actual seconds, {cycle} cycles, {playerCount} saved characters, exact-once XP under packet loss.");
             return 0;
         }
         catch (Exception e) { Console.WriteLine($"FAIL SOAK after {timer.Elapsed}: {e}"); return 1; }
