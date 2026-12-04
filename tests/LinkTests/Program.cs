@@ -252,12 +252,12 @@ Check(TunnelLink.FindQuickTunnelUrl("visit https://example.com/trycloudflare.com
           Math.Abs(MODAC2.Server.WorldClock.DayFraction(MODAC2.Server.WorldClock.ServerTimeAt(12.6)) - 0.525) < 1e-9 &&
           MODAC2.Server.WorldClock.ServerTimeAt(0) is >= 0 and < Day,
         "the hour follows the game's calendar: server time 0 is 15:59, and a start hour of 12 is drawn as noon");
-    // The level cap is 150, the table's last level (your "change level cap back to 150", 4 December 2026).
-    Check(MODAC2.Server.PlayerProgression.ForExperience(ulong.MaxValue).Number == 150 && MODAC2.Server.PlayerProgression.Last.Number == 150 &&
-          MODAC2.Server.PlayerProgression.ForExperience(MODAC2.Server.PlayerProgression.ForNumber(150).Experience).Number == 150 &&
-          MODAC2.Server.PlayerProgression.ForExperience(MODAC2.Server.PlayerProgression.ForNumber(150).Experience - 1).Number == 149 &&
-          MODAC2.Server.PlayerProgression.ForExperience(MODAC2.Server.PlayerProgression.ForNumber(51).Experience).Number == 51,
-        "experience reaches every level to 150, the cap (@maxlevel's level too), and no further");
+    // The level cap is 50, the 2002 content's highest (your "level cap the game at level 50", 4 December 2026, build 203).
+    Check(MODAC2.Server.PlayerProgression.ForExperience(ulong.MaxValue).Number == 50 && MODAC2.Server.PlayerProgression.Last.Number == 50 &&
+          MODAC2.Server.PlayerProgression.ForExperience(MODAC2.Server.PlayerProgression.ForNumber(50).Experience).Number == 50 &&
+          MODAC2.Server.PlayerProgression.ForExperience(MODAC2.Server.PlayerProgression.ForNumber(50).Experience - 1).Number == 49 &&
+          MODAC2.Server.PlayerProgression.ForExperience(MODAC2.Server.PlayerProgression.ForNumber(51).Experience).Number == 50,
+        "experience reaches every level to 50, the cap (@maxlevel's level too), and no further: the experience of level 51 still makes 50");
     // Build 174: what a vendor pays (SaleRules.cs): half its own price, else a quarter of the lowest price anywhere, else gear by grade.
     Check(MODAC2.Server.SaleRules.Price(10, 40, true, 3, 8) == 5 && MODAC2.Server.SaleRules.Price(null, 40, true, 3, 8) == 10 &&
           MODAC2.Server.SaleRules.Price(null, 3, false, 0, 8) == 1 && MODAC2.Server.SaleRules.Price(null, null, true, 0, 8) == 3 &&

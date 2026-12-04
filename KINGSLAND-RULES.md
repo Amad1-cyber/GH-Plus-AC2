@@ -211,7 +211,7 @@ A starting weapon's 1 to 2 is not changed by them. `@attributes` tells them; the
 ## The Arwic start, allegiance and quest titles (0.4.94)
 
 - **The start area** (`server/StartArea.cs`, `content/start-area.json`): the 160 m round the first spawn at Arwic has none of Kingsland's own crafting objects: no Crafting Hall (four Hall Forges, the Acid Spring and Lumber Camp by them), no Communal Forge beside its vendors; the forges of the other towns and the mining stones beside the camps stay. `MODAC2_START_AREA_OBJECTS=1` builds them (the tests). The lifestone added there at 0.4.67 is removed (`content/lifestones.json` "removed": characters bound where it stood are bound beside the nearest one left); Mijeeko and her hunt are out of update 1.
-- **@maxlevel** (GM mode only, `GameMasterGameplay.cs`): the maximum level, 150, with every level's skill credits and maximums.
+- **@maxlevel** (GM mode only, `GameMasterGameplay.cs`): the maximum level, 50, with every level's skill credits and maximums.
 - **Allegiance in the game's window** (`SocietyGameplay.cs`): SwearAllegiance, AcceptVassal, DeclineVassal and BreakAllegiance (0x8203000A, 0x8203001C, 0x82030029, 0x82030009) do what `@swear`, `@patron` and `@break` do; the patron's game is sent its Accept and Decline dialog (RequestVassal 0x8203002F), both games Patron_SwearDone (0x8203002D) and Vassal_SwearDone (0x82030033). An oath may be offered from 30 m.
 - **Quest titles** (`server/QuestTitles.cs`): the Quest window's title line holds 11.9 ems of its type (Times Bold widths); the journal is sent each title shortened to fit (the "(in Kingsland: ...)" note, the small words after the first, what comes before a colon, then three dots), and the full title is the first line of the text.
 - **Quest audit** (`server/QuestAudit.cs`): `MODAC2_QUEST_AUDIT=file.tsv` writes every quest, where its people and creatures stand, its journal title and what is wrong.
@@ -278,11 +278,10 @@ game is told the size at every login.
 
 ## Progression and rewards
 
-- **The level cap is 150** (`PlayerProgression.MaximumLevel`), the last level of the table Kingsland uses (a later retail
-  database's, through Pyrealium), by your choice of 4 December 2026 ("let people progress until data is separately updated
-  with the expansion"). The 2002 content itself goes no higher than level 50 (recipes and treasure "Level 50", the highest
-  vault "Level 42+"): players keep progressing past it, and the content for the higher levels comes with the expansion's
-  data, added separately. Candidates 173 and 174 capped levels at 50 for a time; neither was published.
+- **The level cap is 50** (`PlayerProgression.MaximumLevel`), the 2002 content's highest level (recipes and treasure "Level
+  50", the highest vault "Level 42+"), by your "level cap the game at level 50" of 4 December 2026 (0.9.0 build 203). From that
+  morning until then it was 150, the last level of the table Kingsland uses (a later retail database's, through Pyrealium);
+  experience earned past level 50 is kept, and the table's higher levels wait for the expansion's data.
 - Skill raising, credits and invested experience follow the installed tables. Untraining returns what was invested.
 - **Quest windows and effects (build 200):** a quest's offer, its hand-in and a sign's words also open the 2002 game's own message
   window (DisplayMessage 0x82120024, an OK window; `@windows off` keeps them to chat), and the game's own quest effects play on the

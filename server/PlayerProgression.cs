@@ -162,10 +162,11 @@ internal static class PlayerProgression
     ];
 
     /// <summary>
-    /// The highest level a character can reach: the table's last, 150 (your "change level cap back to 150", 4 December 2026, after
-    /// candidates 173 and 174 capped it at 50, the 2002 content's highest level).
+    /// The highest level a character can reach: 50, the 2002 content's highest level (your "level cap the game at level 50", 4 December
+    /// 2026, 0.9.0 build 203; it had been the table's last, 150, since your "change level cap back to 150" that morning). Experience
+    /// past it is kept; the table's levels 51 to 150 stay for the expansion's data.
     /// </summary>
-    public const uint MaximumLevel = 150;
+    public const uint MaximumLevel = 50;
 
     /// <summary>The level this much experience reaches, never past <see cref="MaximumLevel"/>.</summary>
     public static PlayerLevel ForExperience(ulong experience)
@@ -175,6 +176,6 @@ internal static class PlayerProgression
     }
 
     public static PlayerLevel ForNumber(uint number) => Levels[Math.Clamp((int)number - 1, 0, Levels.Length - 1)];
-    /// <summary>The maximum level a character can reach (<see cref="MaximumLevel"/>, 150; <c>@maxlevel</c>).</summary>
+    /// <summary>The maximum level a character can reach (<see cref="MaximumLevel"/>, 50; <c>@maxlevel</c>).</summary>
     public static PlayerLevel Last => Levels[MaximumLevel - 1];
 }

@@ -3,6 +3,12 @@
 Every release's note, newest first: the notes the Player shows in its What's new window.
 They name Mod-AC2's own world, Kingsland at www.mod-ac2.net; GH+ AC2 has the same server, tools and Player.
 
+## Version 0.9.0, build 203 (published 2026-12-04)
+
+**Level cap 50**
+
+The maximum level is now 50, the highest level of the game's own content (it was 150 since this morning). Experience you earn past level 50 is kept. A Game Master's @maxlevel brings a character to level 50.
+
 ## Version 0.9.0, build 202 (published 2026-12-04)
 
 **Creatures strike a quarter softer**
