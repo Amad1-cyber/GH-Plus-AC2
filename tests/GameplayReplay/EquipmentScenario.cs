@@ -291,6 +291,16 @@ internal static class EquipmentScenario
             "B is shown the weapon and sees nothing removed (the hand was empty)");
         Check(Item(bow.Id).Equipped == Main, "saved: the bow is worn again");
 
+        a.Drain(); b.Drain();
+        packBefore = GamePack();
+        a.Script(Wire.UnequipRequest, Wire.EquipmentRequest(false, idA.id, bow.Id, Main, uint.MaxValue));
+        Check(WaitBoth(() => Wire.Chats(a.Inbox).Contains($"Unequipped {bow.Name}."), 3), "unequip accepts the native automatic pack destination (-1)");
+        Check(Wire.EquipAcks(a.Inbox).Any(x => x.Item == bow.Id && x.PackSlot == (uint)packBefore.Count), "the acknowledgement gives the concrete last pack slot");
+        GameKeepsUp(packBefore, "unequipping to the automatic destination");
+        a.Drain(); b.Drain();
+        a.Script(Wire.EquipRequest, Wire.EquipmentRequest(true, idA.id, bow.Id, Main, (uint)Bag().FindIndex(i => i.Id == bow.Id)));
+        Check(WaitBoth(() => Wire.Chats(a.Inbox).Contains($"Equipped {bow.Name}."), 3), "the weapon returned to the pack can be re-equipped immediately");
+
         // ---- the off hand --------------------------------------------------------------------------------
         a.Drain(); b.Drain();
         packBefore = GamePack();
@@ -604,8 +614,12 @@ internal static class EquipmentScenario
         var wornBoots = ReadItems(dataPath, "Equipa").FirstOrDefault(i => i.Entity == HumanBoots && i.Equipped == Feet);
         var everything = ReadItems(dataPath, "Equipa").Select(i => i.Id).ToHashSet();
         a.Drain(); b.Drain();
-        a.LeaveWorld();
-        Check(WaitBoth(() => Wire.DestroyedIds(b.Inbox).Contains(idA.id), 4), "A leaves and B is told to remove it");
+        a.LeaveWorld(waitForExit: false);
+        bool LogoutMotion(IEnumerable<byte[]> inbox) => inbox.Any(p => p.Length >= 24 && BitConverter.ToUInt32(p, 0) == 0x1007F &&
+            BitConverter.ToUInt64(p, 4) == idA.id && BitConverter.ToUInt32(p, 20) == 0x41000083);
+        Check(WaitBoth(() => LogoutMotion(a.Inbox) && LogoutMotion(b.Inbox), 3), "the player and observer receive the native Logout behaviour");
+        Check(!a.Has(0x10027) && !Wire.DestroyedIds(b.Inbox).Contains(idA.id), "the character remains visible while the logout motion plays");
+        Check(WaitBoth(() => a.Has(0x10027) && Wire.DestroyedIds(b.Inbox).Contains(idA.id), 6), "A leaves after the motion and B is told to remove it");
         Check(Wire.DestroyedIds(b.Inbox).ToHashSet().IsSupersetOf(held.Select(w => w.Id)), "both held items leave B's view with A");
         a.Collect(0.5); a.Drain(); b.Drain();
         var mark = a.Transcript.Count; // only what the second entry sends counts

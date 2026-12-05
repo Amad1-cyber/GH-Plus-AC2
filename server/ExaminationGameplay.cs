@@ -235,7 +235,9 @@ internal sealed partial class GameServer
             lines.Add($"{(property.Title.Length > 0 ? char.ToUpperInvariant(property.Title[0]) + property.Title[1..] : "Property")}: +{item.PropertyBonus(property.Stat):0.#}% {property.Stat switch
             {
                 0x40258 => "weapon damage", 0x40259 => "weapon speed", 0x40261 => "vigor savings", _ => "armour"
-            }} (a 2002 treasure property: {property.Effect}).");
+            }} (a 2002 treasure property).");
+        // (Until 1.0.1 the line ended with the property's script name, "Eff_Tsys_Item_Damage_Fleshrippe..." cut off mid-word: your "that
+        // information examination has an error in it". The title says what it is.)
         // A weapon's damage range and pace in the examiner's hand (Weapons, 0.4.60); a shield is not swung.
         if (Weapons.IsWeapon(item)) lines.AddRange(WeaponLines(self, item));
         if (item.CraftedRecipe != 0) lines.Add($"Crafted by {item.CraftedBy}, recipe {item.CraftedRecipe}; Kingsland quality bonus +{item.CraftQuality} weapon damage or armour.");
@@ -266,7 +268,8 @@ internal sealed partial class GameServer
         if (item.ExperienceBonus > 0) lines.Add($"Receive {item.ExperienceBonus}% bonus experience when worn.");
         if (item.Bonded) lines.Add("Attuned to you: it stays with you when you die and cannot be given away.");
         var slots = EquipmentSlots.Where(s => (item.Mask & s.Slot) != 0).Select(s => s.Name).ToList();
-        if (slots.Count > 0) lines.Add("Worn in: " + string.Join(", ", slots));
+        // A weapon or shield is held, not worn (1.0.1).
+        if (slots.Count > 0) lines.Add(((item.Mask & 0xC0) != 0 && (item.Mask & ~0xC0u) == 0 ? "Held in: " : "Worn in: ") + string.Join(", ", slots));
         // Clothing and armour fit only the bodies their worn table names.
         if (item.Worn is { Count: > 0 } worn) lines.Add($"Made for {Apparel.Wearers(worn)}.");
         if (item.UsableBy.Length > 0) lines.Add($"Usable by {ItemSpecies.Plural(item.UsableBy)}.");
@@ -298,6 +301,8 @@ internal sealed partial class GameServer
         var lines = new List<string>();
         if (actor.IsCreature)
         {
+            // Which dungeon it is the warden of (1.0.1, your "there is no Warden inside": an Elder creature did not say it was the warden).
+            if (actor.WardenOf is { } guarded) lines.Add($"The warden of {guarded}.");
             if (actor.Health == 0)
             {
                 lines.Add("Defeated.");
@@ -321,8 +326,12 @@ internal sealed partial class GameServer
         else if (actor.IsNpc)
         {
             if (actor.Description.Length > 0) lines.Add(actor.Description);
-            lines.Add(actor.Topics.Count > 0 || actor.Description.Length > 0 ? "Double-click to hear what it has to say." : "Double-click to interact.");
-            lines.Add("Select and use @topics, then @ask SUBJECT for advice; @ask about reads this description.");
+            // One plain way to deal with them (1.0.1: a person's panel said "Double-click to ask about it." and then "Double-click to hear
+            // what it has to say.", and a long @topics line under both, your "examinations show corrupt typings").
+            var person = IsPerson(actor) && NamedLikeAPerson(actor);
+            if (!actor.Description.Contains("Double-click", StringComparison.OrdinalIgnoreCase))
+                lines.Add(person ? "Double-click to talk." : "Double-click to use it.");
+            if (actor.Topics.Count > 0) lines.Add($"@topics lists what you can @ask {(person ? "them" : "it")} about.");
         }
         else if (_world?.Population.Shards.Of(actor.Id) is { } shard)
         {

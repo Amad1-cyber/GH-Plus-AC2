@@ -10,6 +10,13 @@
     "0x01F1": { "north": 4.1, "east": 16.7, "level": 10 },
     "0x01F2": { "north": 8.6, "east": 83.3, "level": 25 }
   },
+  "sealed": {
+    "0x01E9": {
+      "note": "1.0.1: the 2002 game never finishes drawing the New Arwic Mines (RealGameCheck --only mines, 4 December: the portal tunnel without end, at the arrival and at the rooms' own creature spots, while their creatures struck the traveller). Their warden stands in the Arwic Mines (0x7CB9), in the hub room 0x7CB9010D, 120 m in from the mouth.",
+      "message": "The New Arwic Mines have caved in. Their warden has come up into the Arwic Mines, east of Arwic (45.6N, 2.6W): find it inside them.",
+      "warden": { "cell": "0x7CB9010D", "x": 114.1, "y": 105.9, "z": 68.5 }
+    }
+  },
   "arrivals": [
     { "landblock": "0x00EC", "cell": "0x00EC0100", "x": 15.7, "y": -0.7, "z": -11.5796, "note": "the Drudge Hideout: the captured portal's spot (-15.5, 0, -6.1) is 6 m over the floor where the game's physics settles a body (-12 in the next room); this is 1.5 m from the first Drudge Keeper, on the floor the real game confirmed (2 December 2026)" }
   ],

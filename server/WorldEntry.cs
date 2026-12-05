@@ -194,6 +194,7 @@ internal sealed class RawMessage(uint code, OrderingType ordering, byte[] body) 
     public MessageOpcode opcode => (MessageOpcode)code;
     public OrderingType orderingType => ordering;
     public void write(AC2Writer data) => data.Write(body);
+    internal RawMessage WithOrdering(OrderingType type) => new(code, type, body) { Text = Text };
     /// <summary>A chat line's words (<see cref="Script2002.Chat"/>), for a development world's chat log (<c>--log-chat</c>).</summary>
     public string? Text { get; set; }
 }

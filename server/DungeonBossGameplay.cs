@@ -23,7 +23,8 @@ internal sealed partial class GameServer
             // A content update may name the dungeon's warden (the Hovel's Dank Vermin Filth King); else its strongest creature.
             var named = Live.WardenKind(dungeon.Landblock, LiveWorld.Today);
             var strongest = _world.Population.Actors.Values
-                .Where(a => a.IsCreature && !a.Temporary && a.At.Cell >> 16 == dungeon.Landblock && DungeonCells.IsIndoor(a.At.Cell))
+                // Not another dungeon's warden standing here (a sealed dungeon's, 1.0.1): crowned twice it was an "Elder Elder" of this one.
+                .Where(a => a.IsCreature && !a.Temporary && a.WardenOf is null && a.At.Cell >> 16 == dungeon.Landblock && DungeonCells.IsIndoor(a.At.Cell))
                 .OrderByDescending(a => named is not null && a.Name.Equals(named, StringComparison.OrdinalIgnoreCase))
                 .ThenByDescending(a => a.Level).ThenByDescending(a => a.Maximum).FirstOrDefault();
             if (strongest is null) continue;
@@ -36,6 +37,17 @@ internal sealed partial class GameServer
             strongest.Xp = (uint)Math.Round(strongest.Xp * WardenHealth);
             strongest.Scale *= WardenScale;
             strongest.WardenOf = dungeon.Name;
+            // A dungeon the 2002 game cannot draw (content/dungeons.json "sealed"): its warden stands where the game draws it instead (1.0.1, your
+            // "at the Arwic Mines, there is no Warden inside, create a spawn of the Warden": the New Arwic Mines' warden in the Arwic Mines).
+            if (dungeon.WardenAt is { } elsewhere)
+            {
+                var at = _world.Population.Surfaces.NearestGround(elsewhere) ?? elsewhere;
+                // Reinsert the actor so scene discovery also finds it in the destination landblock.
+                _world.Population.Remove(strongest.Id);
+                strongest.At = strongest.SpawnAt = at with { Heading = strongest.At.Heading };
+                _world.Population.Add(strongest);
+                Log.Info($"Dungeon bosses: {strongest.Name}, the warden of {dungeon.Name}, stands at cell 0x{at.Cell:X8} ({at.X:0.0}, {at.Y:0.0}, {at.Z:0.0}): {dungeon.Name} are sealed.");
+            }
             _wardens[dungeon.Landblock] = strongest;
         }
         Log.Info($"Dungeon bosses: {_wardens.Count} dungeons have a warden (each one's strongest creature as an Elder one: " +

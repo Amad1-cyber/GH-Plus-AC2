@@ -327,9 +327,11 @@ internal sealed class ReplayClient : IDisposable
 
     private bool IsAvatarObject(byte[] p) => p.Length >= 12 && BitConverter.ToUInt32(p, 0) == 0x10058 && BitConverter.ToUInt64(p, 4) == CharacterId.id;
 
-    public void LeaveWorld()
+    public void LeaveWorld(bool waitForExit = true)
     {
+        var first = Transcript.Count;
         SendMessage(Words(0x10027, (uint)CharacterId.id, (uint)(CharacterId.id >> 32)), NetQueue.LOGON);
+        if (waitForExit) WaitFor(() => Transcript.Skip(first).Any(p => p.Length >= 4 && BitConverter.ToUInt32(p, 0) == 0x10027), 6);
     }
 
     public void Logoff() => SendPacket(NetPacket.Flag.LOGOFF, []);

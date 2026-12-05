@@ -714,8 +714,14 @@ internal sealed partial class GameServer
                 ExpireQuests(c, c.Playing!, DateTimeOffset.UtcNow);
         }
         TickProfile.Lap("quests");
-        foreach (var client in _clients.Values.Where(c => c.Playing is not null && c.SceneReady))
+        foreach (var client in _clients.Values.Where(c => c.Playing is not null && c.SceneReady).ToList())
         {
+            // A log-off whose animation has played (GameServer.FinishExit).
+            if (client.ExitAt > 0)
+            {
+                if (elapsed >= client.ExitAt) FinishExit(client);
+                continue;
+            }
             // Inventory initialization and level rewards also replace the repository; restore live UI/recharge metadata.
             TickMusic(client);
             if (client.Playing!.SkillDisplayNeedsRefresh) SendSkills(client);

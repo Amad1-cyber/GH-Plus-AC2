@@ -703,6 +703,8 @@ internal sealed partial class GameServer : IDisposable
         var payload = blob.payload;
         if (payload.Length < 4) return;
         var code = BitConverter.ToUInt32(payload, 0);
+        if (client.ExitAt > 0 && code is Op.ClientPosition or Op.ClientLookAt or
+            (uint)MessageOpcode.Interp__InterpSEvent or (uint)MessageOpcode.CHARACTER_ENTER_GAME_EVENT) return;
 
         // The client sends these constantly while in the world.
         switch (code)
@@ -714,6 +716,11 @@ internal sealed partial class GameServer : IDisposable
                         BitConverter.ToUInt16(payload, 38) != client.TeleportStamp ||
                         BitConverter.ToUInt16(payload, 40) != client.ForceStamp)
                     { client.StaleMoves++; return; } // counted for the jam investigation (logged as the player leaves)
+                    if (client.ReleaseAfterMove)
+                    {
+                        client.ReleaseAfterMove = false;
+                        if (moving.Health > 0) client.Send(Script2002.MovementFrozen(false));
+                    }
                     client.ClientTime = BitConverter.ToDouble(payload, 4);
                     var beforeMove = Position(moving);
                     if (_craftRegions.Length != 0 && client.SceneReady && BlockCraftMove(client, beforeMove, position)) return;
@@ -824,11 +831,22 @@ internal sealed partial class GameServer : IDisposable
                 break;
 
             case MessageOpcode.Login__CharExitGame:
-                if (client.Playing is { } leaving && new CharacterExitGameSMsg(data).characterId.id == leaving.Id)
+                if (client.Playing is { } leaving && new CharacterExitGameSMsg(data).characterId.id == leaving.Id && client.ExitAt == 0)
                 {
-                    client.Send(new CharacterExitGameCMsg());
-                    LeaveWorld(client);
-                    SendCharacterList(client);
+                    // The log-off animation first, as the retail game played it (1.0.1, your "logging off, it must play the log off
+                    // animation"): the 2002 Logout behaviour for the player and everyone who sees them, and the exit once it has played.
+                    // A dead player, or one whose game is still arriving, leaves at once as before.
+                    if (client.SceneReady && leaving.Health > 0)
+                    {
+                        SetCombat(client, false); ChangeTarget(client, 0);
+                        StopMusic(client);
+                        StopGathering(client, notify: false);
+                        if (client.Trade is not null) CloseTrade(client, TradeLogout, "The trade ended: one of you left.");
+                        BroadcastPlayer(client, Behavior(leaving.Id, leaving.Instance, ++client.BehaviorStamp, LogoutBehavior, locked: true));
+                        client.ExitAt = Elapsed + LogoutSeconds;
+                        Log.Info($"{leaving.Name} is logging off (the log-off animation, {LogoutSeconds:0.#} s).");
+                    }
+                    else FinishExit(client);
                 }
                 break;
 
@@ -845,6 +863,7 @@ internal sealed partial class GameServer : IDisposable
                     // game"): Resurrect frees it while the game is still on its way to the lifestone, and the game can keep the
                     // freeze it began the journey with (dead). The server never freezes movement itself, so this only undoes that.
                     if (shown.Health > 0) client.Send(Script2002.MovementFrozen(false));
+                    client.ReleaseAfterMove = false;
                     client.ProtectedUntil = Elapsed + CreatureAggression.ArrivalGrace;
                     RefreshScene(client);
                     BroadcastLevel(client); // the level, once the game has the object (also after portal travel), to all who see it
@@ -1007,9 +1026,25 @@ internal sealed partial class GameServer : IDisposable
         client.Send(new RawMessage(Op.CreateObject, OrderingType.UNORDERED, _world!.CreateObject(character,
             Position(character), character.Instance, client.BehaviorStamp, client.CombatMode, crown: !Crownless(client))));
 
+    /// <summary>The 2002 Logout behaviour (AC2RE BehaviorId.Logout) and how long it plays before the player is taken out of the world.</summary>
+    private const uint LogoutBehavior = 0x41000083;
+    private const float LogoutSeconds = 4;
+
+    /// <summary>The game's exit from the world answered: the exit reply, the player out of the world, the character list again.</summary>
+    private void FinishExit(Connection client)
+    {
+        client.ExitAt = 0;
+        if (client.Playing is null) return;
+        client.Send(new CharacterExitGameCMsg());
+        LeaveWorld(client);
+        SendCharacterList(client);
+    }
+
     private void LeaveWorld(Connection client)
     {
         if (client.Playing is not { } character) return;
+        client.ExitAt = 0;
+        client.ReleaseAfterMove = false;
         foreach (var observer in _clients.Values.Where(other => other != client))
         {
             foreach (var item in character.Items.Where(item => item.Equipped != 0))
@@ -1024,7 +1059,7 @@ internal sealed partial class GameServer : IDisposable
         if (wasOnline) AnnounceToFriends(client, character, false);
         client.AnnouncedToFriends = false;
         // A death's changes still waiting for Resurrect are in the saved state already; the next login sends it whole.
-        client.PendingDeathRemovals.Clear(); client.PendingDeathItems.Clear(); client.PendingDeathInitialize = false;
+        client.PendingDeathRemovals.Clear(); client.PendingDeathWorn.Clear(); client.PendingDeathItems.Clear(); client.PendingDeathInitialize = false;
         client.Effects.Clear();
         client.EffectVelocity = client.EffectAcceleration = 1;
         client.StunnedUntil = client.StunImmuneUntil = 0;

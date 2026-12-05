@@ -157,6 +157,23 @@ internal static class DungeonPortalsScenario
         Check(client.WaitFor(() => Chats().Any(t => t.StartsWith("Quest complete: Find the Arwic Mines Overseer.")), 3),
             "delivering the dispatch to the Overseer completes the handoff");
 
+        client.Drain(); Say("@hunt Elder Drudge Keeper");
+        client.WaitFor(() => Chats().Any(t => t.StartsWith("Hunting grounds: Elder Drudge Keeper")), 4);
+        var hunt = Chats().FirstOrDefault(t => t.StartsWith("Hunting grounds: Elder Drudge Keeper")) ?? "";
+        var wardenId = Regex.Match(hunt, @"object 0x([0-9A-F]{16})");
+        Check(wardenId.Success && Wire.PositionsOf(client.Inbox, id.id).Any(p => p.Cell == 0x7CB9010D),
+            "the New Arwic Mines warden spawns inside the Arwic Mines hub");
+        if (wardenId.Success)
+        {
+            var relocatedWarden = Convert.ToUInt64(wardenId.Groups[1].Value, 16);
+            Check(client.WaitFor(() => client.Inbox.Select(Wire.Description).Any(d => d is { Cell: 0x7CB9010D } shown && shown.Id == relocatedWarden), 4),
+                "the relocated warden is shown to players in the hub");
+            client.Drain();
+            client.Script(Wire.ExamineRequestFunction, Wire.ExamineRequest(relocatedWarden));
+            Check(client.WaitFor(() => Wire.ExamineProfiles(client.Inbox).Any(p => p.Texts?.Any(t => t?.Contains("Warden of the New Arwic Mines", StringComparison.OrdinalIgnoreCase) == true) == true), 3),
+                "examining the relocated warden identifies the dungeon it guards");
+        }
+
         Visit("Isle of Tears Battle Map");
         var island = Portals(client.Transcript).FirstOrDefault(p => (p.Id & 0xFF00000000UL) == 0xFE00000000UL && (p.Id & 0xFFFF) == 0x99C4);
         Check(island is not null, "the Isle of Tears fort has a local dungeon portal");

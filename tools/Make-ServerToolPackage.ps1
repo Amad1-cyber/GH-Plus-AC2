@@ -57,7 +57,7 @@ foreach ($file in 'Install.cmd', 'Setup.ps1', 'Uninstall.ps1') { Add-PackageFile
 # Corresponding source for this standalone build, with only the projects and shared files it uses.
 $ac2re = 'third_party\ac2re\src\AC2RE-master'
 $sourceFiles = @(
-    'Directory.Build.props', 'build.number', 'src\MODAC2.csproj', 'src\Assets\modac2.ico',
+    'Directory.Build.props', 'build.number', 'src\MODAC2.csproj', 'src\Assets\modac2.ico', 'src\Assets\server-tool.ico', 'src\Assets\world-craft.ico',
     'tools\Build-ServerTool.ps1', 'tools\ServerTool\ServerTool.csproj', 'tools\ServerTool\README.md',
     'tools\WorldCraft\WorldCraft.csproj', 'tools\WorldCraft\README.md', 'src\EditorPinCheck.cs', 'tools\TexturePixels.cs',
     'tools\Remaster\NativeDatWriter.cs',

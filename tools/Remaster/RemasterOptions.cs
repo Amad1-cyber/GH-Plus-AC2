@@ -22,7 +22,7 @@ internal static class RemasterOptions
     {
         var label = $"Remastery Grade {grade}";
         var tooltip = grade >= Meadow.Grade
-            ? "The highest setting shows the grass and flowers far out and even green grassland without spots, with the earlier texture and lighting upgrades."
+            ? "The highest setting shows the grass and flowers far out, and photographed grass and rock on the land at twice the detail, with the earlier texture and lighting upgrades."
             : grade >= 6
             ? "The highest setting uses the 2x textures of Grade 5 (mountains, terrain, outdoor scenery, portals) and the full-size relief of the landscape, and the game may use 4 GB of memory. Lower settings use the original texture levels."
             : grade == 5

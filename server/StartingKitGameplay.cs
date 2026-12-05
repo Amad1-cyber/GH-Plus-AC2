@@ -57,12 +57,17 @@ internal sealed partial class GameServer
     private static readonly (string Name, int Count)[] KitProvisions = [("Healing Draught", 2), ("Vigor Draught", 2), ("Cabbage", 1), ("Bread Loaf", 1)];
 
     /// <summary>The installed 2002 starter weapon for the rolled family. Only Humans have all three in their starter set.</summary>
+    /// <summary>The Apprentice Staff that is a stave (implement 0x40000): the Human staff attack Mind Lash takes only a stave.</summary>
+    internal const uint StaveStaff = 0x47000F0A;
+    /// <summary>The Apprentice Staff that is an orb (implement 0x200000), the Human starting staff until 1.0.1.</summary>
+    internal const uint OrbStaff = 0x470007E0;
+
     internal static uint KitWeapon(SpeciesType species, string kind) => species switch
     {
         SpeciesType.Human => kind switch
         {
             nameof(StartingRoll.Weapon.Bow) => 0x470007EDu,
-            nameof(StartingRoll.Weapon.Staff) => 0x470007E0u,
+            nameof(StartingRoll.Weapon.Staff) => StaveStaff, // (1.0.1: was the orb 0x470007E0, which Mind Lash does not take)
             _ => 0x470007EEu,
         },
         SpeciesType.Lugian => 0x47000809u,

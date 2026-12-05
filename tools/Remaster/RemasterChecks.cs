@@ -109,52 +109,62 @@ internal static class RemasterChecks
     private static void Grade10Checks()
     {
         const int size = 128;
-        const uint seed = 0x40000241;
+        // Any old grass (a dark quadrant and yellow flower dots in it): the stock grass does not take its spots (4 December, "green dark
+        // spots", "yellow spots, remove these"), and it is the photograph's detail, not an even colour (1.0.1, your "dull grass lands").
         var grass = new byte[size * size * 4];
         for (var y = 0; y < size; y++)
             for (var x = 0; x < size; x++)
             {
                 var at = (y * size + x) * 4;
                 var shade = x < size / 2 && y < size / 2 ? 26 : 110;
-                grass[at] = (byte)(shade / 3);
-                grass[at + 1] = (byte)(shade + (x + y) % 7);
-                grass[at + 2] = (byte)(shade * 2 / 3);
-                grass[at + 3] = 255;
+                grass[at] = (byte)(shade / 3); grass[at + 1] = (byte)(shade + (x + y) % 7); grass[at + 2] = (byte)(shade * 2 / 3); grass[at + 3] = 255;
             }
-        // A dark quadrant and yellow flower dots in the old texture: the even grass keeps neither (4 December, "green dark spots",
-        // "yellow spots, remove these").
         for (var dot = 0; dot < 40; dot++)
         {
             var at = (((dot * 37) % size) * size + (dot * 53) % size) * 4;
             grass[at] = 57; grass[at + 1] = 210; grass[at + 2] = 242;
         }
-        var smooth = Meadow.PaintEvenGrass(Meadow.Ground.Meadow, grass, size, seed);
-        static (int Spread, bool Yellow) Look(byte[] bgra)
+        var stock = Meadow.PaintStock(Meadow.Ground.Meadow, grass, size);
+        static (int Spread, bool Yellow, double B, double G, double R) Look(byte[] bgra)
         {
-            int low = 255, high = 0; var yellow = false;
+            int low = 255, high = 0; var yellow = false; double b = 0, g = 0, r = 0;
             for (var at = 0; at < bgra.Length; at += 4)
             {
                 low = Math.Min(low, bgra[at + 1]); high = Math.Max(high, bgra[at + 1]);
                 yellow |= bgra[at + 2] * 100 > bgra[at + 1] * 85; // red near green: yellow
+                b += bgra[at]; g += bgra[at + 1]; r += bgra[at + 2];
             }
-            return (high - low, yellow);
+            var n = bgra.Length / 4.0;
+            return (high - low, yellow, b / n, g / n, r / n);
         }
-        var near = Look(smooth);
-        if (smooth.Where((_, index) => index % 4 == 3).Any(value => value != 255) || near.Yellow || near.Spread > 48 ||
-            !smooth.SequenceEqual(Meadow.PaintEvenGrass(Meadow.Ground.Meadow, grass, size, seed)))
-            throw new InvalidDataException($"Grade 10 grass kept dark or yellow spots (green spread {near.Spread}, yellow {near.Yellow}), changed its alpha, or was not deterministic.");
+        var near = Look(stock);
+        if (stock.Length != Meadow.StockSize * Meadow.StockSize * 4 || stock.Where((_, index) => index % 4 == 3).Any(value => value != 255) || near.Yellow ||
+            near.Spread < 40 || Math.Abs(near.G - 110) > 8 || Math.Abs(near.R - 80) > 8 || Math.Abs(near.B - 24) > 8 ||
+            !stock.SequenceEqual(Meadow.PaintStock(Meadow.Ground.Meadow, grass, size)))
+            throw new InvalidDataException($"Grade 10's stock grass is not {Meadow.StockSize} px, opaque, without yellow, with the blades' detail on their green " +
+                                           $"(green spread {near.Spread}, mean {near.R:0}/{near.G:0}/{near.B:0}, yellow {near.Yellow}) and deterministic.");
 
+        // Seen from afar (a 32-pixel mip in the game's own DXT1): no patches or spots.
         const int mipSize = 32;
-        var mip = Meadow.Half(Meadow.Half(smooth, size, size), size / 2, size / 2);
+        var mip = stock; var width = Meadow.StockSize;
+        while (width > mipSize) { mip = Meadow.Half(mip, width, width); width /= 2; }
         var compressed = TextureUpscale.Encode(mip, mipSize, mipSize, PixelFormat.DXT1);
         var record = new byte[24 + compressed.Length];
-        foreach (var (offset, value) in new[] { (0, 0x41220000u), (8, (uint)mipSize), (12, (uint)mipSize), (16, (uint)PixelFormat.DXT1), (20, (uint)compressed.Length) })
+        foreach (var (offset, value) in new[] { (0, 0x41240000u), (8, (uint)mipSize), (12, (uint)mipSize), (16, (uint)PixelFormat.DXT1), (20, (uint)compressed.Length) })
             BitConverter.GetBytes(value).CopyTo(record, offset);
         compressed.CopyTo(record, 24);
         using var input = new AC2Reader(new MemoryStream(record));
         var far = Look(TextureUpscale.Pixels(new RenderSurface(input)));
-        if (far.Yellow || far.Spread > 32) throw new InvalidDataException($"Grade 10's distant grass (32 px, DXT1) shows spots (green spread {far.Spread}, yellow {far.Yellow}).");
-        Console.WriteLine($"PASS Grade 10: even grass with no dark or yellow spots, near (green spread {near.Spread}) and far in native compression (spread {far.Spread}), alpha kept, deterministic.");
+        if (far.Yellow || far.Spread > 32) throw new InvalidDataException($"Grade 10's distant stock grass (32 px, DXT1) shows spots (green spread {far.Spread}, yellow {far.Yellow}).");
+
+        // The highland rock: the rock photograph on the region's own rock colour.
+        var slate = new byte[size * size * 4];
+        for (var at = 0; at < slate.Length; at += 4) { slate[at] = 90; slate[at + 1] = 80; slate[at + 2] = 70; slate[at + 3] = 255; }
+        var rock = Look(Meadow.PaintStock(Meadow.Ground.Highland, slate, size));
+        if (Math.Abs(rock.B - 90) > 6 || Math.Abs(rock.G - 80) > 6 || Math.Abs(rock.R - 70) > 6 || rock.Spread < 40)
+            throw new InvalidDataException($"Grade 10's stock rock is not the region's colour with the photograph's detail (mean {rock.R:0}/{rock.G:0}/{rock.B:0}, spread {rock.Spread}).");
+        Console.WriteLine($"PASS Grade 10: stock grass {Meadow.StockSize} px with the blades' detail on their green (spread {near.Spread}, mean {near.R:0}/{near.G:0}/{near.B:0}), " +
+                          $"no yellow, opaque, deterministic, no spots from afar (spread {far.Spread}); stock rock on the region's colour (spread {rock.Spread}).");
     }
 
     /// <summary>

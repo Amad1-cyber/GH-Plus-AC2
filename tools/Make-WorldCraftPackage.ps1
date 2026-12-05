@@ -52,7 +52,7 @@ foreach ($file in 'Install.cmd', 'Setup.ps1', 'Uninstall.ps1') { Add-PackageFile
 # Corresponding source for this build: the editor, the engine and the shared world document, with what they compile from.
 $ac2re = 'third_party\ac2re\src\AC2RE-master'
 $sourceFiles = @(
-    'Directory.Build.props', 'build.number', 'src\MODAC2.csproj', 'src\Assets\modac2.ico', 'src\EditorPinCheck.cs',
+    'Directory.Build.props', 'build.number', 'src\MODAC2.csproj', 'src\Assets\modac2.ico', 'src\Assets\world-craft.ico', 'src\EditorPinCheck.cs',
     'tools\Build-WorldCraft.ps1', 'tools\WorldCraft\WorldCraft.csproj', 'tools\WorldCraft\README.md', 'tools\AppUpdater.cs', 'tools\DesktopShortcut.cs', 'tools\TexturePixels.cs',
     'tools\Remaster\NativeDatWriter.cs', 'tools\ServerTool\WanCheck.cs', 'tools\ServerTool\WorldProfile.cs', 'player\OnlineStatus.cs',
     'ui\BeginnersManualText.cs', 'server\MODAC2.Server.csproj', 'server\AC2RE-LICENSE.txt', 'server\PYREALIUM-LICENSE.txt',

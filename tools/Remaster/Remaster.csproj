@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
-    <Product>MOD-AC2S Remaster grade 7</Product><VersionPrefix>1.0.0</VersionPrefix>
+    <Product>MOD-AC2S Remaster grade 7</Product><VersionPrefix>1.0.1</VersionPrefix>
     <BuildNumber Condition="'$(BuildNumber)' == ''">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\..\build.number').Trim())</BuildNumber>
     <FileVersion>$(VersionPrefix).$(BuildNumber)</FileVersion>
   </PropertyGroup>
@@ -15,6 +15,10 @@
     <ProjectReference Include="../../third_party/ac2re/src/AC2RE-master/src/AC2RE.Definitions/AC2RE.Definitions.csproj" />
     <None Include="../../server/AC2RE-LICENSE.txt" Link="AC2RE-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Update="README.md" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Grade 10's stock ground art (1.0.1): public-domain photographs (CC0 1.0, ambientCG), inside the program; Stock/README.md. -->
+    <EmbeddedResource Include="Stock/grass004.jpg" LogicalName="MODAC2.Remaster.Stock.grass004.jpg" />
+    <EmbeddedResource Include="Stock/rock030.jpg" LogicalName="MODAC2.Remaster.Stock.rock030.jpg" />
+    <None Include="Stock/README.md" Link="Stock-README.md" CopyToOutputDirectory="PreserveNewest" />
     <!-- The makers' line, Mod-AC2 edition only: the public export leaves Makers.cs out. -->
     <Compile Include="../../src/Makers.cs" Link="Makers.cs" Condition="Exists('$(MSBuildThisFileDirectory)../../src/Makers.cs')" />
   </ItemGroup>

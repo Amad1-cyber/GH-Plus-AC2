@@ -15,6 +15,7 @@ namespace MODAC2.Server;
 internal readonly record struct EquipmentRequest(bool Equip, ulong Owner, ulong Item, uint Slot, uint BagIndex)
 {
     public const int DescriptorWords = 18, ProfileWords = 6, ErrorWord = 12;
+    public const uint AppendToPack = uint.MaxValue; // InvEquipDesc uses signed -1 for an automatic destination.
 
     public static bool TryRead(uint function, byte[] arguments, out EquipmentRequest request)
     {
@@ -56,7 +57,7 @@ internal readonly record struct EquipmentRequest(bool Equip, ulong Owner, ulong 
             var slot = fields[6];
             var bagIndex = equip ? fields[17] : fields[5];
             if (item == 0 || owner == 0 || item == owner || slot == 0 || (slot & (slot - 1)) != 0 ||
-                (equip && bagIndex >= Backpack.Capacity) || (!equip && bagIndex > int.MaxValue)) return false;
+                (equip && bagIndex >= Backpack.Capacity) || (!equip && bagIndex > int.MaxValue && bagIndex != AppendToPack)) return false;
             // Ordinals, booleans and action state are supplied by the real client, rather than a single test fixture.
             // Only the authorized owner/item/slot/index drive server changes; unrelated fields cannot change another item.
             request = new EquipmentRequest(equip, owner, item, slot, bagIndex);
@@ -97,6 +98,7 @@ internal sealed partial class GameServer
 
         // The items that change, in the order the game is told: the one going into the hand, then the one it replaces.
         var changed = new List<SavedItem>();
+        var packPosition = request.BagIndex;
         string message;
         if (request.Equip)
         {
@@ -166,7 +168,8 @@ internal sealed partial class GameServer
         else
         {
             var bagCount = character.Items.Count(candidate => candidate.Equipped == 0);
-            if (item.Equipped != request.Slot || request.BagIndex > bagCount || bagCount >= Backpack.Capacity)
+            if (packPosition == EquipmentRequest.AppendToPack) packPosition = (uint)bagCount;
+            if (item.Equipped != request.Slot || packPosition > bagCount || bagCount >= Backpack.Capacity)
             {
                 client.Send(Script2002.Chat("That item is not equipped in the requested slot."));
                 return false;
@@ -177,7 +180,7 @@ internal sealed partial class GameServer
                 return false;
             }
             item.Equipped = 0;
-            PutInBag(character, item, (int)request.BagIndex);
+            PutInBag(character, item, (int)packPosition);
             changed.Add(item);
             message = $"Unequipped {item.Name}.";
         }
@@ -192,7 +195,7 @@ internal sealed partial class GameServer
         if (Apparel.IsHand(request.Slot)) SetCombat(client, client.Attacking);
         // Worn clothing shows on the body, which the game does not redraw by itself.
         else if (Apparel.IsBody(request.Slot) || changed.Any(Appearance.IsHollowCrown)) SendBodyAppearance(client);
-        Log.Info($"{character.Name}: {message} (equip style {client.EquipStyle}, slot 0x{request.Slot:X}, pack position {request.BagIndex}, " +
+        Log.Info($"{character.Name}: {message} (equip style {client.EquipStyle}, slot 0x{request.Slot:X}, pack position {packPosition}, " +
                  string.Join(", ", changed.Select(c => $"{c.Name} now {(c.Equipped == 0 ? "in the pack" : "worn")}, lifetime {c.InstanceFor(character)}")) + ")" +
                  // Where each held item hangs (Script2002.HoldingLocation: 1 the right hand, 2 the left), for the real-game check.
                  (Apparel.IsHand(request.Slot) ? "; held: " + string.Join(", ", character.Items.Where(i => Apparel.IsHand(i.Equipped)).Select(i => $"{i.Name} at location {i.HeldAt}")) : "") + ".");
@@ -222,8 +225,15 @@ internal sealed partial class GameServer
                 if (_world.Population.Glyphs.Template is { } jewel) { item.Entity = VaultGlyphs.GlyphEntity; item.Visual = jewel.Visual; item.Icon = jewel.Icon; }
                 item.Mask = 0; item.Authored = true; item.NativeName = null;
                 if (IsManual(item)) { item.Icon = ManualIcon; item.CraftTrait = 0; } // the Beginner's Manual keeps its parchment (ManualGameplay.cs)
+                // A quest's item is drawn by what it is (1.0.1, your "?" items: a Mandible, Roasted Meat, an Obelisk Rubbing); the glyphs
+                // and the Death Sigil stay the talisman.
+                else if (item.Quest != 0 && !VaultGlyphs.IsGlyph(item) && !IsDeathSigil(item) && NamedIcon(item.Name) is var named and not 0) item.Icon = named;
                 continue;
             }
+            // The Human starting staff was the orb Apprentice Staff until 1.0.1, which the game's Mind Lash does not take, so the
+            // attack stayed under the quickslot bar's white grid: an attuned one becomes the stave, its damage and attunement kept.
+            if (item.Entity == OrbStaff && item.Bonded && _world.Population.ItemTemplates.TryGetValue(StaveStaff, out var stave))
+            { item.Entity = stave.Entity; item.Visual = stave.Visual; item.Implement = stave.Implement; item.Mask = stave.Mask; }
             if (!_world.Population.ItemTemplates.TryGetValue(item.Entity, out var template)) continue;
             // One of the armoury's pieces (0.4.77) takes its own fitted definition, not its base item's, and the catalog's words,
             // armour and slot as they are now.
@@ -294,7 +304,7 @@ internal sealed partial class GameServer
 
         void SendHeldMove(SavedItem item, RawMessage message)
         {
-            owner.Send(message);
+            owner.Send(message.WithOrdering(OrderingType.PRIVATE_ORDERED));
             foreach (var observer in _clients.Values.Where(o => o != owner && o.Visible.Contains(item.Id))) observer.Send(message);
         }
 
@@ -319,7 +329,11 @@ internal sealed partial class GameServer
             // as the retail server does it (AC2RE WorldObject.setParent ahead of EquipItem_Done). Without it a weapon equipped
             // during a session never showed in the hand, since nothing re-creates the object (your "the weapons are not showing").
             if (style == 'E' && Apparel.IsHand(slot))
-                owner.Send(worn ? Script2002.Parent(character, item) : Script2002.DeParent(character, item));
+            {
+                var move = worn ? Script2002.Parent(character, item) : Script2002.DeParent(character, item);
+                // The owner applies the hand model and the inventory reply in order, including after retransmission.
+                owner.Send(move.WithOrdering(OrderingType.PRIVATE_ORDERED));
+            }
             if (scripted)
             {
                 // The weapon leaving the hand is told first, while the incoming item is still in the game's pack list: past

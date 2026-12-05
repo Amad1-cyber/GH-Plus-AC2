@@ -20,6 +20,10 @@ internal static class DungeonPortals
         List<(string Hall, WorldActor Portal)> Entrances, WorldActor Exit)
     {
         internal WorldActor? LocalEntrance { get; init; }
+        /// <summary>A dungeon the 2002 game cannot draw (content/dungeons.json "sealed"): what its portals say instead of taking anyone in.</summary>
+        internal string? Sealed { get; init; }
+        /// <summary>Where its warden stands instead, in a place the game draws ("sealed" ... "warden"), else null.</summary>
+        internal Placement? WardenAt { get; init; }
     }
 
     private const ulong PortalIds = 0x8140EC0000000000UL;
@@ -39,6 +43,7 @@ internal static class DungeonPortals
         uint margin = 3;
         var measured = new Dictionary<uint, Placement>();
         var local = new Dictionary<uint, (float North, float East, uint Level)>();
+        var sealedRoutes = new Dictionary<uint, (string Message, Placement? Warden)>();
         if (File.Exists(contentPath))
             try
             {
@@ -63,6 +68,22 @@ internal static class DungeonPortals
                             uint.TryParse((row.TryGetProperty("cell", out var cl) ? cl.GetString() ?? "" : "").Replace("0x", "", StringComparison.OrdinalIgnoreCase), System.Globalization.NumberStyles.HexNumber, null, out var arrivalCell) &&
                             row.TryGetProperty("x", out var ax) && row.TryGetProperty("y", out var ay) && row.TryGetProperty("z", out var az) && ax.TryGetSingle(out var fx) && ay.TryGetSingle(out var fy) && az.TryGetSingle(out var fz))
                             measured[landblock] = new Placement(arrivalCell, fx, fy, fz, 0);
+                // "sealed": dungeons the 2002 game never finishes drawing (1.0.1: the New Arwic Mines, found with --only mines); their portals say
+                // the message instead, and their warden stands at "warden" (cell, x, y, z), a place the game draws.
+                if (root.TryGetProperty("sealed", out var closed) && closed.ValueKind == JsonValueKind.Object)
+                    foreach (var entry in closed.EnumerateObject())
+                    {
+                        if (!uint.TryParse(entry.Name.Replace("0x", "", StringComparison.OrdinalIgnoreCase), System.Globalization.NumberStyles.HexNumber, null, out var block) ||
+                            entry.Value.ValueKind != JsonValueKind.Object || !entry.Value.TryGetProperty("message", out var said) || said.GetString() is not { Length: > 0 } message)
+                        { Log.Warn($"Dungeons: the sealed entry '{entry.Name}' is left out: it needs a landblock such as \"0x01E9\" and a message."); continue; }
+                        Placement? warden = null;
+                        if (entry.Value.TryGetProperty("warden", out var w) && w.ValueKind == JsonValueKind.Object &&
+                            uint.TryParse((w.TryGetProperty("cell", out var wc) ? wc.GetString() ?? "" : "").Replace("0x", "", StringComparison.OrdinalIgnoreCase), System.Globalization.NumberStyles.HexNumber, null, out var wardenCell) &&
+                            w.TryGetProperty("x", out var wx) && wx.TryGetSingle(out var fx) && w.TryGetProperty("y", out var wy) && wy.TryGetSingle(out var fy) &&
+                            w.TryGetProperty("z", out var wz) && wz.TryGetSingle(out var fz))
+                            warden = new Placement(wardenCell, fx, fy, fz, 0);
+                        sealedRoutes[block] = (message, warden);
+                    }
                 if (root.TryGetProperty("levelMargin", out var m) && m.TryGetUInt32(out var parsed) && parsed <= 100) margin = parsed;
                 if (root.TryGetProperty("localEntrances", out var routes) && routes.ValueKind == JsonValueKind.Object)
                     foreach (var entry in routes.EnumerateObject())
@@ -163,7 +184,11 @@ internal static class DungeonPortals
                     }
                 }
             }
-            dungeons.Add(new Dungeon(block, name, low, typical, high, creatures.Count, inside, entrances, exit) { LocalEntrance = localPortal });
+            var closedRoute = sealedRoutes.TryGetValue(block, out var route2) ? route2 : default;
+            if (closedRoute.Message is { } sealedMessage)
+                foreach (var portalInto in entrances.Select(e => e.Item2).Append(localPortal).OfType<WorldActor>()) portalInto.Sealed = sealedMessage;
+            dungeons.Add(new Dungeon(block, name, low, typical, high, creatures.Count, inside, entrances, exit)
+                { LocalEntrance = localPortal, Sealed = closedRoute.Message, WardenAt = closedRoute.Warden });
         }
         // Recorded exits whose destination the captures lack (0.4.50, found by the world audit: "Quick Exit to Lost Wish",
         // "Quick Exit to the Esper Reaches", "Exit from Fiery Crypt"): they lead out to the portal hall as the dungeon's own exit

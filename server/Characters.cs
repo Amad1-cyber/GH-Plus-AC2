@@ -79,6 +79,11 @@ internal sealed class SavedCharacter
     /// and vigor can actually reach. Worked out in the game's own units (vitae, the skills' effects) and then scaled.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public List<ActiveEffect> Effects { get; } = new();
     [System.Text.Json.Serialization.JsonIgnore] public uint ProfessionMastery { get; set; }
+    /// <summary>The worn looks (appearance records) the body has been drawn with since the server started (Appearance.VisualDesc):
+    /// one no longer worn is sent as not worn, so no game keeps drawing it (1.0.0 build 206). The records only the Remastery copies
+    /// have (the crown's, the armoury's headpieces') are kept apart, for the games that have them.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public HashSet<uint> ShownLooks { get; } = new();
+    [System.Text.Json.Serialization.JsonIgnore] public HashSet<uint> ShownRemasteryLooks { get; } = new();
     [System.Text.Json.Serialization.JsonIgnore] public uint HealthCap =>
         WithStart(Math.Max(1, KingslandScale.Health((uint)Math.Max(0, SkillEffect.Modify(Effects, 0x40107, MODAC2.Server.Vitae.Cap(LevelHealth, VitaePenalty))), Level)), HealthStartOffset);
     [System.Text.Json.Serialization.JsonIgnore] public uint VigorCap =>

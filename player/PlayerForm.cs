@@ -331,7 +331,9 @@ internal sealed partial class PlayerForm : Form
         if (IsDisposed || Disposing) return;
         var status = await OnlineStatus.FetchAsync(TunnelLink.SiteHost, CancellationToken.None);
         if (IsDisposed || Disposing) return;
-        _worldStatus = OnlineStatus.Describe(status);
+        var worldStatus = OnlineStatus.Describe(status);
+        if (worldStatus == _worldStatus) return;
+        _worldStatus = worldStatus;
         _worldName.Text = _worldBase + " · " + _worldStatus;
         if (_vault.Current is { } profile) UpdateSavedWorldLabel(profile.World);
     }
@@ -340,9 +342,9 @@ internal sealed partial class PlayerForm : Form
     {
         var local = Uri.CheckHostName(host) is UriHostNameType.IPv4 && host.StartsWith("127.", StringComparison.Ordinal) ||
             host.Equals("localhost", StringComparison.OrdinalIgnoreCase);
-        _world.Text = $"{host} · {(local ? "this PC" : "encrypted (TLS)")}";
-        if (!TunnelLink.OpenEdition && host.Equals(TunnelLink.SiteHost, StringComparison.OrdinalIgnoreCase))
-            _world.Text += "\n" + _worldStatus;
+        var status = !TunnelLink.OpenEdition && host.Equals(TunnelLink.SiteHost, StringComparison.OrdinalIgnoreCase)
+            ? "\n" + _worldStatus : "";
+        _world.Text = $"{host} · {(local ? "this PC" : "encrypted (TLS)")}{status}";
     }
 
     // ---------- the patch notes ----------
@@ -580,12 +582,12 @@ internal sealed partial class PlayerForm : Form
         Row(table, "PIN", _playPin, 4);
         _remastery.Items.Add("Off: the 2002 game as it was");
         for (var grade = 1; grade <= 10; grade++) _remastery.Items.Add($"Remastery Grade {grade}");
-        Row(table, "Remastery", _remastery, 5);
+        Row(table, "Remastery", _remastery, 6);
         new ToolTip().SetToolTip(_remastery, "Off plays your installed game itself. A grade plays your Remastery copy with that grade's switchable parts: " +
             "the graphics layer from Grade 6, the far grass and the Very High landscape at Grade 10. Its textures, models and ground stay as the copy was made " +
             "(the game's own Options still pick the original textures at their lower settings).");
         _remastery.SelectedIndexChanged += (_, _) => ChooseRemastery();
-        table.Controls.Add(_go, 0, 6); table.SetColumnSpan(_go, 2);
+        table.Controls.Add(_go, 0, 8); table.SetColumnSpan(_go, 2);
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, BackColor = Color.Transparent, Margin = new Padding(0, 14, 0, 0) };
         var changePin = Plain("Change PIN"); var folder = Plain("Game folder…"); var forget = Plain("Sign out of this PC");
         var changePassword = Plain("Change password…"); // account grade 3 (0.4.84): the account's own password, on the world and here
@@ -599,9 +601,9 @@ internal sealed partial class PlayerForm : Form
             _grade7Play.Click += async (_, _) => await GetGrade7Async();
             buttons.Controls.Add(_grade7Play);
         }
-        table.Controls.Add(buttons, 0, 7); table.SetColumnSpan(buttons, 2);
+        table.Controls.Add(buttons, 0, 9); table.SetColumnSpan(buttons, 2);
         var note = Hint("The game connects to the world through this window: keep it open while you play (it can stay minimised).");
-        table.Controls.Add(note, 0, 8); table.SetColumnSpan(note, 2);
+        table.Controls.Add(note, 0, 10); table.SetColumnSpan(note, 2);
         _go.Click += async (_, _) => await PlayAsync();
         _playPin.KeyDown += async (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; await PlayAsync(); } };
         changePin.Click += (_, _) => ChangePin();
@@ -645,15 +647,16 @@ internal sealed partial class PlayerForm : Form
         _create.Text = reseal ? "Sign in and save" : "Create account and sign in";
         _account.ReadOnly = reseal;
         if (reseal) { _account.Text = profile!.Account; _folder.Text = profile.GameFolder; }
-        _setup.Visible = view == View.Setup; _play.Visible = view == View.Play;
         if (view == View.Play && profile is not null)
         {
             _who.Text = profile.Account;
             UpdateSavedWorldLabel(profile.World);
             _last.Text = profile.LastPlayed is { } when ? when.ToLocalTime().ToString("d MMM yyyy, HH:mm") : "not yet";
             ShowRemasteryChoice(profile.GameFolder);
-            _playPin.Text = ""; ActiveControl = _playPin;
+            _playPin.Text = "";
         }
+        _setup.Visible = view == View.Setup; _play.Visible = view == View.Play;
+        if (view == View.Play && profile is not null) ActiveControl = _playPin;
         else if (TunnelLink.OpenEdition) ActiveControl = reseal || _link.Text.Length == 0 ? _link : _account;
         else ActiveControl = reseal ? _password : _account;
     }
@@ -968,13 +971,43 @@ internal sealed partial class PlayerForm : Form
 
     private sealed class BackdropPanel : Panel
     {
+        private const int WsExComposited = 0x02000000;
+        private Bitmap? _backdrop;
+
         public BackdropPanel() => SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint |
             ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
 
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var parameters = base.CreateParams;
+                // Paint the page and its child controls together when a label or field changes.
+                parameters.ExStyle |= WsExComposited;
+                return parameters;
+            }
+        }
+
         protected override void OnPaintBackground(PaintEventArgs e)
         {
-            base.OnPaintBackground(e);
-            PaintBodyBackdrop(e.Graphics, Width, Height);
+            var size = ClientSize;
+            if (size.Width == 0 || size.Height == 0) return;
+            // Transparent child controls ask for this background again during their own paints.
+            if (_backdrop?.Size != size)
+            {
+                _backdrop?.Dispose();
+                _backdrop = new Bitmap(size.Width, size.Height);
+                using var graphics = Graphics.FromImage(_backdrop);
+                graphics.Clear(BackColor);
+                PaintBodyBackdrop(graphics, size.Width, size.Height);
+            }
+            e.Graphics.DrawImageUnscaled(_backdrop, Point.Empty);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) _backdrop?.Dispose();
+            base.Dispose(disposing);
         }
     }
 

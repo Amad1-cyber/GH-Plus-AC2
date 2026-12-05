@@ -266,7 +266,8 @@ internal sealed partial class GameServer
                 : new SavedItem
                 {
                     Id = 0x8191000000000000UL | (++_nextCorpseItem & 0x0000FFFFFFFFFFFFUL), Entity = VaultGlyphs.GlyphEntity,
-                    Visual = model.Visual, Icon = model.Icon, Mask = 0, Hand = 1, Name = quest.Item, Quest = quest.Id, Authored = true
+                    Visual = model.Visual, Icon = NamedIcon(quest.Item) is var named and not 0 ? named : model.Icon, Mask = 0, Hand = 1, Name = quest.Item,
+                    Quest = quest.Id, Authored = true // its picture by what it is (1.0.1: Mandible, Roasted Meat, Obelisk Rubbing), else the talisman
                 };
             if (_corpseLoot.TryGetValue(creature.Id, out var existing) && existing.Owner == owner.Id) existing.Items.Add(item);
             else _corpseLoot[creature.Id] = new PendingCorpseLoot(owner.Id, [item]);

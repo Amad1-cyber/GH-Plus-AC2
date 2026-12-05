@@ -266,6 +266,7 @@ internal static class EffectsScenario
             Check(client.WaitFor(() => PhysicsScale(0x10092, 1) && PhysicsScale(0x10093, 1), 35),
                 "velocity and acceleration return to normal when the movement effect expires");
             client.LeaveWorld(); client.Collect(.5);
+            client.DeleteCharacter(sprinter); client.Collect(0.3); // its slot back for the later phases (see SkillsResumeScenario)
         }
         else Check(false, "a fresh Human enters for the Sprint replay");
         client.Logoff();

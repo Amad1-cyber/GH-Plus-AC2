@@ -285,7 +285,9 @@ try
     void Say(string s) { client.Drain(); client.Script(Wire.SayRequest, Wire.Text(s)); }
     SavedCharacter Saved() => JsonSerializer.Deserialize<List<SavedCharacter>>(File.ReadAllText(file))!.Single();
     // 0.4.55: the game is told the server it is connected to (the background host gives --address www.mod-ac2.net).
-    Check(client.WaitFor(() => Said("You are connected to Kingsland at www.mod-ac2.net (MOD-AC2S 0."), 3),
+    // (Any version: until 1.0.0 build 205 this read "MOD-AC2S 0.", which 1.0.0 no longer starts with.)
+    Check(client.WaitFor(() => Wire.Chats(client.Inbox).Any(t => System.Text.RegularExpressions.Regex.IsMatch(t,
+            @"You are connected to Kingsland at www\.mod-ac2\.net \(MOD-AC2S \d+\.\d+\.\d+ build \d+\)")), 3),
         $"on arrival the game is told the server it is connected to ({Wire.Chats(client.Inbox).FirstOrDefault(t => t.Contains("connected to")) ?? "nothing"})");
     client.Drain(); client.Script(Wire.RaiseRequest, Wire.Integer(10));
     Check(client.WaitFor(() => Said("is now rank 2"), 3) && Saved().Skills[10] == 2 && Saved().AvailableExperience < 10000,

@@ -226,9 +226,13 @@ internal sealed partial class GameServer
         if (!_corpseLoot.Remove(id, out var reward)) return;
         foreach (var client in _clients.Values.Where(client => client.Playing?.Id == reward.Owner))
         {
-            foreach (var item in reward.Items) client.Send(DestroyObject(item.Id));
-            // Its window only when it is open: a corpse that left the owner's view is not named to the game (Connection.Send).
+            // Its window first, only when it is open (a corpse that left the owner's view is not named to the game, Connection.Send),
+            // then the items the game was sent (Connection.LootItems). Until 1.0.0 build 206 every item went first, under the open
+            // window that still listed them (the game's window handlers call methods of the objects they show: ac2client+0x3F72D),
+            // and items the game never had were destroyed too.
             if (client.OpenLoot == id) client.Send(Script2002.ClosedLoot(id));
+            foreach (var item in reward.Items)
+                if (client.LootItems.Remove(item.Id)) client.Send(DestroyObject(item.Id));
         }
     }
 
@@ -244,7 +248,7 @@ internal sealed partial class GameServer
         _corpseLoot.TryGetValue(actor.Id, out var reward);
         var yours = reward is not null && reward.Owner == character.Id;
         var items = yours ? reward!.Items : [];
-        foreach (var item in items) client.Send(Script2002.CorpseItem(actor, item));
+        foreach (var item in items) { client.Send(Script2002.CorpseItem(actor, item)); client.LootItems.Add(item.Id); }
         client.Send(Script2002.OpenedLoot(actor.Id, items.Select(item => item.Id)));
         if (items.Count > 0) return;
         client.Send(reward is null || yours ? Script2002.Chat("This corpse has no items left.", 8)
@@ -303,7 +307,7 @@ internal sealed partial class GameServer
 
         if (request.Function == 0x820E000C)
         {
-            foreach (var item in reward.Items) client.Send(Script2002.CorpseItem(actor, item));
+            foreach (var item in reward.Items) { client.Send(Script2002.CorpseItem(actor, item)); client.LootItems.Add(item.Id); }
             client.Send(Script2002.OpenedLoot(actor.Id, reward.Items.Select(item => item.Id)));
             return;
         }
@@ -343,9 +347,11 @@ internal sealed partial class GameServer
             // The new object must exist before that call; the original must still exist until the call has run.
             if (request.MoveData is not null) client.Send(Script2002.LootMoved(request, owned, (uint)packSlot));
             if (request.UseTarget is { } target) client.Send(Script2002.ItemUsed(character.Id, item.Id, target));
-            client.Send(DestroyObject(item.Id));
+            // The window without it first, then the corpse's copy destroyed (only when the game was sent it): a take of everything
+            // (no MoveData) leaves the item in the window's list until this update, and the destroy went before it until build 206.
             var remaining = reward.Items.Select(left => left.Id).ToArray();
             client.Send(remaining.Length == 0 ? Script2002.ClosedLoot(request.Container) : Script2002.OpenedLoot(request.Container, remaining));
+            if (client.LootItems.Remove(item.Id)) client.Send(DestroyObject(item.Id));
             collected++;
         }
         if (collected > 0)

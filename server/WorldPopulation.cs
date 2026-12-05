@@ -78,6 +78,8 @@ internal sealed class WorldActor
     public bool Temporary;
     /// <summary>The dungeon this creature is the warden (boss) of, or null (see DungeonBossGameplay.cs).</summary>
     public string? WardenOf;
+    /// <summary>A portal into a dungeon the 2002 game cannot draw: what it says instead of taking anyone in (content/dungeons.json "sealed"), else null.</summary>
+    public string? Sealed;
     /// <summary>The vault glyph this creature hoards and may drop; the glyph a vault's entrance opens for (VaultGlyphs.cs).</summary>
     public string? Glyph, RequiredGlyph;
     public List<string> Topics = new();
@@ -553,18 +555,23 @@ internal sealed partial class WorldPopulation
         }
         population.LootByKinKinds = byKin;
         foreach (var (race, definitions) in new (SpeciesType, (uint Entity, uint Visual, uint Implement)[])[] {
-            (SpeciesType.Human, [(0x470007EE, 0x1F0004F8, 2), (0x470007ED, 0x1F000063, 4), (0x470007E0, 0x1F0002A6, 0x200000)]),
+            // The Human staff is the Apprentice Staff that is a stave (0x47000F0A, implement 0x40000), the one Mind Lash takes: the other
+            // Apprentice Staff, 0x470007E0, is an orb (0x200000), so the game kept Mind Lash under its white grid on the quickslot bar
+            // (1.0.1, your "the skills are locked on white grid"). Visual 0: the definition's own.
+            (SpeciesType.Human, [(0x470007EE, 0x1F0004F8, 2), (0x470007ED, 0x1F000063, 4), (0x47000F0A, 0, 0x40000)]),
             (SpeciesType.Lugian, [(0x47000809, 0x1F000057, 2), (0x47000807, 0x1F000321, 0x1000), (0x47000808, 0x1F000618, 0x40000)]),
             (SpeciesType.Tumerok, [(0x470007F5, 0x1F0002B9, 2), (0x470007F6, 0x1F0002AE, 0x8000), (0x470007F7, 0x1F00005D, 8)])
         }) {
             population.Weapons[race] = new();
             foreach (var (entity, visual, implement) in definitions) {
                 var qualityId = new DataId(0x81000000 | (entity & 0xFFFFFF));
-                if (!portal.contains(new DataId(entity)) || !portal.contains(new DataId(visual)) || !portal.contains(qualityId)) continue;
+                if (!portal.contains(new DataId(entity)) || visual != 0 && !portal.contains(new DataId(visual)) || !portal.contains(qualityId)) continue;
                 try {
                     using var reader = new AC2Reader(new MemoryStream(portal.readFileBytes(qualityId)));
                     var quality = new CBaseQualities(reader);
-                    population.Weapons[race].Add(new SavedItem { Entity = entity, Visual = visual, Implement = implement,
+                    var drawn = visual != 0 ? visual : OwnVisual(portal, quality);
+                    if (drawn == 0 || !portal.contains(new DataId(drawn))) continue;
+                    population.Weapons[race].Add(new SavedItem { Entity = entity, Visual = drawn, Implement = implement,
                         Mask = (uint)(quality.ints?.GetValueOrDefault((IntStat)0x113, 0x40) ?? 0x40),
                         Hand = (uint)(quality.ints?.GetValueOrDefault((IntStat)0x114, 1) ?? 1), Name = Resolve(quality.weenieDesc?.name),
                         CombatMode = (uint)(quality.ints?.GetValueOrDefault((IntStat)602, 0) ?? 0),
@@ -779,7 +786,7 @@ internal sealed partial class WorldPopulation
         // choosing what a new character is given (the starting kit, 0.4.69).
         if (Environment.GetEnvironmentVariable("MODAC2_DIAG_ITEMS") == "1")
             foreach (var t in population.ItemTemplates.Values.OrderBy(t => t.Name))
-                Log.Info($"Item: {t.Name} | 0x{t.Entity:X8} | mask 0x{t.Mask:X} | implement 0x{t.Implement:X} | by {(t.UsableBy.Length == 0 ? "anyone" : string.Join("/", t.UsableBy))} | worn {(t.Worn is { Count: > 0 } w ? Apparel.Wearers(w) + " [" + string.Join(",", w.Keys.Select(k => $"{k:X}")) + "]" : "-")}");
+                Log.Info($"Item: {t.Name} | 0x{t.Entity:X8} | icon 0x{t.Icon:X8} | mask 0x{t.Mask:X} | implement 0x{t.Implement:X} | by {(t.UsableBy.Length == 0 ? "anyone" : string.Join("/", t.UsableBy))} | worn {(t.Worn is { Count: > 0 } w ? Apparel.Wearers(w) + " [" + string.Join(",", w.Keys.Select(k => $"{k:X}")) + "]" : "-")}");
         return population;
     }
 

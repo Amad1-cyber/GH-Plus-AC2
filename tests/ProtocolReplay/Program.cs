@@ -203,7 +203,7 @@ if (id.id != 0)
     SendMessage(move.ToArray(), NetQueue.EVENT);
     SendMessage(Words(0x100D1), NetQueue.EVENT);
     SendMessage(Words(0x10027, (uint)id.id, (uint)(id.id >> 32)), NetQueue.LOGON);
-    Collect(1);
+    for (var attempt = 0; attempt < 12 && !inbox.Any(p => BitConverter.ToUInt32(p, 0) == 0x10027); attempt++) Collect(.5);
     Check(Take((MessageOpcode)0x10027) is not null && exitOrdering == OrderingType.UNORDERED,
           $"leaving the world is confirmed independently of the departing character's message stream ({exitOrdering})");
     var back = Take(MessageOpcode.Login__CharacterSet);
@@ -239,7 +239,7 @@ if (id.id != 0)
     Check(firstRecipes <= 36 && recipes.Length > 100 && recipes.Length == recipes.Distinct().Count(),
         $"re-entry delivers the Craft tab in batches without re-sending recipes after a second scene completion ({firstRecipes} early, {recipes.Length} total)");
     SendMessage(Words(0x10027, (uint)id.id, (uint)(id.id >> 32)), NetQueue.LOGON);
-    Collect(1);
+    for (var attempt = 0; attempt < 12 && !inbox.Any(p => BitConverter.ToUInt32(p, 0) == 0x10027); attempt++) Collect(.5);
 
     if (!keep)
     {

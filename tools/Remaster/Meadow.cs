@@ -37,6 +37,9 @@ internal static partial class Meadow
         (0x40000BBD, Ground.Highland), (0x40000243, Ground.Highland), (0x40000523, Ground.Highland), (0x40000245, Ground.Highland),
         (0x40000251, Ground.Frost),
         (0x4000024A, Ground.Anomaly),
+        // 1.0.1: the mountains' red-brown cliff rock (Arwic's) and the grey mossy rock, drawn from the stock rock in their own colours (MeadowStock.cs).
+        // Appended, so every texture above keeps its slots.
+        (0x40000250, Ground.Highland), (0x4000025A, Ground.Highland),
     ];
 
     /// <summary>
@@ -58,7 +61,10 @@ internal static partial class Meadow
                 if (input.BaseStream.Position != input.BaseStream.Length || texture.textureType != RenderTexture.TextureType.TWO_D || texture.levelSurfaceDids.Count == 0) continue;
             }
             var evenGrass = EvenGrass(kind);
-            if (evenGrass ? texture.levelSurfaceDids.All(d => d.id is >= Grade10FirstId and < Grade10LastId && source.contains(d))
+            // The grasslands and the highland rock are drawn from stock art (MeadowStock.cs, 1.0.1); a copy that has it is done, and one with
+            // Grade 10's even grass or Grade 9's painting of them is drawn again.
+            var stock = Stock(kind);
+            if (stock ? texture.levelSurfaceDids.All(d => d.id is >= StockFirstId and < StockLastId && source.contains(d))
                 : texture.levelSurfaceDids.Any(d => d.id is >= FirstId and < LastId))
             {
                 hasArwicGrass |= textureId == arwicGrass;
@@ -72,9 +78,10 @@ internal static partial class Meadow
             if (!TextureClarity.Supported(surface) || surface.width < 64 || surface.height < 64 || surface.width != surface.height || surface.width > 2048) continue;
             var width = (int)surface.width;
             var original = TextureUpscale.Pixels(surface);
-            var pixels = evenGrass ? PaintEvenGrass(kind, original, width, textureId) : Paint(kind, original, width, width, textureId);
+            var pixels = stock ? PaintStock(kind, original, width) : evenGrass ? PaintEvenGrass(kind, original, width, textureId) : Paint(kind, original, width, width, textureId);
+            if (stock) width = StockSize;
             var ids = new List<DataId>();
-            var next = (evenGrass ? Grade10FirstId : FirstId) + (uint)(index * Slots);
+            var next = (stock ? StockFirstId : evenGrass ? Grade10FirstId : FirstId) + (uint)(index * Slots);
             while (true)
             {
                 var payload = TextureUpscale.Encode(pixels, width, width, surface.pixelFormat);

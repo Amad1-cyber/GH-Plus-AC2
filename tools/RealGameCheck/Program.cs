@@ -2557,6 +2557,550 @@ if (only.Contains("corpse") && Alive())
         $"a death with a sword held, Resurrect, back to the corpse, a double-click on it: {(said.Count == 0 ? "nothing said" : string.Join(" / ", said.Take(3)))}. " +
         "The picture should show the corpse's window with the gear (taking it back is a click)", shot);
 }
+
+// ---- looks and loot (4 December 2026, your "armors stay on appearance that is not in the inventory" and "looting an item crashed
+// the game"): the body after a swap and after a death that took the worn gear (--only looks), and each loot case in a run of its
+// own, since a crash ends the game: a window opened once and an item taken (loot-take), opened three times as repeated
+// double-clicks do and then taken (loot-reopen), and left open until the corpse comes back to life (loot-respawn) --------------------
+// A creature felled beside Checker with treasure in its corpse (@treasure always: every kill drops some); its name, or "".
+string KillForLoot(string picture)
+{
+    EnsureAlive(); As("@treasure always");
+    var (summary, _) = Fight("@hunt Drudge", picture, 0, weaken: true);
+    As("@calm 300"); Thread.Sleep(1500);
+    return summary.Contains("it fell in ") ? summary[..summary.IndexOf(" (", StringComparison.Ordinal)] : "";
+}
+// The corpse's window, as a double-click on the corpse opens it (the use request; each one sends the window and its items).
+void OpenCorpseWindow(string foe)
+{
+    var mark = Mark(); As($"@use {foe}");
+    if (Tells(t => t.Contains("use it again in a moment"), mark, 2) is not null) { Thread.Sleep(1500); As($"@use {foe}"); }
+    Thread.Sleep(2500);
+}
+// The window's first item taken by a double-click on it (the place death-recover clicks), as a player takes loot.
+bool TakeFirstLoot()
+{
+    if (!foregroundInput) { Say("(a take is a double-click in the game: run with --foreground-input)"); return false; }
+    // --loot-slot X,Y: the first item's place in the window's client pixels (465,470 in a 1024 x 768 window).
+    var slot = Option("--loot-slot", "465,470").Split(',');
+    int slotX = int.Parse(slot[0]), slotY = int.Parse(slot[1]);
+    var taking = Mark();
+    PostClick(0, slotX, slotY); PostClick(0, slotX, slotY);
+    return Tells(line => line.StartsWith("Loot collected"), taking, 6) is not null;
+}
+// The game asking for loot items it does not have (the server's "says its game does not have object 0x8191...").
+int MissingLoot(int from) => Count(l => l.Contains("does not have object 0x8191"), from);
+
+if (only.Contains("looks") && Alive())
+{
+    EnsureAlive(); As("@calm 900");
+    var pictures = new List<string?> { Shot("looks-before") };
+    string Wear(string piece, string label)
+    {
+        var mark = Mark(); As($"@wear {piece}");
+        var put = Wait(l => l.Contains($"{Name}: Equipped") && !l.Contains(ChatTo), mark, 8);
+        Thread.Sleep(2500); pictures.Add(Shot($"looks-{label}"));
+        return put is null ? $"{label}: not worn" : $"{label}: {Regex.Match(put, "Equipped ([^.]+)").Groups[1].Value}";
+    }
+    // The jacket, then the gambeson in its place (Moda's swap of 15:33), the jacket going back to the pack.
+    var steps = new List<string> { Wear("47000FD5", "jacket"), Wear("47000FD9", "gambeson-for-jacket") };
+    // A death drops the worn gear into the corpse (a Death Sigil, the starting kit's, spares the first); Resurrect is the game's own
+    // key, as a player's (a server-side @resurrect leaves the game's death fade on: the pictures were black).
+    bool Die()
+    {
+        var mark = Mark(); As("@die");
+        var died = Wait(l => l.Contains($"{Name} was defeated"), mark, 10) is not null;
+        var spared = Tells(t => t.StartsWith("A Death Sigil was consumed"), mark, 3) is not null;
+        Thread.Sleep(2500);
+        var back = died && ResurrectInClient();
+        Thread.Sleep(4000);
+        steps.Add($"died {died}{(spared ? " (a Death Sigil kept the gear)" : "")}, resurrected in the game {back}");
+        return died && back && !spared;
+    }
+    var dropped = foregroundInput && (Die() || Die());
+    if (!foregroundInput) steps.Add("no death: the game's Resurrect key needs --foreground-input");
+    pictures.Add(Shot("looks-after-death"));
+    // The Inventory after it (1.0.1): the paperdoll must show the slots the corpse took as empty, not an hourglass.
+    if (TogglePanel(0x75, 240)) { Thread.Sleep(2500); pictures.Add(Shot("looks-after-death-pack")); TogglePanel(0x75, 240); Thread.Sleep(800); }
+    Report("looks", dropped && Alive() ? "LOOK" : "FAIL",
+        $"{string.Join("; ", steps)}. The pictures: the jacket on; the gambeson put on in the jacket's place (the jacket must not show " +
+        $"with it); after the death that took the gambeson to the corpse and Resurrect, the body without it{CrashNote()}", [.. pictures]);
+}
+
+// The quickslot bar (4 December 2026, your "the skills are locked on white grid"): the Human's three basic attacks (the sword's 0xB0,
+// the bow's 0xCF, the staff's Mind Lash 0x60) in peace, then in a fight with the starting staff, then in a fight with a sword.
+if (only.Contains("bar") && Alive())
+{
+    EnsureAlive(); As("@calm 30"); Thread.Sleep(1500);
+    var pictures = new List<string?> { Shot("bar-peace") };
+    var (withStaff, staffShots) = Fight("@hunt Drudge", "bar-staff", 2, weaken: true);
+    pictures.AddRange(staffShots);
+    EnsureAlive();
+    var sword = Wield("47000F1B", "main");
+    var (withSword, swordShots) = Fight("@hunt Drudge", "bar-sword", 2, weaken: true);
+    pictures.AddRange(swordShots);
+    Report("bar", Alive() ? "LOOK" : "FAIL",
+        $"staff: {withStaff}; sword ({sword ?? "not wielded"}): {withSword}. The pictures show the bar's first three slots (sword, bow, staff attacks) " +
+        $"in peace and in each fight: which are under the white grid{CrashNote()}", [.. pictures]);
+}
+
+if (only.Contains("loot-take") && Alive())
+{
+    var start = Mark();
+    var foe = KillForLoot("loot-take");
+    var pictures = new List<string?>();
+    if (foe.Length > 0) OpenCorpseWindow(foe);
+    pictures.Add(Shot("loot-take-window"));
+    var taken = foe.Length > 0 && TakeFirstLoot();
+    Thread.Sleep(5000);
+    pictures.Add(Shot("loot-take-after"));
+    var ok = taken && Alive() && Responsive();
+    Report("loot-take", ok ? "PASS" : "FAIL",
+        $"{(foe.Length == 0 ? "no creature felled" : foe)}: its window opened once, the first item taken by a double-click {taken}; " +
+        $"{MissingLoot(start)} request(s) for loot items the game lacked; the game {(Alive() ? "kept running" : "stopped")}{CrashNote()}", [.. pictures]);
+}
+
+if (only.Contains("loot-reopen") && Alive())
+{
+    var start = Mark();
+    var foe = KillForLoot("loot-reopen");
+    var pictures = new List<string?>();
+    if (foe.Length > 0) { OpenCorpseWindow(foe); OpenCorpseWindow(foe); OpenCorpseWindow(foe); Thread.Sleep(3000); }
+    var missing = MissingLoot(start);
+    pictures.Add(Shot("loot-reopen-window"));
+    var taken = foe.Length > 0 && Alive() && TakeFirstLoot();
+    Thread.Sleep(5000);
+    pictures.Add(Shot("loot-reopen-after"));
+    var ok = taken && Alive() && Responsive() && MissingLoot(start) == 0;
+    Report("loot-reopen", ok ? "PASS" : "FAIL",
+        $"{(foe.Length == 0 ? "no creature felled" : foe)}: its window opened three times, {missing} request(s) for loot items the game lacked " +
+        $"after that; the first item taken by a double-click {taken}; {MissingLoot(start)} such request(s) in all; " +
+        $"the game {(Alive() ? "kept running" : "stopped")}{CrashNote()}", [.. pictures]);
+}
+
+if (only.Contains("loot-respawn") && Alive())
+{
+    var start = Mark();
+    var foe = KillForLoot("loot-respawn");
+    var pictures = new List<string?>();
+    if (foe.Length > 0) OpenCorpseWindow(foe);
+    pictures.Add(Shot("loot-respawn-window"));
+    // A corpse comes back to life 30 s after the kill: the window stays open until then, and 10 s past it.
+    for (var waited = 0; waited < 40 && Alive(); waited++) Thread.Sleep(1000);
+    pictures.Add(Shot("loot-respawn-after"));
+    var ok = foe.Length > 0 && Alive() && Responsive();
+    Report("loot-respawn", ok ? "PASS" : "FAIL",
+        $"{(foe.Length == 0 ? "no creature felled" : foe)}: its window open when it came back to life; {MissingLoot(start)} request(s) for " +
+        $"loot items the game lacked; the game {(Alive() ? "kept running" : "stopped")}{CrashNote()}", [.. pictures]);
+}
+// ---- how fast an equip shows (1.0.1, your "the icons in the game don't update fast enough for equipment either, and weapons dont
+// show fast enough re-equipment"; not in the default tour: --only equip-speed, needs --foreground-input): a Broadsword put in the
+// pack, the Inventory opened, the sword double-clicked in the pack as you would, pictured 0.4, 1, 2 and 4 s after, then the staff
+// double-clicked back the same way; the server's log tells when each request arrived and was answered --------------------------
+if (only.Contains("equip-speed") && Alive())
+{
+    EnsureAlive(); As("@calm 600");
+    var pictures = new List<string?>();
+    var notes = new List<string>();
+    // The pack's slots in the game's client pixels (6 to a row, from --pack-slot X,Y of the first, --pack-step pixels apart).
+    var first = Option("--pack-slot", "1060,592").Split(',').Select(int.Parse).ToArray();
+    var step = int.Parse(Option("--pack-step", "36"));
+    int PackIndex(string item)
+    {
+        using var saved = JsonDocument.Parse(File.ReadAllBytes(characters));
+        var pack = saved.RootElement.EnumerateArray().Single(c => c.GetProperty("Name").GetString() == Name).GetProperty("Items").EnumerateArray()
+            .Where(i => i.GetProperty("Equipped").GetUInt32() == 0).Select(i => i.GetProperty("Name").GetString()).ToList();
+        return pack.LastIndexOf(item);
+    }
+    void Swap(string item, string label)
+    {
+        var index = PackIndex(item);
+        if (index < 0) { notes.Add($"{item} is not in the pack"); return; }
+        int x = first[0] + index % 6 * step, y = first[1] + index / 6 * step;
+        var clicked = Mark(); var at = DateTime.Now;
+        DoubleClick(x, y);
+        foreach (var after in new[] { 400, 1000, 2000, 4000 })
+        {
+            var wait = after - (int)(DateTime.Now - at).TotalMilliseconds;
+            if (wait > 0) Thread.Sleep(wait);
+            pictures.Add(Shot($"equip-{label}-{after}ms"));
+        }
+        var answered = Wait(l => l.Contains($"{Name}: Equipped {item}") && !l.Contains(ChatTo), clicked, 2);
+        notes.Add(answered is null ? $"{item} (pack slot {index}, at {x},{y}): no equip came from the game's double-click"
+            : $"{item} (pack slot {index}): the server answered at {answered[..12]} ({(DateTime.Parse(answered[..12]) - at).TotalMilliseconds:0} ms after the click): {answered[13..]}");
+    }
+    var given = Mark(); As("@item 47000F1B");
+    Wait(l => l.Contains("is put in your backpack"), given, 6);
+    TogglePanel(0x75, 240); Thread.Sleep(2500); // F6 opens Inventory.
+    pictures.Add(Shot("equip-pack"));
+    Swap("Broadsword", "sword");
+    Thread.Sleep(1500);
+    // The starting weapon back: the attuned (bonded) weapon in the pack.
+    string StartWeapon()
+    {
+        using var saved = JsonDocument.Parse(File.ReadAllBytes(characters));
+        return saved.RootElement.EnumerateArray().Single(c => c.GetProperty("Name").GetString() == Name).GetProperty("Items").EnumerateArray()
+            .Where(i => i.GetProperty("Bonded").GetBoolean() && i.GetProperty("Implement").GetUInt32() != 0)
+            .Select(i => i.GetProperty("Name").GetString()!).FirstOrDefault() ?? "Apprentice Staff";
+    }
+    Swap(StartWeapon(), "staff");
+    TogglePanel(0x75, 240); Thread.Sleep(800);
+    Report("equip-speed", Alive() ? "LOOK" : "FAIL", string.Join("; ", notes) + CrashNote(), [.. pictures]);
+}
+// ---- the white grid over the skill bar (1.0.1, your "the skills are locked on white grid" and "icons in the skill section are still
+// white and not shown available when its true"; not in the default tour: --only skill-grid, needs --foreground-input): the bar in
+// peace, in combat mode (the ` key), after the held weapon's skill is raised once (@raise: allocated XP), and the toolbar's other
+// buttons pictured to find the Skills window --------------------------------------------------------------------------------
+if (only.Contains("skill-grid") && Alive())
+{
+    EnsureAlive(); As("@calm 600");
+    var pictures = new List<string?> { Shot("grid-peace") };
+    var notes = new List<string>();
+    var asked = Mark(); As("@skills");
+    var listed = Tells(t => t.StartsWith("Your skills") || t.StartsWith("You have trained"), asked, 5);
+    notes.Add($"@skills: {listed ?? "no answer"}");
+    var trained = listed is null || !listed.Contains("): ") ? [] : Regex.Matches(listed[(listed.IndexOf("): ") + 3)..], @"(?:^|, )([^,(]+?) (\d+) \(")
+        .Select(m => m.Groups[1].Value.Trim()).ToArray();
+    if (Key(0xC0, true)) { Thread.Sleep(100); Key(0xC0, false); } // ` takes up the weapon (combat mode)
+    Thread.Sleep(2500); pictures.Add(Shot("grid-combat"));
+    if (Key(0xC0, true)) { Thread.Sleep(100); Key(0xC0, false); }
+    Thread.Sleep(1500);
+    foreach (var skill in trained.Take(4))
+    {
+        var raised = Mark(); As($"@raise {skill}");
+        notes.Add($"@raise {skill}: {Tells(_ => true, raised, 4) ?? "no answer"}");
+    }
+    Thread.Sleep(2500); pictures.Add(Shot("grid-raised"));
+    foreach (var dx in Option("--panel-buttons", "-222,-188,270,300,330").Split(',').Select(int.Parse))
+    {
+        PostClick(0.5, dx, -22); Thread.Sleep(2500);
+        pictures.Add(Shot($"grid-panel-{(dx < 0 ? "m" : "p")}{Math.Abs(dx)}"));
+        PostClick(0.5, dx, -22); Thread.Sleep(1200);
+    }
+    Report("skill-grid", Alive() ? "LOOK" : "FAIL", string.Join("; ", notes) + CrashNote(), [.. pictures]);
+}
+// ---- walking after a teleport and after Resurrect (1.0.1, your "when teleported the player can move only a bit further then its locked
+// movement on grounds"; not in the default tour: --only move-after, needs --foreground-input): W held two seconds at a time, at about 2, 8 and
+// 14 s after a host teleport and after a death and the game's own Resurrect, each walk measured by @pos (the position the game reports) ---
+if (only.Contains("move-after") && Alive())
+{
+    EnsureAlive(); As("@calm 900");
+    var notes = new List<string>();
+    var lockShots = new List<string?>();
+    (string Block, double X, double Y)? Pos()
+    {
+        var asked = Mark(); As("@pos");
+        var told = Tells(t => t.StartsWith("You stand at cell"), asked, 4);
+        var m = told is null ? null : Regex.Match(told, @"cell 0x([0-9A-F]{4})[0-9A-F]{4} \(([-\d.]+), ([-\d.]+),");
+        return m is { Success: true } ? (m.Groups[1].Value, double.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture),
+            double.Parse(m.Groups[3].Value, System.Globalization.CultureInfo.InvariantCulture)) : null;
+    }
+    string Walk(string label)
+    {
+        double Between((string Block, double X, double Y)? p, (string Block, double X, double Y)? q) =>
+            p is { } a && q is { } b && a.Block == b.Block ? Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y)) : double.NaN;
+        var from = Pos(); HoldKey(0x57, 2000); Thread.Sleep(800); var to = Pos(); // W walks forward
+        var forward = Between(from, to);
+        if (double.IsNaN(forward)) return $"{label} not measured";
+        if (forward >= 1) return $"{label} {forward:0.0} m";
+        // Nothing forward: a wall, or the lock? Backwards (S) tells them apart.
+        HoldKey(0x53, 1500); Thread.Sleep(800); var back = Between(to, Pos());
+        if (back < 1) lockShots.Add(Shot($"move-locked-{lockShots.Count + 1}"));
+        return $"{label} 0 m forward, {back:0.0} m backwards ({(back >= 1 ? "a wall ahead" : "LOCKED")})";
+    }
+    string Rounds(string what)
+    {
+        Thread.Sleep(1500); var first = Walk("+2 s");
+        Thread.Sleep(3000); var second = Walk("+8 s");
+        Thread.Sleep(3000); var third = Walk("+14 s");
+        return $"{what}: {first}, {second}, {third}";
+    }
+    notes.Add($"before: {Walk("standing")}");
+    var moved = Mark(); Host($"teleport {Name} 0x75B90026 94.0 115.5 123.0"); Arrived(moved);
+    notes.Add(Rounds("after a teleport"));
+    // The same teleport, then 14 s standing still before the first walk, and on: time since the teleport, or the place it locks at?
+    var again = Mark(); Host($"teleport {Name} 0x75B90026 94.0 115.5 123.0"); Arrived(again);
+    Thread.Sleep(14000);
+    notes.Add($"the same teleport, standing 14 s: {Walk("then")}, {Walk("on")}, {Walk("on")}, at {(Pos() is { } where ? $"({where.X:0.0}, {where.Y:0.0})" : "?")}");
+    var died = Mark(); As("@die");
+    if (Wait(l => l.Contains($"{Name} was defeated"), died, 10) is not null) { Thread.Sleep(2500); notes.Add(ResurrectInClient() ? Rounds("after Resurrect") : "Resurrect did not bring Checker back"); }
+    else notes.Add("@die did not end Checker");
+    Report("move-after", Alive() ? "LOOK" : "FAIL", string.Join("; ", notes) + CrashNote(), [.. lockShots]);
+}
+// ---- unequipping and equipping weapons by double-clicks, again and again (1.0.1, your "sometimes unequipping a weapon it then disappears out
+// of the inventory"; not in the default tour: --only unequip-loop, needs --foreground-input): two more weapons in the pack, the Inventory open,
+// the held weapon double-clicked on the paperdoll (unequip) and a weapon in the pack double-clicked (equip), each pictured ----------------
+if (only.Contains("unequip-loop") && Alive())
+{
+    EnsureAlive(); As("@calm 900");
+    var pictures = new List<string?>(); var notes = new List<string>();
+    var first = Option("--pack-slot", "1060,592").Split(',').Select(int.Parse).ToArray();
+    var step = int.Parse(Option("--pack-step", "36"));
+    var hand = Option("--hand-slot", "1203,501").Split(',').Select(int.Parse).ToArray(); // the paperdoll's main hand
+    foreach (var weapon in new[] { "47000F1B", "47000809" }) { var given = Mark(); As($"@item {weapon}"); Wait(l => l.Contains("is put in your backpack"), given, 6); }
+    PostClick(0.5, -230, -18); Thread.Sleep(2500); // Inventory on the left half of the toolbar.
+    pictures.Add(Shot("unequip-0-pack"));
+    List<(string Name, bool Held)> Saved()
+    {
+        using var saved = JsonDocument.Parse(File.ReadAllBytes(characters));
+        return saved.RootElement.EnumerateArray().Single(c => c.GetProperty("Name").GetString() == Name).GetProperty("Items").EnumerateArray()
+            .Where(i => i.GetProperty("Implement").GetUInt32() != 0 && (i.GetProperty("Equipped").GetUInt32() & 0xC0) == i.GetProperty("Equipped").GetUInt32())
+            .Select(i => (i.GetProperty("Name").GetString()!, i.GetProperty("Equipped").GetUInt32() != 0)).ToList();
+    }
+    int PackIndex(string item)
+    {
+        using var saved = JsonDocument.Parse(File.ReadAllBytes(characters));
+        return saved.RootElement.EnumerateArray().Single(c => c.GetProperty("Name").GetString() == Name).GetProperty("Items").EnumerateArray()
+            .Where(i => i.GetProperty("Equipped").GetUInt32() == 0).Select(i => i.GetProperty("Name").GetString()).ToList().IndexOf(item);
+    }
+    for (var round = 1; round <= 4; round++)
+    {
+        var mark = Mark(); DoubleClick(hand[0], hand[1]); Thread.Sleep(2000);
+        var off = Seen(l => l.Contains($"{Name}: Unequipped"), mark);
+        pictures.Add(Shot($"unequip-{round}a-off"));
+        var pack = Saved().Where(w => !w.Held).Select(w => w.Name).ToList();
+        notes.Add($"round {round}: {(off is null ? "no unequip" : Regex.Match(off, @"Unequipped ([^.]+)\. \(equip style E, slot 0x40, pack position (\d+)").Value.Replace("(equip style E, slot 0x40, ", "("))}");
+        // Equip the next weapon in the pack (round by round a different one).
+        var next = pack.Count > 0 ? pack[round % pack.Count] : null;
+        if (next is null) continue;
+        var index = PackIndex(next);
+        mark = Mark(); DoubleClick(first[0] + index % 6 * step, first[1] + index / 6 * step); Thread.Sleep(2000);
+        pictures.Add(Shot($"unequip-{round}b-on"));
+        notes.Add(Seen(l => l.Contains($"{Name}: Equipped"), mark) is { } on ? $"equipped {Regex.Match(on, @"Equipped ([^.]+)\.").Groups[1].Value}" : $"{next} not equipped (pack slot {index})");
+    }
+    PostClick(0.5, -230, -18); Thread.Sleep(800);
+    notes.Add($"saved weapons: {string.Join(", ", Saved().Select(w => $"{w.Name}{(w.Held ? " (held)" : "")}"))}");
+    Report("unequip-loop", Alive() && notes.All(note => !note.Contains("no unequip") && !note.Contains("not equipped")) ? "LOOK" : "FAIL",
+        string.Join("; ", notes) + CrashNote(), [.. pictures]);
+}
+// ---- logging off with the game's own Shift+Esc shortcut. Not in the default tour: --only logoff --foreground-input.
+if (only.Contains("logoff") && Alive())
+{
+    EnsureAlive(); As("@calm 900");
+    var pictures = new List<string?>();
+    var mark = Mark(); var at = DateTime.Now;
+    if (Key(0x10, true))
+    {
+        try { HoldKey(0x1B, 120); }
+        finally { Native.keybd_event(0x10, (byte)Native.MapVirtualKey(0x10, 0), 0xA, IntPtr.Zero); }
+    }
+    var confirm = Option("--leave-button", "");
+    if (confirm.Length > 0)
+    {
+        Thread.Sleep(600);
+        var leave = confirm.Split(',').Select(int.Parse).ToArray();
+        PostClick(0, leave[0], leave[1]);
+    }
+    foreach (var after in new[] { 500, 1500, 2500, 3500, 5000 })
+    {
+        var wait = after - (int)(DateTime.Now - at).TotalMilliseconds;
+        if (wait > 0) Thread.Sleep(wait);
+        pictures.Add(Shot($"logoff-{after}ms"));
+    }
+    var began = Seen(l => l.Contains($"{Name} is logging off"), mark);
+    var left = Wait(l => l.Contains($"{Name} left the world"), mark, 8);
+    Report("logoff", began is not null && left is not null ? "LOOK" : "FAIL",
+        $"{(began is null ? "no log-off animation was sent" : "the log-off animation was sent")}; {(left is null ? "Checker did not leave the world" : $"Checker left the world at {left[..12]}")}" + CrashNote(), [.. pictures]);
+}
+// ---- walking after Recall and Resurrect to a bound lifestone in another landblock (1.0.1, your answer "Recall or Resurrect"; Moda's
+// lifestone east of Arwic, cell 0x7FBB001D; not in the default tour: --only recall-move, needs --foreground-input): Checker binds there,
+// goes to Arwic, recalls, walks; goes to Arwic again, dies, resurrects with R, walks ----------------------------------------------------
+if (only.Contains("recall-move") && Alive())
+{
+    EnsureAlive(); As("@calm 900");
+    var notes = new List<string>();
+    var shots = new List<string?>();
+    (string Block, double X, double Y)? Pos()
+    {
+        var asked = Mark(); As("@pos");
+        var told = Tells(t => t.StartsWith("You stand at cell"), asked, 4);
+        var m = told is null ? null : Regex.Match(told, @"cell 0x([0-9A-F]{4})[0-9A-F]{4} \(([-\d.]+), ([-\d.]+),");
+        return m is { Success: true } ? (m.Groups[1].Value, double.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture),
+            double.Parse(m.Groups[3].Value, System.Globalization.CultureInfo.InvariantCulture)) : null;
+    }
+    double Between((string Block, double X, double Y)? p, (string Block, double X, double Y)? q) =>
+        p is { } a && q is { } b && a.Block == b.Block ? Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y)) : double.NaN;
+    string Walk(string label, byte key)
+    {
+        var from = Pos(); HoldKey(key, 2000); Thread.Sleep(800); var to = Pos();
+        var d = Between(from, to);
+        if (d < 1) shots.Add(Shot($"recall-move-stuck-{shots.Count + 1}"));
+        return $"{label} {(double.IsNaN(d) ? "not measured" : $"{d:0.0} m")}";
+    }
+    // Walks forward, then back, at about 2, 8 and 14 s: a lock stops both.
+    string Rounds(string what)
+    {
+        var parts = new List<string>();
+        foreach (var wait in new[] { 1500, 3000, 3000 })
+        {
+            Thread.Sleep(wait);
+            parts.Add($"{Walk("W", 0x57)} / {Walk("S", 0x53)}");
+        }
+        return $"{what}: {string.Join(", ", parts)}";
+    }
+    var there = Mark(); Host($"teleport {Name} 0x7FBB001D 78.3 97.0 183.0"); Arrived(there); Thread.Sleep(5000);
+    var bind = Mark(); As("@use Lifestone"); Thread.Sleep(2500); As("@use Lifestone");
+    var bound = Tells(t => t.Contains("bound", StringComparison.OrdinalIgnoreCase) || t.Contains("bind", StringComparison.OrdinalIgnoreCase), bind, 6);
+    notes.Add($"binding: {bound ?? "nothing said"}");
+    var away = Mark(); Host($"teleport {Name} 0x75B90026 94.0 115.5 123.0"); Arrived(away); Thread.Sleep(4000);
+    var recall = Mark(); As("@recall");
+    if (Wait(l => l.Contains($"{Name} travelled to cell 0x7FBB"), recall, 20) is not null) { Arrived(recall); notes.Add(Rounds("after Recall")); }
+    else notes.Add($"Recall did not take Checker to the lifestone ({Tells(_ => true, recall, 2) ?? "nothing said"})");
+    if (args.Contains("--fight-death"))
+    {
+        // As Moda died at 17:51: in combat mode, a foe picked, attacking from the bar, killed by creatures; Resurrect pressed at once.
+        As("@level 1"); As("@calm 0"); Thread.Sleep(500);
+        var hunt = Mark(); As("@hunt Drudge"); Arrived(hunt); Thread.Sleep(4000);
+        if (Key(0xC0, true)) { Thread.Sleep(100); Key(0xC0, false); } // ` takes up the weapon
+        Thread.Sleep(1200);
+        var fight = Mark();
+        for (var tries = 0; tries < 40 && Seen(l => l.Contains($"{Name} was defeated"), fight) is null; tries++)
+        {
+            if (Key(0x08, true)) { Thread.Sleep(80); Key(0x08, false); } // Backspace picks the nearest foe
+            Thread.Sleep(300);
+            if (Key(0x31, true)) { Thread.Sleep(80); Key(0x31, false); } // 1: the bar's first attack
+            Thread.Sleep(1200);
+        }
+        if (Seen(l => l.Contains($"{Name} was defeated"), fight) is { } fell)
+        {
+            notes.Add($"killed in a fight: {fell[(fell.IndexOf(' ') + 1)..]}");
+            Thread.Sleep(1300); // Resurrect at once, as Moda did (1.3 s after the death)
+            notes.Add(ResurrectInClient() ? Rounds("after Resurrect from a fight") : "Resurrect did not bring Checker back");
+        }
+        else notes.Add("no creature killed Checker in 60 s");
+    }
+    else
+    {
+    var away2 = Mark(); Host($"teleport {Name} 0x75B90026 94.0 115.5 123.0"); Arrived(away2); Thread.Sleep(4000);
+    var died = Mark(); As("@die");
+    if (Wait(l => l.Contains($"{Name} was defeated"), died, 10) is not null) { Thread.Sleep(2500); notes.Add(ResurrectInClient() ? Rounds("after Resurrect") : "Resurrect did not bring Checker back"); }
+    }
+    Report("recall-move", Alive() ? "LOOK" : "FAIL", string.Join("; ", notes) + CrashNote(), [.. shots]);
+}
+// ---- the New Arwic Mines and their warden (1.0.1, your "at the Arwic Mines, there is no Warden inside, create a spawn of the Warden"; not in
+// the default tour: --only mines): Checker (GM, so the Drudges do not end it) beside the mines' portal east of Arwic (45.6N, 2.6W), the portal
+// pictured, used, the arrival pictured from where a player lands, and @dungeons' line on the mines' warden ------------------------------
+if (only.Contains("mines") && Alive())
+{
+    EnsureAlive(); As("@level 50"); Thread.Sleep(800); As("@calm 600");
+    var pictures = new List<string?>();
+    var notes = new List<string>();
+    // --mines-spot CELL,X,Y,Z: a host teleport to that spot inside instead of the portal (to find where the game finishes drawing the mines).
+    if (Option("--mines-spot", "") is { Length: > 0 } spot && spot.Split(',') is { Length: 4 } f)
+    {
+        var moved = Mark(); Host($"teleport {Name} {f[0]} {f[1]} {f[2]} {f[3]}");
+        Thread.Sleep(15000);
+        pictures.Add(Shot("mines-spot"));
+        notes.Add($"teleported to {spot}: the game {(Seen(l => l.Contains("finished drawing the scene"), moved) is null ? "never finished drawing" : "finished drawing")}");
+        var posed = Mark(); As("@pos"); notes.Add($"@pos: {Tells(t => t.StartsWith("You stand at cell"), posed, 4) ?? "no answer"}");
+        Report("mines", Alive() ? "LOOK" : "FAIL", string.Join("; ", notes) + CrashNote(), [.. pictures]);
+        goto minesDone;
+    }
+    var mark = Mark(); Host($"teleport {Name} 0x7CB9000E 22.0 102.4 95.4"); Arrived(mark); Thread.Sleep(6000);
+    pictures.Add(Shot("mines-portal"));
+    // The New Arwic Mines are sealed (the 2002 game never draws them): the portal says so instead of taking Checker in.
+    var used = Mark(); As("@use Portal to the New Arwic Mines"); Thread.Sleep(2500); As("@use Portal to the New Arwic Mines");
+    var refused = Tells(t => t.Contains("caved in"), used, 6);
+    var went = Seen(l => l.Contains($"{Name} travelled to cell 0x01E9"), used);
+    notes.Add(refused is not null && went is null ? $"the New Arwic Mines portal refuses: \"{refused}\"" : $"the portal {(went is null ? "said nothing of the cave-in" : "still took Checker in")}");
+    // Their warden in the Arwic Mines: where the server put it at start-up.
+    var stands = Seen(l => l.Contains("the warden of the New Arwic Mines, stands at cell"), 0);
+    var w = stands is null ? null : Regex.Match(stands, @"cell (0x[0-9A-F]{8}) \(([-\d.]+), ([-\d.]+), ([-\d.]+)\)");
+    if (w is not { Success: true }) notes.Add("the server did not say where the New Arwic Mines' warden stands");
+    else
+    {
+        var near = Mark();
+        Host($"teleport {Name} {w.Groups[1].Value} {float.Parse(w.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture) + 6:0.0} {w.Groups[3].Value} {w.Groups[4].Value}");
+        Thread.Sleep(12000);
+        notes.Add($"beside the warden in the Arwic Mines ({w.Groups[1].Value}): the game {(Seen(l => l.Contains("finished drawing the scene"), near) is null ? "never finished drawing" : "finished drawing")}");
+        pictures.Add(Shot("mines-warden-room"));
+        if (Key(0x08, true)) { Thread.Sleep(100); Key(0x08, false); Thread.Sleep(1500); } // Backspace picks the nearest foe
+        pictures.Add(Shot("mines-warden-picked"));
+        PostClick(0.5, -270, -22); Thread.Sleep(3500); pictures.Add(Shot("mines-warden-examined")); PostClick(0.5, -270, -22); Thread.Sleep(800);
+        var fought = Mark(); As("@attack Elder Drudge Keeper");
+        var fell = Wait(l => l.Contains("the warden of the New Arwic Mines!"), fought, 90);
+        notes.Add(fell is null ? "the warden was not defeated within 90 s" : $"defeated: \"{fell[(fell.IndexOf(' ') + 1)..]}\"");
+    }
+    var asked = Mark(); As("@dungeons New Arwic"); // (without a name it lists only the dungeons for the character's level)
+    var line = Tells(t => t.Contains("New Arwic Mines"), asked, 5);
+    notes.Add($"@dungeons: {(line is null ? "no line on the New Arwic Mines" : Regex.Match(line, @"New Arwic Mines.{0,200}").Value.Trim())}");
+    Report("mines", Alive() ? "LOOK" : "FAIL", string.Join("; ", notes) + CrashNote(), [.. pictures]);
+    minesDone:;
+}
+// ---- the staff and Mind Lash (1.0.1: the skill's record takes only a stave, implement 0x40000, in the right hand; the Human starting
+// staff was the orb Apprentice Staff, 0x200000): each Apprentice Staff put in the pack and double-clicked into the hand, and the bar
+// pictured in peace; slot 3 (Mind Lash) must light with the stave only. Not in the default tour: --only staff-grid, --foreground-input.
+if (only.Contains("staff-grid") && Alive())
+{
+    EnsureAlive(); As("@calm 600");
+    var pictures = new List<string?>();
+    var notes = new List<string>();
+    var first = Option("--pack-slot", "1060,592").Split(',').Select(int.Parse).ToArray();
+    var step = int.Parse(Option("--pack-step", "36"));
+    int PackIndexOf(uint entity)
+    {
+        using var saved = JsonDocument.Parse(File.ReadAllBytes(characters));
+        var pack = saved.RootElement.EnumerateArray().Single(c => c.GetProperty("Name").GetString() == Name).GetProperty("Items").EnumerateArray()
+            .Where(i => i.GetProperty("Equipped").GetUInt32() == 0).Select(i => i.GetProperty("Entity").GetUInt32()).ToList();
+        return pack.LastIndexOf(entity);
+    }
+    TogglePanel(0x75, 240); Thread.Sleep(2000); // F6 opens Inventory.
+    foreach (var (entity, label) in new[] { (0x470007E0u, "orb"), (0x47000F0Au, "stave") })
+    {
+        var given = Mark(); As($"@item {entity:X8}");
+        Wait(l => l.Contains("is put in your backpack"), given, 6); Thread.Sleep(1500);
+        var index = PackIndexOf(entity);
+        if (index < 0) { notes.Add($"the {label} staff is not in the pack"); continue; }
+        int x = first[0] + index % 6 * step, y = first[1] + index / 6 * step;
+        var clicked = Mark();
+        DoubleClick(x, y);
+        var equipped = Wait(l => l.Contains($"{Name}: Equipped Apprentice Staff") && !l.Contains(ChatTo), clicked, 4);
+        Thread.Sleep(2500);
+        pictures.Add(Shot($"staff-grid-{label}"));
+        // The staff is the selection now: E examines it (your "examinations show corrupt typings"), and the panel is pictured.
+        // (the toolbar's Examine button, -270 from its centre: E did not open it)
+        if (PostClick(0.5, -270, -22)) { Thread.Sleep(3000); pictures.Add(Shot($"staff-grid-{label}-examined")); PostClick(0.5, -270, -22); Thread.Sleep(1000); }
+        notes.Add($"the {label} staff (0x{entity:X8}): {(equipped is null ? "not equipped by the double-click" : "equipped by a double-click in the pack")}");
+    }
+    TogglePanel(0x75, 240); Thread.Sleep(800);
+    Report("staff-grid", Alive() ? "LOOK" : "FAIL", string.Join("; ", notes) + "; the pictures show the bar's slot 3 (Mind Lash) with each staff in hand" + CrashNote(), [.. pictures]);
+}
+// ---- the Examine panels and an item's examination (1.0.1, your "examinations show corrupt typings" and "loading issues with
+// examination/skills/and equipment, white icon symbolic"; not in the default tour: --only examine): the toolbar's left three buttons
+// (the Examine panels) and the Skills button pressed and pictured one by one, then the pack opened, its first item selected and
+// examined with E (needs --foreground-input), and Checker's own examine lines as @examine tells them ---------------------------
+if (only.Contains("examine") && Alive())
+{
+    EnsureAlive(); As("@calm 300");
+    var pictures = new List<string?>();
+    var notes = new List<string>();
+    // What you examined at 15:14 were creatures and people: the nearest creature picked (Backspace), then a person (@goto beside one and
+    // Backspace does not pick people, so the second pick is by a click on the screen's middle after @goto), each examined by the
+    // toolbar's Examine button (-270 from its centre) and the panel pictured.
+    void ExamineSelection(string label)
+    {
+        var asked = Mark();
+        PostClick(0.5, -270, -22); Thread.Sleep(3500);
+        pictures.Add(Shot($"examine-{label}"));
+        var answered = Seen(l => l.Contains("Examine request"), asked);
+        notes.Add($"{label}: {(answered is null ? "no examine request reached the server" : "the panel asked the server")}");
+        PostClick(0.5, -270, -22); Thread.Sleep(1200);
+    }
+    var hunted = Mark(); As("@hunt Drudge"); Thread.Sleep(4000);
+    if (Key(0x08, true)) { Thread.Sleep(100); Key(0x08, false); } // Backspace picks the nearest foe
+    Thread.Sleep(1500);
+    ExamineSelection("creature");
+    As("@calm 300");
+    var went = Mark(); As("@goto Grey Ondaros"); Thread.Sleep(4000);
+    PostClick(0.5, 0, 330); Thread.Sleep(1500); // the person ahead, in the middle of the screen
+    ExamineSelection("person");
+    var asked2 = Mark(); As("@examine me");
+    var self = Tells(t => t.StartsWith($"Examine {Name}:"), asked2, 5);
+    var odd = self?.Where(c => c > 126 || char.IsControl(c)).Distinct().Select(c => $"U+{(int)c:X4}").ToArray() ?? [];
+    Report("examine", Alive() ? "LOOK" : "FAIL",
+        string.Join("; ", notes) + $"; @examine me: {(self is null ? "no answer" : odd.Length == 0 ? $"plain text \"{self}\"" : $"characters the game may not draw ({string.Join(", ", odd)}): \"{self}\"")}" +
+        $"{CrashNote()}", [.. pictures]);
+}
 // ---- the courier route (the checklist: "verify escorts and the courier route in the actual game"): its four legs, each parcel
 // taken from its sender and delivered to its recipient by double-clicks, the route read from content/couriers.json ---------------
 if (only.Contains("courier") && Alive())
@@ -3666,6 +4210,28 @@ bool PostClick(double widthShare, int dx, int dy)
     Native.PostMessage(hwnd, 0x0201, (IntPtr)1, at); Thread.Sleep(150);     // WM_LBUTTONDOWN
     Native.PostMessage(hwnd, 0x0202, IntPtr.Zero, at);                      // WM_LBUTTONUP
     Say($"(a click posted to the game's window at {x}, {y})");
+    return true;
+}
+
+// A double-click at the game's client pixels (x, y), as a player's: the cursor moved there once and two clicks 70 ms apart (two
+// separate PostClicks came half a second apart with the cursor away between them, which the game takes as two single clicks).
+bool DoubleClick(int x, int y)
+{
+    if (!foregroundInput) { PostClick(0, x, y); return PostClick(0, x, y); }
+    var hwnd = Window();
+    var atScreen = new Native.Point { X = x, Y = y };
+    if (hwnd == IntPtr.Zero || !FocusCheckWindow(hwnd) || !Native.ClientToScreen(hwnd, ref atScreen)) return false;
+    var restore = Native.GetCursorPos(out var original);
+    Native.SetCursorPos(atScreen.X, atScreen.Y);
+    Thread.Sleep(150);
+    for (var click = 0; click < 2; click++)
+    {
+        Native.mouse_event(2, 0, 0, 0, IntPtr.Zero); Thread.Sleep(40);
+        Native.mouse_event(4, 0, 0, 0, IntPtr.Zero); Thread.Sleep(70);
+    }
+    Thread.Sleep(150);
+    if (restore) Native.SetCursorPos(original.X, original.Y);
+    Say($"(double-clicked the test game at {x}, {y})");
     return true;
 }
 

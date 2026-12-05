@@ -309,7 +309,9 @@ internal static class TravelScenario
             Check(c.WaitFor(() => Own().Any(), 4), "Lifestone Recall moves the character");
             lastMove = DateTime.UtcNow;
             c.Collect(0.4);
-            Check(Near(Own().LastOrDefault(), bound.Cell, bound.X, bound.Y, bound.Z), "it arrives at the bound place");
+            Check(Near(Own().LastOrDefault(), bound.Cell, bound.X, bound.Y, bound.Z, height: 2f), "it arrives at the bound place");
+            Check(Wire.Calls(c.Inbox).Any(x => x.Function == 0x82120021), "Recall releases movement without waiting for another scene render");
+            var landed = Own().LastOrDefault();
             Check(SaidStart("Lifestone Recall returned you"), "it is told so in chat");
             Check(Wire.Calls(c.Inbox).Any(x => x.Function == RecallCompletion), "the skill request is closed with its completion call");
             var crossesBlocks = bound.Cell >> 16 != StartCell >> 16;
@@ -320,6 +322,9 @@ internal static class TravelScenario
                 var firstVigor = Wire.VitalValues(c.Inbox).Where(v => v.Key == 0x103).Select(v => (uint?)v.Value).FirstOrDefault();
                 Check(firstVigor == 25 - MODAC2.Server.KingslandScale.Vigor(recall.Vigor), $"recall costs the {recall.Vigor} vigor the game data names, a quarter on Kingsland's curve (vigor is {firstVigor})");
             }
+            c.Drain();
+            c.SendPosition(landed.Cell, landed.X + 0.5f, landed.Y, landed.Z);
+            Check(c.WaitFor(() => Wire.Calls(c.Inbox).Any(x => x.Function == 0x82120021), 3), "the first current-stamped step confirms arrival and releases movement again");
             var cooldowns = Saved().GetProperty("SkillCooldowns");
             var ready = cooldowns.TryGetProperty(RecallSkill.ToString(), out var readyAt) ? readyAt.GetDateTimeOffset() : (DateTimeOffset?)null;
             Check(ready is { } at && Math.Abs((at - DateTimeOffset.UtcNow).TotalSeconds - recall.Reset) < 8,
@@ -442,9 +447,9 @@ internal static class TravelScenario
                 c.Script(Wire.SayRequest, Wire.Text("@resurrect"));
                 Check(c.WaitFor(() => Own().Any(), 4), "typing @resurrect moves the character");
                 c.Collect(0.5);
-                Check(Near(Own().LastOrDefault(), bound.Cell, bound.X, bound.Y, bound.Z), "with a lifestone bound it is returned there, not to the starting place");
+                Check(Near(Own().LastOrDefault(), bound.Cell, bound.X, bound.Y, bound.Z, height: 2f), "with a lifestone bound it is returned there, not to the starting place");
                 Check(Wire.DeathStates(c.Inbox).Contains(0u) && Wire.DeathLocks(c.Inbox).SequenceEqual([0u]), "the client is told it is alive and its interface is unlocked");
-                Check(Near(PlaceOf("Position"), bound.Cell, bound.X, bound.Y, bound.Z), "the resurrection place is saved");
+                Check(Near(PlaceOf("Position"), bound.Cell, bound.X, bound.Y, bound.Z, height: 2f), "the resurrection place is saved");
                 c.Drain();
                 c.Script(Wire.SayRequest, Wire.Text("@resurrect"));
                 Check(c.WaitFor(() => Said("You are not dead."), 3) && !Own().Any(), "@resurrect while alive only says so");

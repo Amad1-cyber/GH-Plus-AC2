@@ -33,7 +33,7 @@ internal sealed partial class GameServer
         client.Send(new RawMessage(0x1006B, OrderingType.PRIVATE_ORDERED,
             Script2002.Build(w => { w.Write(0x117u); w.Write(0u); })));
         Script2002.SendVitals(client, character);
-        var destination = character.Binding ?? Appearance.Find(character.Species, character.Sex)!.Start;
+        var destination = character.Binding is { } bound ? LifestoneArrival(bound) : Appearance.Find(character.Species, character.Sex)!.Start;
         Relocate(client, destination);
         client.Send(Script2002.LockPlayer(false));
         client.Send(Script2002.MovementFrozen(false));
@@ -55,11 +55,20 @@ internal sealed partial class GameServer
         if (skill is not null && character.Vigor < cost) { client.Send(Script2002.Chat("You do not have enough vigor.")); return false; }
         if (character.Binding is not { } binding) { client.Send(Script2002.Chat("Bind to a lifestone before recalling.")); return false; }
         if (skill is not null) { character.Vigor -= cost; StartSkillCooldown(character, skill); }
-        Relocate(client, binding);
+        Relocate(client, LifestoneArrival(binding));
         Script2002.SendVitals(client, character);
         client.Send(Script2002.Chat("Lifestone Recall returned you to your bound lifestone.", 8));
         Log.Info($"{character.Name} recalled to cell 0x{binding.Cell:X8}.");
         return true;
+    }
+
+    private Placement LifestoneArrival(Placement destination)
+    {
+        if (!OutdoorGrid.IsOutdoor(destination.Cell)) return destination;
+        // An outdoor binding saves where the character stood, which may have been while jumping or falling.
+        var ground = _world?.Population.Surfaces.Ground(destination);
+        return ground is not null && ground.Cell == destination.Cell && MathF.Abs(ground.Z - destination.Z) <= 2f
+            ? ground : destination;
     }
 
     /// <summary>

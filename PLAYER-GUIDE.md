@@ -6,7 +6,8 @@
 MOD-AC2S runs your own Asheron's Call 2: Fallen Kings world, **Kingsland**, and starts the game for you. It works with the
 original **2002 release** of the game (client version 2.0.20.6330). **This guide is for Kingsland 1.0.00** (release 1.0.0, build 205,
 4 December 2026): what it delivers, item by item with its evidence, and what comes in the updates after it are in `1.0.00-CHECKLIST.md`
-in the project; the world's rules are in `KINGSLAND-RULES.md`. In 1.0.00 levels go to 50, the game's own content's highest.
+in the project; the world's rules are in `KINGSLAND-RULES.md`. In 1.0.00 levels go to 50, the game's own content's highest; a quest,
+portal, recipe or item written for a higher level (some quests from the old guides are for 51 to 60) can be taken at 50.
 
 ## What you need
 

@@ -8,6 +8,7 @@ if (args.Length > 0 && args[0] == "--progression")
     return ProgressionScenario.Run(args.Skip(1).ToArray());
 if (args.Length < 2) { Console.WriteLine("Usage: CraftingReplay <server.exe> <game directory> [port]"); return 2; }
 var port = args.Length > 2 ? int.Parse(args[2]) : 29940;
+var correctedTreasureText = Version.Parse(FileVersionInfo.GetVersionInfo(Path.GetFullPath(args[0])).FileVersion!) >= new Version(1, 0, 1, 210);
 var scratch = Path.Combine(Path.GetTempPath(), "modac2-crafting-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(scratch);
 var data = Path.Combine(scratch, "characters.json");
@@ -589,8 +590,10 @@ try
     if (graded is not null)
     {
         client.Collect(0.3); client.Drain(); client.Script(Wire.ExamineRequestFunction, Wire.ExamineRequest(graded.Id));
-        Check(client.WaitFor(() => Wire.ExamineProfiles(client.Inbox).Any(p => p.Texts?.Any(t => t?.Contains($"(a 2002 treasure property: {graded.Property!.Effect})") == true) == true), 3),
-            $"examining it names the property, its percent and the 2002 effect it comes from ({graded.Property!.Effect})");
+        Check(client.WaitFor(() => Wire.ExamineProfiles(client.Inbox).Any(p => p.Texts?.Any(t => t is not null &&
+                  (correctedTreasureText ? t.Contains("(a 2002 treasure property).") && !t.Contains("Eff_Tsys_")
+                    : t.Contains("(a 2002 treasure property:"))) == true), 3),
+            "examining it names the property and its percent as a 2002 treasure property");
     }
     Say("@vocations"); Check(client.WaitFor(() => Said("Toolmaking level"), 3), "@vocations lists Toolmaking beside the other crafts");
     Say("@die"); client.WaitFor(() => Said("You have died"), 3); state = PackState();

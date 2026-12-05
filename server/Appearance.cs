@@ -85,6 +85,13 @@ internal static class Appearance
 
     public static byte[] VisualDesc(SavedCharacter character) => VisualDesc(character, crown: true);
 
+    /// <summary>
+    /// Whether anything worn on the head is drawn (1.0.1, your "disable helmets also" and "Hide the crown too": off). A helmet or the Hollow
+    /// Crown still counts for armour and its bonus; it is only not drawn, and one drawn before is taken off the body at its next redraw
+    /// (ShownLooks). MODAC2_HELMETS=1 draws them again (the armoury's headpieces, any head piece with a worn look, and the Hollow Crown).
+    /// </summary>
+    internal static readonly bool HelmetsShown = Environment.GetEnvironmentVariable("MODAC2_HELMETS") == "1";
+
     /// <summary>The body as the game draws it; <paramref name="crown"/> false leaves the Hollow Crown's look out (a game without its
     /// records cannot draw the character with it: the selection screen showed a square, 30 November).</summary>
     public static byte[] VisualDesc(SavedCharacter character, bool crown)
@@ -105,7 +112,7 @@ internal static class Appearance
         // clothes do (the starter shirt, pants and boots are the starter items' worn records). Starter clothes are not
         // inventory items yet: each is shown unless something worn covers its slot or keeps it free (a robe, the legs).
         var key = Apparel.Key(character.Species, character.Sex);
-        var worn = character.Items.Where(item => Apparel.IsBody(item.Equipped) && item.Worn?.ContainsKey(key) == true).ToList();
+        var worn = character.Items.Where(item => Apparel.IsBody(item.Equipped) && item.Worn?.ContainsKey(key) == true && (HelmetsShown || item.Equipped != 0x1)).ToList();
         var covered = worn.Aggregate(0u, (mask, item) => mask | item.Equipped | item.Precluded);
         foreach (var (physique, aspect) in body.Clothing)
         {
@@ -132,13 +139,21 @@ internal static class Appearance
         // The crown's look is a helmet's: worn on the head only (0.4.72; worn on a finger it showed one too), and only for a game
         // that has its records.
         var crownLook = HollowCrownAsset.AppearanceFor(key);
-        if (crown && crownLook != 0 && character.Items.Any(item => item.Equipped == 0x1 && IsHollowCrown(item)))
-            Record(crownLook)[ClothingWorn] = 1;
+        var remasteryLooks = new List<uint>();
+        if (crown && HelmetsShown && crownLook != 0 && character.Items.Any(item => item.Equipped == 0x1 && IsHollowCrown(item)))
+        { Record(crownLook)[ClothingWorn] = 1; remasteryLooks.Add(crownLook); }
         // The armoury's headpieces (0.4.77): their own records in the Remastery copies (tools/Remaster/Headgear.cs), fitted to this
         // body's head, under the same rule as the crown.
-        if (crown && character.Items.FirstOrDefault(item => item.Equipped == 0x1 && item.Worn is not { Count: > 0 }) is { } headpiece &&
+        if (crown && HelmetsShown && character.Items.FirstOrDefault(item => item.Equipped == 0x1 && item.Worn is not { Count: > 0 }) is { } headpiece &&
             GameServer.ArmouryOf(headpiece) is { HeadIndex: >= 0 } armoury && MODAC2.WorldCraft.ArmouryCatalog.AppearanceFor(armoury, key) is var headLook and not 0)
-            Record(headLook)[ClothingWorn] = 1;
+        { Record(headLook)[ClothingWorn] = 1; remasteryLooks.Add(headLook); }
+        // A look the body was drawn with and no longer wears (taken off, swapped, gone to a death corpse) is sent as not worn, as a
+        // covered starter piece is: a record only left out of the description could stay drawn (1.0.0 build 206, your "armors stay on
+        // appearance that is not in the inventory"). The Remastery copies' own records only to games that have them.
+        foreach (var look in character.ShownLooks.Where(look => !records.ContainsKey(look)).ToList()) Record(look)[ClothingWorn] = 0;
+        if (crown) foreach (var look in character.ShownRemasteryLooks.Where(look => !records.ContainsKey(look)).ToList()) Record(look)[ClothingWorn] = 0;
+        character.ShownLooks.UnionWith(worn.Select(item => item.Worn![key]));
+        character.ShownRemasteryLooks.UnionWith(remasteryLooks);
 
         var build = Math.Clamp(Slider(PhysiqueType.Build) ?? 1, 0.5f, 1.5f);
         var height = Math.Clamp(Slider(PhysiqueType.Height) ?? 1, 0.5f, 1.5f);

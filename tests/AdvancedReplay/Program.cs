@@ -332,7 +332,7 @@ try
         client.Script(Wire.LeaveCombatRequest, []); Say(client, "@calm"); client.WaitFor(() => Said(client, "Calm:"), 2);
         client.Collect(5.2); Say(client, "@effects");
         Check(client.WaitFor(() => Said(client, "Active effects"), 3) && !Said(client, "Backstab"), "the five-second combat opening expires on the real server tick");
-        var staff = Read().Items.Single(i => i.Entity == 0x470007E0);
+        var staff = Read().Items.Single(i => i.Entity is 0x47000F0A or 0x470007E0); // the stave since 1.0.1 (the orb before)
         client.Drain(); client.Script(Wire.UseRequest, Wire.UseObject(staff.Id, hero.Id));
         Check(client.WaitFor(() => Said(client, "Equipped Apprentice Staff"), 3), "the area caster equips its native magic weapon");
         client.Collect(1.7);

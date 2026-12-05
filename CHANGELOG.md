@@ -3,6 +3,24 @@
 Every release's note, newest first: the notes the Player shows in its What's new window.
 They name Mod-AC2's own world, Kingsland at www.mod-ac2.net; GH+ AC2 has the same server, tools and Player.
 
+## Version 1.0.1, build 210 (2026-12-04)
+
+**Examine, logout, and equipment**
+
+Examine shows the readable names of treasure properties and says where weapons and shields are held. A living character plays the game's logout animation before returning to character selection. Unequipping with an automatic destination returns the weapon to the next backpack slot. Held models and equipment icons update in order. Recall and Resurrect release movement when you arrive, and nearby walkable ground is used for outdoor bindings saved slightly above it.
+
+## Version 1.0.1, build 209 (2026-12-04)
+
+**Fixes from play**
+
+Fixes from playing 1.0.0. Gear a death leaves in your corpse now leaves your body and your Inventory at once: no armour drawn on you that you no longer have, and no hourglass left in its paperdoll slot. A corpse's loot window now closes before its items go, which fixes the crash when looting, and a new corpse lies beside one already there instead of on top of it. Humans who start with the staff now hold the Apprentice Staff that Mind Lash takes, so the attack is no longer under the quickslot bar's white grid (characters made before get that staff at their next login). 169 more kinds of items that showed the game's question mark now show a picture of what they are (the torch, the starter shirt and pants, every staff, scepter, wand, spear, instrument and tool), and quest items show theirs. The New Arwic Mines are sealed, since the 2002 game cannot draw them: their warden now waits inside the Arwic Mines east of Arwic (45.6N, 2.6W), and examining a warden says which dungeon it guards. Helmets and the Hollow Crown are no longer drawn on heads. Remastery Grade 10 draws the grasslands and the highland rock from photographed textures at twice the detail. A person's Examine panel says plainly how to talk to them. The Player, the Server Tool and World Craft 1 each have their own icon.
+
+## Version 1.0.1, build 207 (published 2026-12-04)
+
+**Player sign-in screen**
+
+The Player's Welcome back screen redraws smoothly when the world status updates. The staff holder in the Player artwork now appears without a cape.
+
 ## Version 1.0.0, build 205 (published 2026-12-04)
 
 **Kingsland 1.0.00**

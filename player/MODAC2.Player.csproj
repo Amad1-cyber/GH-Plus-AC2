@@ -11,7 +11,7 @@
     <Product>MOD-AC2S Player</Product>
     <AssemblyTitle>MOD-AC2S Player</AssemblyTitle>
     <Description>MOD-AC2S Player: sign in to a Kingsland world and play Asheron's Call 2: Fallen Kings (no hosting)</Description>
-    <ApplicationIcon>..\src\Assets\modac2.ico</ApplicationIcon>
+    <ApplicationIcon>..\src\Assets\player.ico</ApplicationIcon>
     <!-- The version is the launcher's (src\MODAC2.csproj), so a release bumps it in one place; the build count is build.number's. -->
     <VersionPrefix>$([System.Text.RegularExpressions.Regex]::Replace($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\src\MODAC2.csproj')), '(?s)^.*?&lt;VersionPrefix&gt;([^&lt;]+)&lt;/VersionPrefix&gt;.*$', '$1'))</VersionPrefix>
     <BuildNumber Condition="'$(BuildNumber)' == ''">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\build.number').Trim())</BuildNumber>

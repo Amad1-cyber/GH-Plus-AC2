@@ -101,6 +101,7 @@ internal sealed class Connection
     public float KeepSceneUntil { get; set; }
     public bool SceneReady { get; set; }
     public bool SceneCompletionPending { get; set; }
+    public bool ReleaseAfterMove { get; set; }
     public int NextCraftRecipe { get; set; } = -1;
     public float CraftRecipesAt { get; set; }
     /// <summary>This character's friends were told it came online (its first arrival); they are told again when it leaves.</summary>
@@ -110,8 +111,12 @@ internal sealed class Connection
     /// the objects it loses, the items to send again, and whether to refresh the pack.
     /// </summary>
     public List<(ulong Id, ushort Instance)> PendingDeathRemovals { get; } = new();
+    /// <summary>The worn pieces among them and the slot each was worn in: taken off in the game's own lists before they go (1.0.1).</summary>
+    public List<(SavedItem Item, uint Slot)> PendingDeathWorn { get; } = new();
     public List<ulong> PendingDeathItems { get; } = new();
     public bool PendingDeathInitialize { get; set; }
+    /// <summary>When a player logging off leaves the world, once the log-off animation has played (1.0.1); 0 when not logging off.</summary>
+    public float ExitAt { get; set; }
     /// <summary>The fellowship the player belongs to (session state shared by its members), or null.</summary>
     public FellowshipGroup? Fellowship { get; set; }
     /// <summary>The profile selected in the Allegiance tab. Zero is the character's own profile.</summary>
@@ -237,13 +242,20 @@ internal sealed class Connection
     /// </summary>
     public ulong OpenLoot { get; private set; }
 
+    /// <summary>
+    /// The corpse items (0x8191…) this game was sent and not yet told to destroy (1.0.0 build 206). A corpse that comes back to life
+    /// destroys only these, after its window is closed: until then it destroyed every item it held before the close, including items
+    /// the game had never been sent ("does not have object 0x8191…", 4 December 15:30).
+    /// </summary>
+    public HashSet<ulong> LootItems { get; } = new();
+
     /// <summary>A development world started with <c>--log-chat</c>: every chat line a player is sent goes to the log too.</summary>
     public static bool LogChat { get; set; }
 
     /// <summary>
     /// The scene the game had is gone (world entry or exit): no object of it is shown any more, and no loot window is open on one.
     /// </summary>
-    public void ForgetScene() { Visible.Clear(); OpenLoot = 0; ClientSelection = 0; Examined = 0; }
+    public void ForgetScene() { Visible.Clear(); OpenLoot = 0; LootItems.Clear(); ClientSelection = 0; Examined = 0; }
 
     /// <summary>Loot window calls not sent because the game no longer had their container (logged once per container).</summary>
     private readonly HashSet<ulong> _skippedLootCalls = new();

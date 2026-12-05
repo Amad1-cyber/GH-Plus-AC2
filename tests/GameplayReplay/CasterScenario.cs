@@ -24,8 +24,9 @@ internal static class CasterScenario
         void Say(string text) => c.Script(Wire.SayRequest, Wire.Text(text));
         List<string> Chats() => Wire.Chats(c.Inbox).ToList();
 
-        // Sturdy enough to take a few spells.
-        c.Drain(); Say($"@xp {MODAC2.Server.PlayerProgression.ForNumber(15).Experience}"); c.WaitFor(() => Chats().Any(t => t.StartsWith("You reached level")), 3);
+        // Sturdy enough to take a few spells: @hunt can bring it among several casters (build 205's suite: a Mentor and a Cobalt Mystic
+        // joined in and a level 15 character died before its own staff part). Level raises health, not the defence the hit chance reads.
+        c.Drain(); Say($"@xp {MODAC2.Server.PlayerProgression.ForNumber(25).Experience}"); c.WaitFor(() => Chats().Any(t => t.StartsWith("You reached level")), 3);
         c.Collect(10.5); // the arrival protection ends
         c.Drain(); Say("@hunt Drudge Mystic");
         Check(c.WaitFor(() => Chats().Any(t => t.StartsWith("Hunting grounds: Drudge Mystic")), 4), "@hunt brings the character beside a Drudge Mystic");
@@ -96,6 +97,7 @@ internal static class CasterScenario
             Check(staff.Id != 0, $"the character carries a staff ({string.Join(", ", items.Select(i => i.Name))})");
             if (staff.Id != 0)
             {
+                Say("@calm 120"); c.Collect(0.5); // the other casters let the character go; its own staff attack provokes only the mystic
                 c.Drain();
                 c.Script(Wire.EquipRequest, Wire.EquipmentRequest(true, id.id, staff.Id, 0x40, (uint)bag.IndexOf(staff)));
                 Check(c.WaitFor(() => Chats().Any(t => t.StartsWith($"Equipped {staff.Name}")), 3), $"the character wields the {staff.Name}");

@@ -74,6 +74,12 @@ internal sealed partial class GameServer
         _characters.Save();
         SetCombat(client, false); ChangeTarget(client, 0);
         client.Send(ForcedMove(client, destination));
+        if (character.Health > 0)
+        {
+            // Some relocations stay in the current scene. Release movement now and after the client takes the new stamp.
+            client.ReleaseAfterMove = true;
+            client.Send(Script2002.MovementFrozen(false));
+        }
         // The old scene's objects stay a few seconds more while the new one is made: an attack's story (its swing, missile and
         // hit hooks) still running in the game names its target, and the game's script engine crashed when that target was
         // destroyed under it (ac2client.exe+0x3F72D: 29 November 18:24 after Resurrect, 30 November 01:36 after a portal taken
@@ -202,6 +208,9 @@ internal sealed partial class GameServer
                     ? halls.FirstOrDefault(h => h.Hall == (character.Species == SpeciesType.Lugian ? "the Lugian halls" : "Arwic"), halls[0]).At
                     : nearest.At;
             }
+            // A dungeon the 2002 game never finishes drawing (1.0.1: the New Arwic Mines, a portal tunnel without end while its creatures struck
+            // the traveller unseen): the portal says where to go instead.
+            if (actor.Sealed is { } sealedPortal) { client.Send(Script2002.Chat(sealedPortal)); return; }
             if (character.Level < PlayerProgression.Reachable(actor.RequiredLevel)) { client.Send(Script2002.Chat($"This portal requires level {PlayerProgression.Reachable(actor.RequiredLevel)}.")); return; }
             if (!OpenVault(client, character, actor)) return; // a vault's portal opens for its glyph (GlyphGameplay.cs)
             Log.Info($"{character.Name} used portal 0x{actor.Id:X16} to cell 0x{destination.Cell:X8} " +

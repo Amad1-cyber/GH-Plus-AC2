@@ -10,7 +10,7 @@
     <Product>MOD-AC2Server Tool</Product>
     <AssemblyTitle>MOD-AC2Server Tool</AssemblyTitle>
     <Description>Create a server for Asheron's Call 2: Fallen Kings</Description>
-    <ApplicationIcon>..\..\src\Assets\modac2.ico</ApplicationIcon>
+    <ApplicationIcon>..\..\src\Assets\server-tool.ico</ApplicationIcon>
     <VersionPrefix>$([System.Text.RegularExpressions.Regex]::Replace($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\..\src\MODAC2.csproj')), '(?s)^.*?&lt;VersionPrefix&gt;([^&lt;]+)&lt;/VersionPrefix&gt;.*$', '$1'))</VersionPrefix>
     <BuildNumber Condition="'$(BuildNumber)' == ''">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\..\build.number').Trim())</BuildNumber>
     <FileVersion>$(VersionPrefix).$(BuildNumber)</FileVersion>
@@ -18,7 +18,7 @@
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
   <ItemGroup>
-    <Resource Include="..\..\src\Assets\modac2.ico" Link="modac2.ico" />
+    <Resource Include="..\..\src\Assets\server-tool.ico" Link="modac2.ico" />
     <Compile Include="..\..\player\OnlineStatus.cs" Link="OnlineStatus.cs" />
     <Compile Include="..\..\server\CharacterBackups.cs" Link="CharacterBackups.cs" />
     <Compile Include="..\AppUpdater.cs" Link="AppUpdater.cs" />

@@ -13,7 +13,7 @@
     <Product>MOD-AC2 World Craft</Product>
     <AssemblyTitle>MOD-AC2 World Craft</AssemblyTitle>
     <Description>The 3D world editor for Asheron's Call 2: Fallen Kings worlds</Description>
-    <ApplicationIcon>..\..\src\Assets\modac2.ico</ApplicationIcon>
+    <ApplicationIcon>..\..\src\Assets\world-craft.ico</ApplicationIcon>
     <StartupObject>MODAC2.WorldCraftApp.Program</StartupObject>
     <VersionPrefix>$([System.Text.RegularExpressions.Regex]::Replace($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\..\src\MODAC2.csproj')), '(?s)^.*?&lt;VersionPrefix&gt;([^&lt;]+)&lt;/VersionPrefix&gt;.*$', '$1'))</VersionPrefix>
     <BuildNumber Condition="'$(BuildNumber)' == ''">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\..\build.number').Trim())</BuildNumber>
@@ -36,7 +36,7 @@
     <Compile Include="..\..\player\OnlineStatus.cs" Link="OnlineStatus.cs" />
     <Compile Include="..\DesktopShortcut.cs" Link="DesktopShortcut.cs" />
     <Compile Include="..\..\src\EditorPin.cs" Link="EditorPin.cs" Condition="'$(Edition)' != 'Open' And Exists('$(MSBuildThisFileDirectory)..\..\src\EditorPin.cs')" />
-    <Resource Include="..\..\src\Assets\modac2.ico" Link="modac2.ico" />
+    <Resource Include="..\..\src\Assets\world-craft.ico" Link="modac2.ico" />
     <InternalsVisibleTo Include="WorldCraftTests" />
     <Using Include="System.IO" />
   </ItemGroup>

@@ -105,7 +105,7 @@ internal sealed partial class GameServer
             return false;
         }
         var corpse = new SavedDeathCorpse { Id = NewDeathCorpseId(),
-            Position = Position(character), Appearance = MODAC2.Server.Appearance.VisualDesc(character, crown: false) }; // seen by anyone
+            Position = DeathCorpseSpot(Position(character)), Appearance = MODAC2.Server.Appearance.VisualDesc(character, crown: false) }; // seen by anyone
         foreach (var item in worn)
         {
             var dropped = JsonSerializer.Deserialize<SavedItem>(JsonSerializer.Serialize(item))!;
@@ -120,6 +120,7 @@ internal sealed partial class GameServer
             // Others see the gear leave at once; the dying player's own game only after Resurrect (FlushDeathChanges), since
             // destroying the weapon in its hand and resetting its inventory mid-death left the game frozen after resurrection.
             client.PendingDeathRemovals.Add((item.Id, item.InstanceFor(character)));
+            client.PendingDeathWorn.Add((item, item.Equipped));
             foreach (var peer in _clients.Values.Where(p => p != client && p.Visible.Remove(item.Id))) peer.Send(DestroyObject(item.Id, item.InstanceFor(character)));
         }
         client.PendingDeathInitialize = true;
@@ -136,6 +137,19 @@ internal sealed partial class GameServer
     private void FlushDeathChanges(Connection client, SavedCharacter character)
     {
         if (client.PendingDeathRemovals.Count == 0 && client.PendingDeathItems.Count == 0 && !client.PendingDeathInitialize) return;
+        // Each worn piece the corpse took is first taken off in the game's own lists, as when you take it off yourself (its unequip
+        // acknowledgement; a weapon out of the hand first), and only then removed. Removed while still on the paperdoll, its slot
+        // kept the item's hourglass and the game its look (1.0.1: the real game after deaths that took a Padded Jacket and a
+        // Broadsword; your "the icons in the game don't update fast enough for equipment").
+        var packCount = (uint)character.Items.Count(i => i.Equipped == 0);
+        foreach (var (item, slot) in client.PendingDeathWorn)
+        {
+            if (slot == 0) continue;
+            var hand = Apparel.IsHand(slot);
+            if (hand) client.Send(Script2002.DeParent(character, item));
+            var otherHands = hand ? character.Items.Where(i => i.Equipped != 0).Aggregate(0u, (mask, i) => mask | (i.Equipped & 0xC0u)) & ~slot : 0u;
+            client.Send(Script2002.HandEquipment(character.Id, item, slot, otherHands, equipped: false, packCount));
+        }
         foreach (var (id, instance) in client.PendingDeathRemovals)
         {
             client.Send(Script2002.ItemRemoved(id));
@@ -145,8 +159,43 @@ internal sealed partial class GameServer
         foreach (var id in client.PendingDeathItems)
             if (character.Items.FirstOrDefault(i => i.Id == id) is { } item) client.Send(Script2002.Item(character, item));
         if (client.PendingDeathInitialize) client.Send(Script2002.Initialize(character));
-        client.PendingDeathRemovals.Clear(); client.PendingDeathItems.Clear(); client.PendingDeathInitialize = false;
+        // The body drawn again without the gear the corpse took, for its owner and everyone who sees it (1.0.0 build 206): until then
+        // the death left it drawn, a robe that was in the corpse still on the body (your "armors stay on appearance that is not in
+        // the inventory", 4 December 15:31).
+        var gearLeft = client.PendingDeathRemovals.Count > 0;
+        client.PendingDeathRemovals.Clear(); client.PendingDeathWorn.Clear(); client.PendingDeathItems.Clear(); client.PendingDeathInitialize = false;
+        if (gearLeft) SendBodyAppearance(client);
         RefreshScene(client);
+    }
+
+    /// <summary>How far apart corpses lie, in metres: a body's length.</summary>
+    private const float CorpseSpacing = 1.5f;
+
+    /// <summary>
+    /// Where a new death corpse lies (1.0.1, your "the corpses are on top of each other"): where its owner fell when nothing lies
+    /// there, else the nearest spot on the ground a body's length from every corpse already lying near (another death corpse or a
+    /// fallen creature), on rings around the fall. Indoors it keeps the room; where no spot is free it lies where its owner fell.
+    /// </summary>
+    private Placement DeathCorpseSpot(Placement fell)
+    {
+        if (_world is null) return fell;
+        var lying = _world.Population.Actors.Values
+            .Where(actor => (_deathCorpses.ContainsKey(actor.Id) || actor.Health == 0 && !actor.IsNpc) && actor.At is not null)
+            .Select(actor => actor.At).Where(at => WorldPopulation.GroundDistance(fell, at) < CorpseSpacing * 5).ToList();
+        bool Free(Placement at) => lying.All(other => WorldPopulation.GroundDistance(at, other) >= CorpseSpacing);
+        if (Free(fell)) return fell;
+        for (var ring = 1; ring <= 3; ring++)
+            for (var step = 0; step < 8; step++)
+            {
+                var angle = step * MathF.PI / 4 + ring * 0.4f;
+                var (cell, x, y) = OutdoorGrid.Offset(fell.Cell, fell.X, fell.Y, MathF.Cos(angle) * CorpseSpacing * ring, MathF.Sin(angle) * CorpseSpacing * ring);
+                if (_world.Population.Surfaces.NearestGround(fell with { Cell = cell, X = x, Y = y }) is not { } spot) continue;
+                if (!OutdoorGrid.IsOutdoor(fell.Cell) && spot.Cell != fell.Cell || MathF.Abs(spot.Z - fell.Z) > 2f ||
+                    WorldPopulation.GroundDistance(fell, spot) > CorpseSpacing * (ring + 1)) continue; // not another room, ledge or floor
+                spot = spot with { Heading = fell.Heading };
+                if (Free(spot)) return spot;
+            }
+        return fell;
     }
 
     private static ulong NewDeathCorpseId() => 0x8140DD0000000000UL | (ulong)Random.Shared.NextInt64(1, 1L << 40);
@@ -166,7 +215,8 @@ internal sealed partial class GameServer
         if (_world is null) return;
         foreach (var old in _emptyCorpseEnds.Keys.Where(id => _deathCorpses.TryGetValue(id, out var owner) && owner.Id == character.Id).ToArray())
         { _emptyCorpseEnds.Remove(old); FinishDeathCorpse(old); }
-        var corpse = new SavedDeathCorpse { Id = NewDeathCorpseId(), Position = Position(character), Appearance = MODAC2.Server.Appearance.VisualDesc(character, crown: false) };
+        var corpse = new SavedDeathCorpse { Id = NewDeathCorpseId(), Position = DeathCorpseSpot(Position(character)),
+            Appearance = MODAC2.Server.Appearance.VisualDesc(character, crown: false) };
         PlaceDeathCorpse(character, corpse);
         _emptyCorpseEnds[corpse.Id] = Elapsed + EmptyCorpseSeconds;
         foreach (var peer in _clients.Values.Where(p => p.SceneReady && p != client)) RefreshScene(peer);

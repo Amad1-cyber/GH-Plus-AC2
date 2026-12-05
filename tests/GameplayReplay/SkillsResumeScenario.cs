@@ -66,6 +66,9 @@ internal static class SkillsResumeScenario
               !kept.GetProperty("Skills").TryGetProperty(skill.ToString(CultureInfo.InvariantCulture), out _) &&
               kept.GetProperty("AvailableExperience").GetUInt64() == available + pending + surplus,
             "completed respec and refunded experience are saved");
+        // Its slot back for the later phases (an account holds five characters, and a full run reaches the chat phase's four talkers
+        // with Skilla and Sprinter still saved: 1.0.1's first uninterrupted run stopped there on "NoMoreSlots").
+        client.DeleteCharacter(identity.id); client.Collect(0.5);
         client.Logoff();
         Console.WriteLine(failures == 0 ? "ALL SKILL RESTART CHECKS PASSED" : $"{failures} SKILL RESTART CHECK(S) FAILED");
         return failures == 0 ? 0 : 1;

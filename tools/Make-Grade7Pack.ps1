@@ -25,6 +25,15 @@ New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
 
 function Sha256([string]$path) { (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() }
 
+function LayerPath([string]$relative) {
+    $path = Join-Path $Client $relative
+    # Turning off the layer parks its two DLLs beside the live names (player\Grade7.cs).
+    if ($relative -in 'd3d8.dll', 'd3d9.dll' -and -not (Test-Path -LiteralPath $path) -and (Test-Path -LiteralPath "$path.off")) {
+        return "$path.off"
+    }
+    return $path
+}
+
 # Fetched from the authors, not handed out (each file's author gives no licence to pass it on). Commit and hash are fixed.
 $qUINT = '98fed77b26669202027f575a6d8f590426c21ebd'
 $reshadeShaders = 'fd0022170615ce0d8162d219bff07232fa6dd84f'
@@ -52,7 +61,7 @@ $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
 foreach ($file in $manifest.files) {
     # (ReShade rewrites its two settings files while it runs, and a player may change them: they are not held to the install-time hash.)
     if ($file.path -in 'ReShade.ini', 'ReShadePreset.ini') { continue }
-    $path = Join-Path $Client $file.path
+    $path = LayerPath $file.path
     if (-not (Test-Path -LiteralPath $path)) { throw "$($file.path) is missing from ${Client}." }
     if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $file.sha256) { throw "$($file.path) in $Client is not what graphics-layer.json recorded." }
 }
@@ -66,7 +75,7 @@ $stand = Join-Path ([IO.Path]::GetTempPath()) ('grade7-pack-' + [Guid]::NewGuid(
 New-Item -ItemType Directory -Path $stand | Out-Null
 try {
     [IO.File]::WriteAllBytes((Join-Path $stand 'ac2client.exe'), [byte[]]@())
-    $null = & (Join-Path $PSScriptRoot 'Install-GraphicsLayer.ps1') -Client $stand -Grade 7 -D3D8to9Dll (Join-Path $Client 'd3d8.dll') -ReShadeDll (Join-Path $Client 'd3d9.dll') -ShaderPackages @((Join-Path $Client 'reshade-shaders'))
+    $null = & (Join-Path $PSScriptRoot 'Install-GraphicsLayer.ps1') -Client $stand -Grade 7 -D3D8to9Dll (LayerPath 'd3d8.dll') -ReShadeDll (LayerPath 'd3d9.dll') -ShaderPackages @((Join-Path $Client 'reshade-shaders'))
     foreach ($ini in 'ReShade.ini', 'ReShadePreset.ini') {
         if ((Get-Content (Join-Path $stand $ini) -Raw) -match '(?i)[A-Z]:\\Users\\') { throw "$ini names a folder of this PC." }
     }

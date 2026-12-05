@@ -275,8 +275,13 @@ internal static class Script2002
     internal static uint IconOf(SavedItem item)
     {
         if (item.Icon == 0 && IconFor?.Invoke(item.Entity) is { } icon and not 0) item.Icon = icon;
+        // Still the game's question mark (or nothing): a picture by what the item's name says it is (1.0.1, GameServer.NamedIcon).
+        if ((item.Icon == 0 || item.Icon == GameServer.QuestionMarkIcon) && IconByName?.Invoke(item.Name) is { } named and not 0) item.Icon = named;
         return item.Icon;
     }
+
+    /// <summary>A picture by a word of an item's name, or 0 (set when the item icons are lent, GameServer.ActivateItemIcons).</summary>
+    internal static Func<string, uint>? IconByName;
 
     internal static RawMessage Item(SavedCharacter owner, SavedItem item) => new(Op.CreateObject, OrderingType.UNORDERED, Build(data =>
     {

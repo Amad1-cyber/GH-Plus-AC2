@@ -21,7 +21,9 @@ var world = WorldPopulation.Load(args[1]); var appearance = Appearance.Find(Spec
     SavedCharacter Crowned(uint slot) => new() { Species = SpeciesType.Human, Sex = SexType.Male,
         Items = [new SavedItem { Entity = MODAC2.WorldCraft.HollowCrownAsset.BaseEntity, Name = MODAC2.WorldCraft.HollowCrownAsset.Name, Mask = 0x201, Equipped = slot, Authored = true }] };
     var look = MODAC2.WorldCraft.HollowCrownAsset.AppearanceFor(0x1001);
-    Check(Names(Appearance.VisualDesc(Crowned(0x1)), look), "the Hollow Crown worn on the head shows its look");
+    // Nothing on heads is drawn since 1.0.1 (your "disable helmets also", "Hide the crown too"); MODAC2_HELMETS=1 draws it again.
+    Check(Names(Appearance.VisualDesc(Crowned(0x1)), look) == Appearance.HelmetsShown,
+        Appearance.HelmetsShown ? "the Hollow Crown worn on the head shows its look (MODAC2_HELMETS=1)" : "the Hollow Crown worn on the head is not drawn (heads are bare since 1.0.1)");
     Check(!Names(Appearance.VisualDesc(Crowned(0x200)), look), "worn on a finger it shows none (it had shown the helmet's look there)");
     Check(!Names(Appearance.VisualDesc(Crowned(0x1), crown: false), look), "and for a game without its records the look is left out");
     Check(Appearance.IsCrownRecord(look) && Appearance.IsCrownRecord(0x0608C100) && !Appearance.IsCrownRecord(0x25020A57), "the crown's own records are known (and only they)");
@@ -37,7 +39,7 @@ var world = WorldPopulation.Load(args[1]); var appearance = Appearance.Find(Spec
         $"a bought weapon still grows with its wielder ({Weapons.Range(bought, 400, 60)} at level 60)");
     // The kit uses installed retail records, not the Kingsland-authored Holy/Unholy shop variants.
     var kit = new[] { (SpeciesType.Human, "Bow", 0x470007EDu), (SpeciesType.Human, "Sword", 0x470007EEu),
-        (SpeciesType.Human, "Staff", 0x470007E0u), (SpeciesType.Lugian, "Sword", 0x47000809u), (SpeciesType.Tumerok, "Sword", 0x470007F5u) }
+        (SpeciesType.Human, "Staff", 0x47000F0Au), (SpeciesType.Lugian, "Sword", 0x47000809u), (SpeciesType.Tumerok, "Sword", 0x470007F5u) }
         .Select(x => (x.Item1, x.Item2, Expected: x.Item3, Actual: GameServer.KitWeapon(x.Item1, x.Item2))).ToList();
     Check(kit.All(x => x.Actual == x.Expected && world.ItemTemplates.TryGetValue(x.Actual, out var t) &&
         !t.Name.StartsWith("Holy ", StringComparison.Ordinal) && !t.Name.StartsWith("Unholy ", StringComparison.Ordinal) &&
