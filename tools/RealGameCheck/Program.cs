@@ -2838,7 +2838,7 @@ if (only.Contains("unequip-loop") && Alive())
     var step = int.Parse(Option("--pack-step", "36"));
     var hand = Option("--hand-slot", "1203,501").Split(',').Select(int.Parse).ToArray(); // the paperdoll's main hand
     foreach (var weapon in new[] { "47000F1B", "47000809" }) { var given = Mark(); As($"@item {weapon}"); Wait(l => l.Contains("is put in your backpack"), given, 6); }
-    PostClick(0.5, -230, -18); Thread.Sleep(2500); // Inventory on the left half of the toolbar.
+    TogglePanel(0x75, 240); Thread.Sleep(2500); // F6 opens Inventory (the sack on the toolbar's right; -230 was the wrong button).
     pictures.Add(Shot("unequip-0-pack"));
     List<(string Name, bool Held)> Saved()
     {
@@ -2868,7 +2868,7 @@ if (only.Contains("unequip-loop") && Alive())
         pictures.Add(Shot($"unequip-{round}b-on"));
         notes.Add(Seen(l => l.Contains($"{Name}: Equipped"), mark) is { } on ? $"equipped {Regex.Match(on, @"Equipped ([^.]+)\.").Groups[1].Value}" : $"{next} not equipped (pack slot {index})");
     }
-    PostClick(0.5, -230, -18); Thread.Sleep(800);
+    TogglePanel(0x75, 240); Thread.Sleep(800);
     notes.Add($"saved weapons: {string.Join(", ", Saved().Select(w => $"{w.Name}{(w.Held ? " (held)" : "")}"))}");
     Report("unequip-loop", Alive() && notes.All(note => !note.Contains("no unequip") && !note.Contains("not equipped")) ? "LOOK" : "FAIL",
         string.Join("; ", notes) + CrashNote(), [.. pictures]);

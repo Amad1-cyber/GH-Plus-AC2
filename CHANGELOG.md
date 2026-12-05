@@ -3,13 +3,19 @@
 Every release's note, newest first: the notes the Player shows in its What's new window.
 They name Mod-AC2's own world, Kingsland at www.mod-ac2.net; GH+ AC2 has the same server, tools and Player.
 
-## Version 1.0.1, build 210 (2026-12-04)
+## Version 1.0.2, build 211 (published 2026-12-04)
+
+**Version 1.0.2**
+
+Version 1.0.2: the fixes from playing 1.0.0, now live on Kingsland under one version. After a death, the gear your corpse takes leaves your paperdoll at once, so its slots no longer stay on 'Waiting for server...' hourglasses (take your gear back from your corpse). The warden of the New Arwic Mines, the Elder Drudge Keeper, waits inside the Arwic Mines east of Arwic (45.6N, 2.6W), in the hub room about 120 m in from the mouth, for the Arwic Mines Overseer's quest; the Arwic Mines keep their own warden, the Elder Drudge Taskmaster. Unequipping a weapon by double-click puts it back in your pack. Your Player, MOD-AC2Server Tool and MOD-AC2 World Craft 1 update to 1.0.2 on their own.
+
+## Version 1.0.1, build 210 (published 2026-12-04)
 
 **Examine, logout, and equipment**
 
 Examine shows the readable names of treasure properties and says where weapons and shields are held. A living character plays the game's logout animation before returning to character selection. Unequipping with an automatic destination returns the weapon to the next backpack slot. Held models and equipment icons update in order. Recall and Resurrect release movement when you arrive, and nearby walkable ground is used for outdoor bindings saved slightly above it.
 
-## Version 1.0.1, build 209 (2026-12-04)
+## Version 1.0.1, build 209 (published 2026-12-04)
 
 **Fixes from play**
 
