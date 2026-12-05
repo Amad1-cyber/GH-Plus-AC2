@@ -135,6 +135,27 @@ try
             "recovery removes the corpse and preserves unique equipment properties exactly once");
         client.Drain(); client.Script(Wire.UseRequest, Wire.UseObject(item.Id, hero.Id));
         Check(client.WaitFor(() => Said(client, "no longer available"), 3) && Saved().Items.Count == 1, "a repeated recovery request cannot duplicate the item");
+        // Build 220 (your crash at 13:41 on 5 December, ac2client.exe+0x3F72D after looting four items from a gang of Cutter Beetles): the
+        // game queues double-clicks while busy and sends them late, and a use answered by name for an object it has freed crashes it. The
+        // corpse's copy of a taken item stays 30 s (1.0.4 to 1.0.6: 3 s), the emptied corpse goes after it, and a use that comes after
+        // the copy is gone is not answered by name.
+        Check(client.WaitFor(() => Wire.ItemUses(client.Inbox).Any(u => u.WellFormed && u.Item == item.Id), 3) &&
+              !Wire.DestroyedIds(client.Inbox).Contains(item.Id),
+            "the late click is answered by name, with the item still in the game");
+        var mark = client.Transcript.Count;
+        var copyKept = DateTime.UtcNow;
+        bool GoneSince(ulong id) => client.Transcript.Skip(mark).Any(p => p.Length >= 12 && BitConverter.ToUInt32(p, 0) == Wire.DestroyObject && BitConverter.ToUInt64(p, 4) == id);
+        while (!GoneSince(corpse.Id) && DateTime.UtcNow < copyKept.AddSeconds(45))
+        { client.Collect(2); client.SendPosition(corpse.Position.Cell, corpse.Position.X, corpse.Position.Y, corpse.Position.Z, exactCell: true); }
+        var sinceTake = client.Transcript.Skip(mark).ToList();
+        int GoneAt(ulong id) => sinceTake.FindIndex(p => p.Length >= 12 && BitConverter.ToUInt32(p, 0) == Wire.DestroyObject && BitConverter.ToUInt64(p, 4) == id);
+        var waited = (DateTime.UtcNow - copyKept).TotalSeconds;
+        Check(GoneAt(item.Id) >= 0 && GoneAt(corpse.Id) > GoneAt(item.Id) && waited >= 20,
+            $"the item's corpse copy goes about 30 s after the take, and its emptied corpse after it ({waited:0} s; messages {GoneAt(item.Id)}, {GoneAt(corpse.Id)})");
+        client.Drain(); client.Script(Wire.UseRequest, Wire.UseObject(item.Id, hero.Id));
+        Check(client.WaitFor(() => Said(client, "no longer available"), 3) && !Wire.ItemUses(client.Inbox).Any(u => u.Item == item.Id) && Saved().Items.Count == 1,
+            "a use that comes after the copy is gone is refused without naming it");
+        Check(ReplayClient.CrashRisks.Count == 0, "nothing the 2002 game would crash on was sent" + string.Concat(ReplayClient.CrashRisks.Select(r => $"; {r}")));
         var owned = recovered.Items.Single(); client.Drain(); client.Script(Wire.UseRequest, Wire.UseObject(owned.Id, hero.Id));
         Check(client.WaitFor(() => Said(client, "Equipped"), 3), "recovered equipment can be worn again");
         var vendor = world.Actors.Values.First(a => a.IsNpc && a.Name == "Human Weapon Vendor");

@@ -683,20 +683,18 @@ internal static class CombatScenario
                 Check(modelError is null && ack.PackSlot == expectedSlot && (dataPath is null || SavedBag().SequenceEqual(gamePack)),
                     "the client's corpse/pack lists follow the acknowledgement and match the saved pack order" +
                     (modelError is null ? "" : ": " + modelError));
-                // The corpse's copy goes a few seconds after the take since 1.0.4 (late clicks of a triple-click are answered while it exists).
-                if (!log.Any(p => p.Length >= 12 && BitConverter.ToUInt32(p, 0) == Wire.DestroyObject && BitConverter.ToUInt64(p, 4) == original))
-                { client.WaitFor(() => client.Inbox.Any(p => p.Length >= 12 && BitConverter.ToUInt32(p, 0) == Wire.DestroyObject && BitConverter.ToUInt64(p, 4) == original), 5);
-                  var later = client.Drain(); log.AddRange(later); allTransfers.AddRange(later); }
+                // The corpse's copy stays a while after the take (1.0.4: 3 s; build 220: 30 s, and its corpse waits for it), so the game's
+                // late clicks on it are answered while it exists.
                 var createAt = log.FindIndex(p => p.Length >= 12 && BitConverter.ToUInt32(p, 0) == Wire.CreateObject && BitConverter.ToUInt64(p, 4) == ack.Granted);
                 var doneAt = log.FindIndex(p => Wire.Calls([p]).Any(call => call.Function == Wire.MoveItemDoneCall));
                 var destroyAt = log.FindIndex(p => p.Length >= 12 && BitConverter.ToUInt32(p, 0) == Wire.DestroyObject && BitConverter.ToUInt64(p, 4) == original);
-                Check(createAt >= 0 && createAt < doneAt && destroyAt > doneAt,
-                    "the new backpack object exists before MoveItem_Done, and the corpse object survives until after it");
+                Check(createAt >= 0 && createAt < doneAt && destroyAt < 0,
+                    "the new backpack object exists before MoveItem_Done, and the corpse object stays in the game after it");
                 if (useLootItems)
                 {
                     var usedAt = log.FindIndex(p => Wire.ItemUses([p]).Any(u => u.WellFormed && u.Item == original && u.Error == 0));
-                    Check(usedAt > doneAt && usedAt < destroyAt,
-                        "double-click pickup finishes its use after the move, before the original item is removed");
+                    Check(usedAt > doneAt && destroyAt < 0,
+                        "double-click pickup finishes its use after the move, while the original item is still in the game");
                 }
                 Check(!Wire.Calls(log).Any(call => call.Function == Wire.InitializeCall),
                     "the game updates its own pack without a full inventory reset");

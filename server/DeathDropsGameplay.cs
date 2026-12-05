@@ -229,6 +229,19 @@ internal sealed partial class GameServer
         { _emptyCorpseEnds.Remove(id); FinishDeathCorpse(id); }
     }
 
+    /// <summary>
+    /// A death corpse whose last item was just taken: its saved record goes now (nothing can be taken twice), the corpse itself a little
+    /// later, after the items taken from it (build 220: until then it went at once, and the item just taken with it, so a late click on
+    /// it was answered by name for an object the game had freed: ac2client.exe+0x3F72D, LootGameplay.TakenLootSeconds).
+    /// </summary>
+    private void EmptiedDeathCorpse(ulong id)
+    {
+        if (!_deathCorpses.TryGetValue(id, out var owner)) { FinishDeathCorpse(id); return; }
+        owner.DeathCorpses.RemoveAll(c => c.Id == id);
+        _characters.Save();
+        _emptyCorpseEnds[id] = Elapsed + TakenLootSeconds + 1;
+    }
+
     private void FinishDeathCorpse(ulong id)
     {
         _emptyCorpseEnds.Remove(id);

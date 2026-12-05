@@ -52,6 +52,17 @@ replays these requests.
 The same session shows the game sending a backlog of double-clicks after a stall: 57 uses of one sword in three bursts over 1.4
 seconds (07:11:16). From build 219, from the third identical use in a burst, the item's uses count as one until two quiet seconds pass.
 
+### Late uses of taken corpse items (1.0.7, build 220)
+
+The game crashed at 13:41:06 on 5 December (Windows Error Reporting: `ac2client.exe+0x3F72D`, the script engine calling a method
+of an object it has freed) after a fight with six Cutter Beetles and four items taken from their corpses (the save shows them; the
+server log has nothing after the takes, so the game itself fell over). The same address as the Reedshark Runt triple-click of
+4 December. A use is finished by name (`ItemUsed`, 0x82160021, naming the item); answering a use of a corpse item the game has
+already freed is that crash. 1.0.4 kept a taken corpse item 3 s; the game queues double-clicks while it is busy and sends them
+on late (13 s at 07:11 that day), so 3 s was not enough. Since build 220 a taken corpse item stays 30 s and while it is the
+game's selection or examined object; its corpse does not respawn before, an emptied death corpse leaves after it, and a use of
+one that the game was told is gone is refused in chat without `ItemUsed`. Unconfirmed in the real game.
+
 ## Verified layouts
 
 | What | 2002 layout | How it was verified |

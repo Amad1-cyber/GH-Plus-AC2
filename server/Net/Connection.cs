@@ -253,6 +253,8 @@ internal sealed class Connection
     public HashSet<ulong> LootItems { get; } = new();
     /// <summary>Corpse items taken, still in the game a few seconds for its late clicks, and when each goes (GameServer.TickTakenLoot).</summary>
     public Dictionary<ulong, float> LootDestroyAt { get; } = new();
+    /// <summary>The corpse each of those was taken from: they go before it does (GameServer.RemoveCorpseLoot).</summary>
+    public Dictionary<ulong, ulong> LootTakenFrom { get; } = new();
     /// <summary>The kit waiting for a click, and the selection and confirmation used by @salvage.</summary>
     public ulong ArmedSalvagingKit { get; set; }
     public float ArmedSalvagingUntil { get; set; }
@@ -266,7 +268,7 @@ internal sealed class Connection
     /// <summary>
     /// The scene the game had is gone (world entry or exit): no object of it is shown any more, and no loot window is open on one.
     /// </summary>
-    public void ForgetScene() { Visible.Clear(); OpenLoot = 0; LootItems.Clear(); LootDestroyAt.Clear(); ClientSelection = 0; Examined = 0; }
+    public void ForgetScene() { Visible.Clear(); OpenLoot = 0; LootItems.Clear(); LootDestroyAt.Clear(); LootTakenFrom.Clear(); ClientSelection = 0; Examined = 0; }
 
     /// <summary>Loot window calls not sent because the game no longer had their container (logged once per container).</summary>
     private readonly HashSet<ulong> _skippedLootCalls = new();

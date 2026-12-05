@@ -3,6 +3,12 @@
 Every release's note, newest first: the notes the Player shows in its What's new window.
 They name Mod-AC2's own world, Kingsland at www.mod-ac2.net; GH+ AC2 has the same server, tools and Player.
 
+## Version 1.0.7, build 220 (published 2026-12-05)
+
+**Loot crash fix**
+
+Version 1.0.7. Fixes the game crash after looting several corpses in a row (after a fight with a group of creatures). An item taken from a corpse now stays in the game for 30 seconds, and while you still have it selected or examined, so the game's late double-clicks on it are answered safely. A creature does not come back until then, an emptied death corpse leaves after its items, and a click that arrives after an item is gone is no longer answered in a way the game crashes on.
+
 ## Version 1.0.6, build 219 (published 2026-12-05)
 
 **Crafting window and salvage kit**

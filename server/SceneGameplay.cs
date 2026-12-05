@@ -753,6 +753,8 @@ internal sealed partial class GameServer
             {
                 if (elapsed >= actor.RespawnAt)
                 {
+                    // Not while a game still has an item taken from its corpse a moment ago (LootGameplay.TakenLootSeconds, build 220).
+                    if (TakenLootDue(actor.Id) is var due && due > elapsed) { actor.RespawnAt = due; continue; }
                     // A world event's creature does not come back: its corpse goes, and so does it (after this loop).
                     if (actor.Temporary) { gone.Add(actor.Id); continue; }
                     // Its loot window and items go before the corpse itself (an open window on a destroyed corpse crashed the

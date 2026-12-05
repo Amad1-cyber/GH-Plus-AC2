@@ -231,17 +231,38 @@ internal sealed partial class GameServer
 
     private void RemoveCorpseLoot(ulong id)
     {
-        if (!_corpseLoot.Remove(id, out var reward)) return;
-        foreach (var client in _clients.Values.Where(client => client.Playing?.Id == reward.Owner))
+        _corpseLoot.Remove(id, out var reward);
+        foreach (var client in _clients.Values)
         {
+            var owner = reward is not null && client.Playing?.Id == reward.Owner;
+            // The items taken from it that the game still has (TakenLootSeconds): they go with their corpse, never after it, even when
+            // all its loot was taken (its loot entry is gone then).
+            var taken = client.LootTakenFrom.Where(pair => pair.Value == id).Select(pair => pair.Key).ToArray();
+            if (!owner && taken.Length == 0) continue;
             // Its window first, only when it is open (a corpse that left the owner's view is not named to the game, Connection.Send),
             // then the items the game was sent (Connection.LootItems). Until 1.0.0 build 206 every item went first, under the open
             // window that still listed them (the game's window handlers call methods of the objects they show: ac2client+0x3F72D),
             // and items the game never had were destroyed too.
             if (client.OpenLoot == id) client.Send(Script2002.ClosedLoot(id));
-            foreach (var item in reward.Items)
-                if (client.LootItems.Remove(item.Id)) client.Send(DestroyObject(item.Id));
+            if (owner)
+                foreach (var item in reward!.Items)
+                    if (client.LootItems.Remove(item.Id)) client.Send(DestroyObject(item.Id));
+            foreach (var item in taken)
+            {
+                client.LootTakenFrom.Remove(item);
+                if (client.LootDestroyAt.Remove(item)) client.Send(DestroyObject(item));
+            }
         }
+    }
+
+    /// <summary>When the last item taken from this corpse may go from the games (0: none is waiting).</summary>
+    private float TakenLootDue(ulong corpse)
+    {
+        var due = 0f;
+        foreach (var client in _clients.Values)
+            foreach (var (item, from) in client.LootTakenFrom)
+                if (from == corpse && client.LootDestroyAt.TryGetValue(item, out var at)) due = Math.Max(due, at);
+        return due;
     }
 
     private void OpenCorpse(Connection client, WorldActor actor)
@@ -264,14 +285,22 @@ internal sealed partial class GameServer
             : Script2002.Chat("This creature has no loot available to you."));
     }
 
-    /// <summary>How long a taken corpse item stays in the game before it is destroyed (its late clicks answered meanwhile).</summary>
-    private const float TakenLootSeconds = 3;
+    /// <summary>
+    /// How long a taken corpse item stays in the game before it is destroyed (its late clicks answered meanwhile). The game answers a
+    /// use by name, and a use of an object it has already freed crashes its script engine (ac2client.exe+0x3F72D). 3 s from 1.0.4 to
+    /// 1.0.6: too short, for the game queues double-clicks while it is busy and sends them on in a burst (07:11 on 5 December: 57 uses
+    /// of one sword, 13 s late), and the crash came back at 13:41 that day, after a gang of six Cutter Beetles and four items taken from
+    /// their corpses. 30 s since build 220; its corpse waits for it (no respawn before), and while the game has it selected or in its
+    /// examine panel it stays on.
+    /// </summary>
+    private const float TakenLootSeconds = 30;
 
-    /// <summary>Destroys the taken corpse items whose few seconds are over.</summary>
+    /// <summary>Destroys the taken corpse items whose time is over, unless the game still has one selected or examined.</summary>
     private void TickTakenLoot(Connection client, float elapsed)
     {
         foreach (var (id, at) in client.LootDestroyAt.ToArray())
-            if (elapsed >= at) { client.LootDestroyAt.Remove(id); client.Send(DestroyObject(id)); }
+            if (elapsed >= at && id != client.ClientSelection && id != client.Examined)
+            { client.LootDestroyAt.Remove(id); client.LootTakenFrom.Remove(id); client.Send(DestroyObject(id)); }
     }
 
     private bool UseCorpseItem(Connection client, ulong itemId, ulong useTarget)
@@ -281,7 +310,11 @@ internal sealed partial class GameServer
         var corpse = _corpseLoot.FirstOrDefault(pair => pair.Value.Items.Any(item => item.Id == itemId));
         if (corpse.Value is null)
         {
-            client.Send(Script2002.ItemUsed(character.Id, itemId, useTarget));
+            // Finished by name only while the game still has the object (taken a moment ago, or listed): an answer naming one it has
+            // freed is what crashed it (ac2client.exe+0x3F72D, TakenLootSeconds).
+            if (client.LootDestroyAt.ContainsKey(itemId) || client.LootItems.Contains(itemId))
+                client.Send(Script2002.ItemUsed(character.Id, itemId, useTarget));
+            else Log.Info($"{character.Name} used corpse item 0x{itemId:X16} after the game was told it was gone; the use is not answered by name.");
             client.Send(Script2002.Chat("That corpse item is no longer available."));
             return true;
         }
@@ -372,7 +405,8 @@ internal sealed partial class GameServer
             // The corpse's copy goes a few seconds later (1.0.4): a third click of a triple-click used it while the take destroyed it, and
             // the game's script engine crashed answering a use of a gone object (ac2client.exe+0x3F72D, your Reedshark Runt loot, 4 December
             // 23:03). Until then a late click is answered as any click on a taken item ("no longer available").
-            if (client.LootItems.Remove(item.Id)) client.LootDestroyAt[item.Id] = Elapsed + TakenLootSeconds;
+            if (client.LootItems.Remove(item.Id)) { client.LootDestroyAt[item.Id] = Elapsed + TakenLootSeconds; client.LootTakenFrom[item.Id] = request.Container; }
+            Log.Info($"{character.Name} took {owned.Name} from 0x{request.Container:X16} ({(request.MoveData is null ? "take all" : request.UseTarget is null ? "dragged" : "double-click")}).");
             collected++;
         }
         if (collected > 0)
@@ -380,7 +414,7 @@ internal sealed partial class GameServer
             if (request.MoveData is null) client.Send(Script2002.Initialize(character));
             client.Send(Script2002.Chat(collected == 1 ? "Loot collected." : $"Collected {collected} loot items." , 8));
         }
-        if (reward.Items.Count == 0) { _corpseLoot.Remove(request.Container); FinishDeathCorpse(request.Container); }
+        if (reward.Items.Count == 0) { _corpseLoot.Remove(request.Container); EmptiedDeathCorpse(request.Container); }
     }
 
     private static void RejectLoot(Connection client, LootRequest request, string reason)
