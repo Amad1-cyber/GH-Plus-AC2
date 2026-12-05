@@ -203,6 +203,8 @@ internal sealed class Connection
     public ulong LastWorldUse { get; set; }
     public ulong LastInventoryUse { get; set; }
     public float InventoryUseAt { get; set; }
+    public int InventoryUseRepeats { get; set; }
+    public float InventoryFloodUntil { get; set; }
     public ulong ShopActor { get; set; }
     /// <summary>The vendor whose stock is open in the loot window (ShopWindowGameplay.cs, 0.4.74), and the offers shown there by item.</summary>
     public ulong ShopWindowVendor { get; set; }
@@ -253,6 +255,7 @@ internal sealed class Connection
     public Dictionary<ulong, float> LootDestroyAt { get; } = new();
     /// <summary>The kit waiting for a click, and the selection and confirmation used by @salvage.</summary>
     public ulong ArmedSalvagingKit { get; set; }
+    public float ArmedSalvagingUntil { get; set; }
     public ulong SalvagePick { get; set; }
     public ulong SalvageConfirm { get; set; }
     public float SalvageConfirmUntil { get; set; }

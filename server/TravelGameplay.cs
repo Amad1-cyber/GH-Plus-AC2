@@ -278,14 +278,24 @@ internal sealed partial class GameServer
         var target = fields[9] | ((ulong)fields[10] << 32);
         if (character.Items.Any(saved => saved.Id == item))
         {
-            // The real client can send repeated uses of the same item within a few milliseconds, toggling it back off.
-            if (client.LastInventoryUse != item || Elapsed - client.InventoryUseAt >= 0.1f)
+            // The real client can send repeated uses of the same item within a few milliseconds, toggling it back off. After a stall it
+            // sends a queue of them in bursts a second or more apart (5 December 07:11: 57 uses of the Copper Squire Sword in three bursts
+            // over 1.4 seconds, the second burst unequipping what the first equipped: your "the weaponry sometimes blinks and is not shown").
+            // From the third in a burst, the item's uses are one use until two quiet seconds have passed (build 219).
+            var repeated = client.LastInventoryUse == item && (Elapsed - client.InventoryUseAt < 0.1f || Elapsed < client.InventoryFloodUntil);
+            if (!repeated)
             {
                 client.LastInventoryUse = item;
                 client.InventoryUseAt = Elapsed;
+                client.InventoryUseRepeats = 0;
+                client.InventoryFloodUntil = 0;
                 UseInventoryItem(client, item, target);
             }
-            else Log.Info($"Ignored a repeated inventory use of 0x{item:X16} from {character.Name}.");
+            else
+            {
+                if (++client.InventoryUseRepeats >= 2 || client.InventoryFloodUntil > 0) client.InventoryFloodUntil = Elapsed + 2f;
+                Log.Info($"Ignored a repeated inventory use of 0x{item:X16} from {character.Name}.");
+            }
             // Whatever the use did, the game keeps an hourglass over the item until it is told the use is over. Styles A and
             // B re-create the item instead, and C is kept as it was, for comparison.
             if (client.EquipStyle is 'D' or 'E') client.Send(Script2002.ItemUsed(character.Id, item, target));

@@ -3,6 +3,12 @@
 Every release's note, newest first: the notes the Player shows in its What's new window.
 They name Mod-AC2's own world, Kingsland at www.mod-ac2.net; GH+ AC2 has the same server, tools and Player.
 
+## Version 1.0.6, build 219 (published 2026-12-05)
+
+**Crafting window and salvage kit**
+
+Version 1.0.6. The Craft button in the game's own recipe window works: the game sends what you selected last ahead of the ingredients, and the server took only your character there, so every craft was refused with "One or more of your ingredients is invalid". A double-clicked Salvaging Kit now stays ready for 20 seconds; a later click only selects the item, so a weapon clicked minutes afterwards is no longer salvaged by surprise. When the game sends a backlog of double-clicks on one item after a stall, they count as one, so a weapon no longer equips and unequips by itself.
+
 ## Version 1.0.5, build 218 (published 2026-12-05)
 
 **Skills window**

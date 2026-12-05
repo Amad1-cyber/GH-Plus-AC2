@@ -9,6 +9,10 @@ internal sealed partial class GameServer
 {
     internal const string SalvagingKitName = "Salvaging Kit";
     private const float SalvageConfirmSeconds = 10;
+    /// <summary>How long a double-clicked kit waits for its item (build 219): until then a kit stayed ready however long ago it was
+    /// double-clicked, and the next pack item clicked, even minutes later to wield or examine it, was salvaged (your "items/weapons destroy
+    /// and dont appear back in the inventory", 5 December).</summary>
+    private const float SalvageArmSeconds = 20;
     private const string SalvagingKitWords = "Double-click this kit, then click a weapon, armour piece, shield or jewel in your pack to salvage it. " +
                                              "The kit never wears out. Say @salvage to preview an item's materials.";
 
@@ -45,6 +49,11 @@ internal sealed partial class GameServer
         if (client.ArmedSalvagingKit == 0) return false;
         var kit = client.ArmedSalvagingKit;
         client.ArmedSalvagingKit = 0;
+        if (Elapsed > client.ArmedSalvagingUntil)
+        {
+            client.Send(Script2002.Chat($"Your Salvaging Kit was put away, so {item.Name} was left as it is. Double-click the kit, then click the item within {SalvageArmSeconds:0} seconds.", 8));
+            return false;
+        }
         if (character.Health == 0 || !character.Items.Any(i => i.Id == kit && IsSalvagingKit(i))) return false;
         return SalvageItem(client, character, item);
     }
@@ -132,7 +141,8 @@ internal sealed partial class GameServer
             return;
         }
         client.ArmedSalvagingKit = kit.Id;
-        client.Send(Script2002.Chat("Click a weapon, armour piece, shield or jewel in your pack to salvage it. Double-click the kit again to cancel.", 8));
+        client.ArmedSalvagingUntil = Elapsed + SalvageArmSeconds;
+        client.Send(Script2002.Chat($"Within {SalvageArmSeconds:0} seconds, click a weapon, armour piece, shield or jewel in your pack to salvage it. Double-click the kit again to cancel.", 8));
     }
 
     private bool SalvageItem(Connection client, SavedCharacter character, SavedItem item, bool confirm = false)

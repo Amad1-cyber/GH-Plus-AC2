@@ -296,6 +296,26 @@ internal sealed partial class GameServer : IDisposable
             }
             return;
         }
+        if (diag.StartsWith("recipe:", StringComparison.Ordinal))
+        {
+            // MODAC2_DIAG_AREA=recipe:127 (5 December 2026, a native craft refused as "invalid ingredients"): the recipe's slots as the server checks them.
+            foreach (var id in diag[7..].Split(',').Select(v => uint.Parse(v.Trim())))
+                if (_world.Population.Crafting.Recipes.TryGetValue(id, out var recipe))
+                {
+                    Log.Info($"Recipe diag: {id} '{recipe.Name}' class {recipe.Class}, ordinals {string.Join(",", recipe.SlotOrdinals)}");
+                    foreach (var i in recipe.Ingredients)
+                        Log.Info($"Recipe diag:   trait 0x{i.Trait:X8} amount {i.Amount} items [{string.Join(",", i.Items.Select(e => $"0x{e:X8}"))}] class 0x{i.EquipmentClass:X} ordinal {i.Ordinal} '{i.Description}'");
+                }
+                else Log.Info($"Recipe diag: {id} is no recipe");
+            // Each material as the catalog has it and as the item templates have it (HydrateItems takes the definition from the latter).
+            foreach (var m in _world.Population.Crafting.Materials.Values)
+            {
+                var t = _world.Population.ItemTemplates.GetValueOrDefault(m.Entity);
+                Log.Info($"Recipe diag: material {m.Name} 0x{m.Entity:X8} catalog trait 0x{m.CraftTrait:X8}/{m.CraftTraitAmount}; template " +
+                         (t is null ? "none" : $"trait 0x{t.CraftTrait:X8}/{t.CraftTraitAmount}{(ReferenceEquals(t, m) ? " (same object)" : "")}"));
+            }
+            return;
+        }
         if (diag == "items")
         {
             // MODAC2_DIAG_AREA=items (2 December 2026, the wiki quests' rewards): every item template the world can give, by name, so a quest's reward is named only when the game has it.

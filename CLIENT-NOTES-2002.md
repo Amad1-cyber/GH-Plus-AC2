@@ -38,6 +38,20 @@ stat mutations and the native recipe window remain unimplemented; guaranteed bas
 material prices and quality bonuses are explicitly Kingsland rules. These are packet-replay findings, awaiting a real
 client check. Audit: `WorldProbe GAME craft-audit OUTPUT.json`.
 
+### The native Craft button, from the real game (1.0.6, build 219)
+
+The live log of 5 December 2026 holds the first real-game Craft requests (`0x82060012`). Their first argument is the game's
+selection, not the player: an empty identity with nothing selected (01:32, 06:49), the item clicked last otherwise (06:55, the Iron
+stack that had just been dragged into the slot). Then come the slot table (graph type 5, one `0xFFFF0008` native: ordinal, item
+identity, a closing 0) and the recipe. Until build 218 the server took only the player's identity first, so every native craft was
+refused as `Craft_InvalidIngredients` ("One or more of your ingredients is invalid"). The ingredient-slot request `0x82060006`
+(item, ordinal, recipe) was read correctly. The game's window still shows the recipe's own requirement from its data ("Iron rating
+15" for Peasant's Sword (Basic)); the server's one-unit rule (1.0.5) is not known to the game. `CraftingReplay --salvage-craft`
+replays these requests.
+
+The same session shows the game sending a backlog of double-clicks after a stall: 57 uses of one sword in three bursts over 1.4
+seconds (07:11:16). From build 219, from the third identical use in a burst, the item's uses count as one until two quiet seconds pass.
+
 ## Verified layouts
 
 | What | 2002 layout | How it was verified |

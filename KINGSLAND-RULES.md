@@ -243,7 +243,7 @@ grade; it fills again 30 minutes after it is opened (one opener at a time).
 
 - Installed and Armoury recipes spend one unit of each required ingredient. The equipment worked on by recipes such as dyes is
   retained. The forge's crafting bench and `@recipe` show the amounts that Kingsland spends.
-- Double-click the Salvaging Kit, then click a piece of equipment in your backpack to salvage it. The kit has unlimited uses.
+- Double-click the Salvaging Kit, then within 20 seconds click a piece of equipment in your backpack to salvage it. The kit has unlimited uses.
   `@salvage NAME` previews the yield and `@salvage` within 10 seconds confirms it.
 
 ## The 2002 item properties and crafting mutations (0.5.3 build 158)

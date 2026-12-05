@@ -259,6 +259,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Vault glyph replay failed.' }
 if ($LASTEXITCODE -ne 0) { throw 'Crafting replay failed.' }
 & dotnet run --project (Join-Path $PSScriptRoot 'CraftingReplay\CraftingReplay.csproj') -c Release -- --progression (Join-Path $serverOutput 'MODAC2.Server.exe') $GameDirectory ($Port + 160)
 if ($LASTEXITCODE -ne 0) { throw 'Crafting progression replay failed.' }
+# Salvaged Iron in a native recipe and the game's own Craft button (build 219), and an armed Salvaging Kit's 20 seconds.
+& dotnet run --project (Join-Path $PSScriptRoot 'CraftingReplay\CraftingReplay.csproj') -c Release -- --salvage-craft (Join-Path $serverOutput 'MODAC2.Server.exe') $GameDirectory ($Port + 160)
+if ($LASTEXITCODE -ne 0) { throw 'Salvage-to-craft replay failed.' }
 & dotnet run --project (Join-Path $PSScriptRoot 'AdvancedReplay\AdvancedReplay.csproj') -c Release -- (Join-Path $serverOutput 'MODAC2.Server.exe') $GameDirectory ($Port + 180)
 if ($LASTEXITCODE -ne 0) { throw 'Advanced gameplay replay failed.' }
 foreach ($contentReplay in @('DeathReplay', 'Grade2Replay', 'CombatMusicReplay', 'PlayerCombatReplay', 'ContentReplay')) {

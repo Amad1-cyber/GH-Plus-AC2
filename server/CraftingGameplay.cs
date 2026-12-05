@@ -308,8 +308,10 @@ internal sealed partial class GameServer
 
     private void ExecuteCraftRequest(Connection client, AC2Reader data)
     {
-        // The first argument is the player identity. The ingredient table is a single ALHash
-        // whose keys are the ingredient slots and whose values are backpack item identities.
+        // The first argument is what the game has selected (the item clicked last, or nothing), not the player: the real game sent its
+        // selected Iron there, and an empty identity with nothing selected (5 December 2026, your Peasant's Sword (Basic) refused with
+        // "One or more of your ingredients is invalid": until build 219 only the player's own identity was taken, which the game never
+        // sends). The ingredient table is a single ALHash whose keys are the ingredient slots and whose values are backpack item identities.
         if (data.BaseStream.Length - data.BaseStream.Position < 20) return;
         var recipeOffset = data.BaseStream.Length - 8;
         var start = data.BaseStream.Position;
@@ -320,7 +322,7 @@ internal sealed partial class GameServer
         var error = ErrorType.Craft_InvalidRecipe;
         if (NativeCraftRecipe(recipeId) is { } recipe)
         {
-            var slots = ReadCraftSlots(data, recipeOffset, client.Playing!.Id, recipe.SlotOrdinals);
+            var slots = ReadCraftSlots(data, recipeOffset, recipe.SlotOrdinals);
             if (slots is null)
             {
                 error = ErrorType.Craft_InvalidIngredients;
@@ -336,10 +338,11 @@ internal sealed partial class GameServer
         })));
     }
 
-    private static Dictionary<uint, ulong>? ReadCraftSlots(AC2Reader data, long end, ulong owner, uint[] ordinals)
+    private static Dictionary<uint, ulong>? ReadCraftSlots(AC2Reader data, long end, uint[] ordinals)
     {
-        if (end - data.BaseStream.Position < 20 || data.ReadUInt32() != 2 || data.ReadUInt64() != owner ||
-            data.ReadUInt32() != 5) return null;
+        if (end - data.BaseStream.Position < 20 || data.ReadUInt32() != 2) return null;
+        data.ReadUInt64(); // the game's selection: the ingredients are the table's
+        if (data.ReadUInt32() != 5) return null;
         var objects = data.ReadUInt32();
         if (objects == 0 && ordinals.Length == 0 && data.BaseStream.Position == end) return new();
         if (objects != 1 || end - data.BaseStream.Position < 24 || data.ReadUInt32() == Script2002.Null ||

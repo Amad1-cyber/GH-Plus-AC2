@@ -6,6 +6,8 @@ using MODAC2.Server;
 
 if (args.Length > 0 && args[0] == "--progression")
     return ProgressionScenario.Run(args.Skip(1).ToArray());
+if (args.Length > 0 && args[0] == "--salvage-craft")
+    return SalvageCraftScenario.Run(args.Skip(1).ToArray());
 if (args.Length < 2) { Console.WriteLine("Usage: CraftingReplay <server.exe> <game directory> [port]"); return 2; }
 var port = args.Length > 2 ? int.Parse(args[2]) : 29940;
 var correctedTreasureText = Version.Parse(FileVersionInfo.GetVersionInfo(Path.GetFullPath(args[0])).FileVersion!) >= new Version(1, 0, 1, 210);
@@ -96,9 +98,11 @@ try
         Script2002.Integer(data, 1);
         Script2002.Integer(data, 33);
     });
-    byte[] Execute(ulong item) => Script2002.Build(data =>
+    // The game's Craft button: its selection first (the ingredient it was dragged from, or nothing; the real game never sends the
+    // player there, 5 December 2026), then the slot table and the recipe.
+    byte[] Execute(ulong item, ulong? selected = null) => Script2002.Build(data =>
     {
-        Script2002.Identity(data, id.id);
+        Script2002.Identity(data, selected ?? item);
         Script2002.Graph(data, Script2002.Native(8, 0x02000001, 1, (uint)item, (uint)(item >> 32)));
         Script2002.Integer(data, 33);
     });
@@ -111,7 +115,7 @@ try
     client.SceneRenderingComplete();
     client.Collect(1.0);
     client.Drain();
-    client.Script(0x82060012, Execute(raw.Id));
+    client.Script(0x82060012, Execute(raw.Id, selected: 0));
     Check(client.WaitFor(() => CraftReply(0x8206001C, 24, (uint)ErrorType.Craft_ActionFailed), 3) &&
           PackState() == state && Read().Gold == gold && Read().CraftProgress.GetValueOrDefault(33u) == 0,
         "a pending native craft executed after leaving the workbench spends nothing and clears the client action");

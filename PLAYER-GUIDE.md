@@ -5,7 +5,7 @@
 
 MOD-AC2S runs your own Asheron's Call 2: Fallen Kings world, **Kingsland**, and starts the game for you. It works with the
 original **2002 release** of the game (client version 2.0.20.6330). This guide covers the rules for Kingsland 1.0.00, including
-the crafting and salvage changes in the local 1.0.5 build 218 candidate. The [release checklist](1.0.00-CHECKLIST.md) tracks the
+the crafting and salvage changes of 1.0.6 build 219, live and published on 5 December 2026. The [release checklist](1.0.00-CHECKLIST.md) tracks the
 candidate and the [world rules](KINGSLAND-RULES.md) document the mechanics. Levels go to 50. A quest, portal, recipe or item
 written for a higher level can be used at 50.
 
@@ -251,8 +251,8 @@ console the same commands are typed as `teleport NAME to PLACE`, `ban NAME becau
 ## Crafting, salvage, gold and alloys
 
 - **Recipe costs (build 217).** Recipes use one unit of each listed ingredient. Check the forge's crafting bench or `@recipe NAME` for the list.
-- **Salvaging Kit.** Double-click the kit, then single-click the weapon, armour piece, shield or jewel in your pack to salvage it.
-  Double-click the kit again to cancel. The kit is attuned and never wears out or breaks. Salvage returns crafting materials based
+- **Salvaging Kit.** Double-click the kit, then within 20 seconds single-click the weapon, armour piece, shield or jewel in your pack
+  to salvage it; after 20 seconds a click only selects the item. Double-click the kit again to cancel. The kit is attuned and never wears out or breaks. Salvage returns crafting materials based
   on the equipment's material, quality and treasure properties. Worn or held gear, attuned items, quest items and crafting materials
   are protected. Say `@salvage NAME` to preview the yield, then say `@salvage` within 10 seconds to confirm. The command can also
   replace a lost kit.
@@ -423,8 +423,10 @@ Five successes master a recipe and unlock its successors from the installed data
 in part in the game's trade window (`0.5.2`); the pack also supports moving and splitting stacks and dropping items on the ground.
 Crafted items keep their maker and quality through trading and relogging. Quality gives extra weapon damage or armour by
 Kingsland's rule. Failed validation spends nothing; a failed crafting roll consumes half of each required material rounded up
-(at least 1 unit) and makes no item. Double-click the reusable **Salvaging Kit**, then click eligible gear in your pack (or say
-`@salvage NAME`) to recover crafting materials.
+(at least 1 unit) and makes no item. Double-click the reusable **Salvaging Kit**, then click eligible gear in your pack within 20 seconds (or say
+`@salvage NAME`) to recover crafting materials. In the game's own recipe window, drag the material into the ingredient slot and
+press Craft at a vendor's workbench or a forge; the window still shows the 2002 data's amount ("Iron rating 15"), while Kingsland
+spends one unit.
 Successful crafts may improve the output. Since 0.5.3 every crafted weapon, shield and piece of armour also carries one of the
 2002 game's own item properties named by its recipe (armour "of Durability" up to "of Imperviousness", damage "of Flesh-Ripping"
 up to "of Soul-Rending", speed or vigor savings), and graded treasure carries one in its name ("Fine Leather Jerkin of Durability");
