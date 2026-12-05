@@ -10,6 +10,7 @@ internal sealed class TerrainGround
     private readonly DatReader _cells;
     private readonly float[] _heights;
     private readonly uint _mask;
+    private readonly int _subdiv;
     private readonly Dictionary<uint, byte[]> _blocks = new();
     private bool _frozen;
 
@@ -17,8 +18,10 @@ internal sealed class TerrainGround
     {
         _cells = cells;
         var bytes = portal.readFileBytes(new DataId(0x36000000));
-        if (bytes.Length != 1076 || Word(bytes, 0) != 0x36000000 || BitConverter.ToSingle(bytes, 4) != 20 || Word(bytes, 8) != 8 || Word(bytes, 12) != 2)
+        var subdiv = (int)Word(bytes, 12);
+        if (bytes.Length != 1076 || Word(bytes, 0) != 0x36000000 || BitConverter.ToSingle(bytes, 4) != 20 || Word(bytes, 8) != 8 || subdiv is not (2 or 4))
             throw new InvalidDataException("Unsupported installed landscape lattice for NPC gathering places.");
+        _subdiv = subdiv;
         _heights = Enumerable.Range(0, 256).Select(i => BitConverter.ToSingle(bytes, 52 + i * 4)).ToArray();
         if (_heights.Any(h => !float.IsFinite(h) || MathF.Abs(h) > 100000)) throw new InvalidDataException("Invalid terrain heights.");
         var bits = Word(bytes, 28);
@@ -36,7 +39,7 @@ internal sealed class TerrainGround
             if (!_cells.contains(new DataId(block))) return null;
             _blocks[block] = bytes = _cells.readFileBytes(new DataId(block));
         }
-        return Sample(bytes, block, _heights, _mask, x, y);
+        return Sample(bytes, block, _heights, _mask, x, y, _subdiv);
     }
 
     internal void Freeze() => _frozen = true;
@@ -52,19 +55,26 @@ internal sealed class TerrainGround
 
     private static uint Word(byte[] bytes, int at) => BitConverter.ToUInt32(bytes, at);
 
-    internal static float? Sample(byte[] bytes, uint block, float[] heights, uint mask, float px, float py)
+    internal static float? Sample(byte[] bytes, uint block, float[] heights, uint mask, float px, float py, int subdiv = 2)
     {
-        if (bytes.Length != 1468 || Word(bytes, 0) != block || Word(bytes, 12) != 289 || Word(bytes, 305) != 289 || heights.Length != 256 ||
+        var cells = 8 * subdiv;
+        var side = cells + 1;
+        var verts = side * side;
+        var spacing = 20f / subdiv;
+        var recordLength = (16 + verts + 4 + verts * 4 + 3) & ~3;
+        var infoOffset = 16 + verts + 4;
+        if (bytes.Length != recordLength || Word(bytes, 0) != block || Word(bytes, 12) != verts || Word(bytes, 16 + verts) != verts || heights.Length != 256 ||
             !float.IsFinite(px) || !float.IsFinite(py) || px is < 0 or >= 160 || py is < 0 or >= 160) return null;
-        var x = (int)(px / 10); var y = (int)(py / 10);
-        var first = x * 17 + y;
-        int[] indices = [first, first + 17, first + 1, first + 18];
-        if (indices.Any(i => (Word(bytes, 309 + i * 4) & mask) == 0x1E)) return null;
+        var x = Math.Clamp((int)(px / spacing), 0, cells - 1);
+        var y = Math.Clamp((int)(py / spacing), 0, cells - 1);
+        var first = x * side + y;
+        int[] indices = [first, first + side, first + 1, first + side + 1];
+        if (indices.Any(i => (Word(bytes, infoOffset + i * 4) & mask) == 0x1E)) return null;
         var a = heights[bytes[16 + indices[0]]]; var b = heights[bytes[16 + indices[1]]];
         var c = heights[bytes[16 + indices[2]]]; var d = heights[bytes[16 + indices[3]]];
-        var gx = (block >> 24) * 16 + (uint)x; var gy = ((block >> 16) & 255) * 16 + (uint)y;
+        var gx = (block >> 24) * (uint)cells + (uint)x; var gy = ((block >> 16) & 255) * (uint)cells + (uint)y;
         var seed = unchecked((gy * gx * gx * 0x39557FCF - 0x4A6506DB) * gy - gx * 0x6B3C5F11 + 0xAE226CEB);
-        var u = px / 10 - x; var v = py / 10 - y;
+        var u = px / spacing - x; var v = py / spacing - y;
         float height, dx, dy;
         if ((seed & 0x80000000) != 0)
         {
@@ -73,6 +83,6 @@ internal sealed class TerrainGround
         }
         else if (u + v <= 1) { height = a + (b - a) * u + (c - a) * v; dx = b - a; dy = c - a; }
         else { height = d + (c - d) * (1 - u) + (b - d) * (1 - v); dx = d - c; dy = d - b; }
-        return float.IsFinite(height) && dx * dx + dy * dy <= 100 * MathF.Pow(MathF.Tan(55 * MathF.PI / 180), 2) ? height : null;
+        return float.IsFinite(height) && dx * dx + dy * dy <= spacing * spacing * MathF.Pow(MathF.Tan(55 * MathF.PI / 180), 2) ? height : null;
     }
 }

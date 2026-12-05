@@ -21,8 +21,8 @@ internal static class GroundCover
             {
                 var px = x + random.NextDouble() * spacing;
                 var py = y + random.NextDouble() * spacing;
-                var column = (int)Math.Round(px / Terrain.Spacing);
-                var row = (int)Math.Round(py / Terrain.Spacing);
+                var column = Math.Clamp((int)Math.Round(px / ground.Spacing), 0, ground.Cells);
+                var row = Math.Clamp((int)Math.Round(py / ground.Spacing), 0, ground.Cells);
                 if (random.NextDouble() < .22 || !ground.GrassAt(key, column, row, appearance) ||
                     ground.SurfaceHeight(wx + px, wy + py) is not { } z) continue;
                 var lx = wx + px - originX;

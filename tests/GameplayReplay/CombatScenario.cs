@@ -170,9 +170,19 @@ internal static class CombatScenario
         client.Drain();
 
         ulong totalXp = 0; uint gold = 0; var kills = 0; var lootFound = false; var lootTaken = 0;
+        // Gold a drawn drop pays instead of the item (the moccasins, and since 1.0.4 the Wood Dagger): told as "You find N pyreal gold".
+        static uint FoundGold(IEnumerable<byte[]> messages) => (uint)Wire.Chats(messages)
+            .Select(t => Regex.Match(t, @"^You find (\d+) pyreal gold")).Where(m => m.Success).Sum(m => long.Parse(m.Groups[1].Value));
+        uint goldFoundCounted = 0;
         uint lastHealth = 100; uint lastMax = 100; var regenFrom = 0;
         var killedEntities = new HashSet<uint>(); var unseen = new Dictionary<uint, int>();
         var started = DateTime.UtcNow;
+        // Every kill drops treasure (the development aid): the first creature's own drop was often a Wood Dagger, which is pyreal gold since
+        // 1.0.4, so its corpse could be empty and the run went on, wounded, into creatures that killed the level-1 character (build 215's
+        // runs). An empty corpse's window is DeathReplay's check.
+        client.Script(Wire.SayRequest, Wire.Text("@treasure always"));
+        client.WaitFor(() => Wire.Chats(client.Inbox).Any(t => t.Contains("treasure", StringComparison.OrdinalIgnoreCase)), 3);
+        client.Drain();
 
         foreach (var c in candidates)
         {
@@ -325,6 +335,7 @@ internal static class CombatScenario
             else
             {
                 var ch = saved[0];
+                gold += FoundGold(client.Transcript) - goldFoundCounted; // gold found on corpses the kills above did not count
                 Check(ch.GetProperty("Experience").GetUInt64() == totalXp && ch.GetProperty("Gold").GetUInt32() == gold &&
                       ch.GetProperty("Level").GetUInt32() == PlayerProgression.ForExperience(totalXp).Number,
                     $"experience {totalXp}, gold {gold} and level {PlayerProgression.ForExperience(totalXp).Number} were saved");
@@ -525,8 +536,9 @@ internal static class CombatScenario
             var xp = Wire.ExperienceValues(log).Where(v => v.Key == 0x12C).Select(v => v.Value).DefaultIfEmpty(0UL).Last();
             var available = Wire.ExperienceValues(log).Where(v => v.Key == 0x12D).Select(v => v.Value).DefaultIfEmpty(0UL).Last();
             Check(xp == totalXp && available == totalXp, $"total experience is {totalXp}");
+            var foundNow = FoundGold(log); gold += foundNow; goldFoundCounted += foundNow;
             var goldNow = Wire.VitalValues(log).Where(v => v.Key == 0xC1C).Select(v => v.Value).DefaultIfEmpty(0u).Last();
-            Check(goldNow == gold, $"gold is {gold} (level {c.Level} creature)");
+            Check(goldNow == gold, $"gold is {gold} (level {c.Level} creature{(foundNow > 0 ? $", and {foundNow} found on its corpse" : "")})");
 
             if (after.Number > before.Number)
             {
@@ -671,6 +683,10 @@ internal static class CombatScenario
                 Check(modelError is null && ack.PackSlot == expectedSlot && (dataPath is null || SavedBag().SequenceEqual(gamePack)),
                     "the client's corpse/pack lists follow the acknowledgement and match the saved pack order" +
                     (modelError is null ? "" : ": " + modelError));
+                // The corpse's copy goes a few seconds after the take since 1.0.4 (late clicks of a triple-click are answered while it exists).
+                if (!log.Any(p => p.Length >= 12 && BitConverter.ToUInt32(p, 0) == Wire.DestroyObject && BitConverter.ToUInt64(p, 4) == original))
+                { client.WaitFor(() => client.Inbox.Any(p => p.Length >= 12 && BitConverter.ToUInt32(p, 0) == Wire.DestroyObject && BitConverter.ToUInt64(p, 4) == original), 5);
+                  var later = client.Drain(); log.AddRange(later); allTransfers.AddRange(later); }
                 var createAt = log.FindIndex(p => p.Length >= 12 && BitConverter.ToUInt32(p, 0) == Wire.CreateObject && BitConverter.ToUInt64(p, 4) == ack.Granted);
                 var doneAt = log.FindIndex(p => Wire.Calls([p]).Any(call => call.Function == Wire.MoveItemDoneCall));
                 var destroyAt = log.FindIndex(p => p.Length >= 12 && BitConverter.ToUInt32(p, 0) == Wire.DestroyObject && BitConverter.ToUInt64(p, 4) == original);

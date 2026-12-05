@@ -110,6 +110,14 @@ internal sealed partial class GameServer
     /// often that the loot read as moccasins (1 December 2026, your "instead of the main loot item being an initiate moccasins, let it be gold").</summary>
     internal const uint InitiateMoccasins = 0x47001009;
 
+    /// <summary>The game's Wood Dagger: one of the commonest drops of the observed tables, so the loot read as wooden daggers (1.0.4, your
+    /// "change the main drop of the enemies to drop gold instead of wooden daggers mainly, small amounts of it"): pyreal gold instead, as
+    /// the moccasins are.</summary>
+    internal const uint WoodDagger = 0x47000F25;
+
+    /// <summary>The drops paid out as pyreal gold instead of given as the item.</summary>
+    internal static bool GoldInstead(uint entity) => entity is InitiateMoccasins or WoodDagger;
+
     /// <summary>The pyreal gold in place of one drawn pair of Initiate Moccasins: three a level of the creature, at least 5.</summary>
     internal static uint MoccasinGold(uint level) => Math.Max(5, level * 3);
 
@@ -144,8 +152,8 @@ internal sealed partial class GameServer
                 chosen.AddRange(selected.Items.Take(8 - chosen.Count));
             }
         }
-        // Initiate Moccasins are never the loot: each one drawn is pyreal gold instead, paid to the killer.
-        var moccasins = chosen.RemoveAll(template => template.Entity == InitiateMoccasins);
+        // Initiate Moccasins and Wood Daggers are never the loot: each one drawn is pyreal gold instead, paid to the killer.
+        var moccasins = chosen.RemoveAll(template => GoldInstead(template.Entity));
         if (moccasins > 0) { gold = (uint)moccasins * MoccasinGold(actor.Level); owner.Gold += gold; }
         var items = chosen.Select(template => CorpseItem(template, 0)).ToList();
         // A trophy of its own kind for crafting, by chance (TrophyGameplay.cs, 0.4.73).
@@ -256,6 +264,16 @@ internal sealed partial class GameServer
             : Script2002.Chat("This creature has no loot available to you."));
     }
 
+    /// <summary>How long a taken corpse item stays in the game before it is destroyed (its late clicks answered meanwhile).</summary>
+    private const float TakenLootSeconds = 3;
+
+    /// <summary>Destroys the taken corpse items whose few seconds are over.</summary>
+    private void TickTakenLoot(Connection client, float elapsed)
+    {
+        foreach (var (id, at) in client.LootDestroyAt.ToArray())
+            if (elapsed >= at) { client.LootDestroyAt.Remove(id); client.Send(DestroyObject(id)); }
+    }
+
     private bool UseCorpseItem(Connection client, ulong itemId, ulong useTarget)
     {
         if (itemId >> 48 != 0x8191) return false;
@@ -351,7 +369,10 @@ internal sealed partial class GameServer
             // (no MoveData) leaves the item in the window's list until this update, and the destroy went before it until build 206.
             var remaining = reward.Items.Select(left => left.Id).ToArray();
             client.Send(remaining.Length == 0 ? Script2002.ClosedLoot(request.Container) : Script2002.OpenedLoot(request.Container, remaining));
-            if (client.LootItems.Remove(item.Id)) client.Send(DestroyObject(item.Id));
+            // The corpse's copy goes a few seconds later (1.0.4): a third click of a triple-click used it while the take destroyed it, and
+            // the game's script engine crashed answering a use of a gone object (ac2client.exe+0x3F72D, your Reedshark Runt loot, 4 December
+            // 23:03). Until then a late click is answered as any click on a taken item ("no longer available").
+            if (client.LootItems.Remove(item.Id)) client.LootDestroyAt[item.Id] = Elapsed + TakenLootSeconds;
             collected++;
         }
         if (collected > 0)

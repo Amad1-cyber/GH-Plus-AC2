@@ -371,6 +371,7 @@ internal sealed partial class GameServer
     private void Select(Connection client, ulong id)
     {
         client.ClientSelection = id;
+        NoteSalvagePick(client, id); // the piece a Salvaging Kit acts on (SalvageGameplay.cs)
         ChangeTarget(client, id);
         if (client.Playing?.Id == id)
         {
@@ -565,7 +566,11 @@ internal sealed partial class GameServer
         client.Send(Script2002.Chat(lootCount > 0
             ? $"You defeated {actor.Name}, earned {earned} experience{boosted}, and found loot on its corpse."
             : $"You defeated {actor.Name} and earned {earned} experience{boosted}.", 8));
-        if (lootGold > 0) client.Send(Script2002.Chat($"You find {lootGold} pyreal gold on {actor.Name}'s corpse.", 8));
+        if (lootGold > 0)
+        {
+            client.Send(Script2002.Chat($"You find {lootGold} pyreal gold on {actor.Name}'s corpse.", 8));
+            Script2002.SendVitals(client, character); // the purse with it (1.0.4: it showed only the kill's gold until the next update)
+        }
         if (glyph) client.Send(Script2002.Chat($"It hoarded {VaultGlyphs.WithArticle(actor.Glyph!)}: it is on its corpse. (@glyphs says which vault it opens.)", 8));
         if (!ReferenceEquals(client, killer))
             killer.Send(Script2002.Chat($"{character.Name} did the most damage to {actor.Name} and takes the kill and its loot.", 8));
@@ -722,6 +727,7 @@ internal sealed partial class GameServer
                 if (elapsed >= client.ExitAt) FinishExit(client);
                 continue;
             }
+            if (client.LootDestroyAt.Count > 0) TickTakenLoot(client, elapsed); // taken corpse items, a few seconds on (LootGameplay)
             // Inventory initialization and level rewards also replace the repository; restore live UI/recharge metadata.
             TickMusic(client);
             if (client.Playing!.SkillDisplayNeedsRefresh) SendSkills(client);

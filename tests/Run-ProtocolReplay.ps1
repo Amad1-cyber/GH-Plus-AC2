@@ -45,7 +45,10 @@ if ($CandidateDirectory) {
     Get-ChildItem -LiteralPath $serverSource -File | Where-Object {
         $_.Extension -in '.exe', '.dll', '.txt' -or $_.Name -like '*.deps.json' -or $_.Name -like '*.runtimeconfig.json'
     } | Copy-Item -Destination $serverOutput
-    Get-ChildItem -LiteralPath (Join-Path $serverSource 'content') -Filter '*.json' -File | Copy-Item -Destination $scratchContent
+    # Not the host's own World Craft document (content\world-craft.json): it is the live world's edits, not part of the candidate (5 December
+    # 2026: an edit made in World Craft 1 during the run named an object the replays' fixed-date world lacks, and its warning stopped them).
+    Get-ChildItem -LiteralPath (Join-Path $serverSource 'content') -Filter '*.json' -File | Where-Object { $_.Name -ne 'world-craft.json' } |
+        Copy-Item -Destination $scratchContent
     $serverHash = $candidateHashes[(Join-Path $serverSource 'MODAC2.Server.exe')]
     if ((Get-FileHash -LiteralPath (Join-Path $serverOutput 'MODAC2.Server.exe') -Algorithm SHA256).Hash -ne $serverHash) {
         throw 'The isolated replay server does not match the candidate.'

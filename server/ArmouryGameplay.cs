@@ -223,7 +223,7 @@ internal sealed partial class GameServer
         SavedItem? Metal(string name) => name switch
         {
             "Copper" => Material("Copper", "Bronze", "Stone"), "Iron" => Material("Iron"), "Silver" => Material("Silver"),
-            "Steel" => Material("Iron"), "Gold" or "Golden" => Material("Gold", "Pyreal Mote"), _ => null,
+            "Steel" => Material("Iron"), "Gold" or "Golden" => Material("Gold", "Pyreal Mote"), "Dark" => Material("Dark Metal", "Iron"), _ => null,
         };
         var cloth = Material("Cloth", "Fabric", "Silk", "Cotton", "Wood");
         var leather = Material("Leather", "Hide", "Pelt", "Wood");
@@ -240,7 +240,7 @@ internal sealed partial class GameServer
         };
         SavedItem? Of(string material) => material switch
         {
-            "Cloth" or "Cotton" or "Silk" => cloth, "Leather" => leather, _ => Metal(material),
+            "Cloth" or "Cotton" or "Silk" => cloth, "Leather" => leather, _ => Metal(MODAC2.WorldCraft.ArmouryCatalog.BaseMetal(material)), // an alloy of its base metal (1.0.4)
         };
         var added = 0; var skipped = new List<string>();
         foreach (var entry in ArmouryCatalog.All)
@@ -256,7 +256,12 @@ internal sealed partial class GameServer
                 var torso = ArmouryCatalog.All.First(i => i.Set == entry.Set && i.Piece == ArmouryPiece.Torso).Base;
                 // A metal variant of a Heavy Plate or Royal Knight set (1 December 2026): its metal's material (Metal, as the swords and shields)
                 // and, for steel, the hardening, besides the gemstone every set piece takes.
-                if (entry.Material.Length > 0) { parts.Add((Metal(entry.Material), amount)); if (entry.Material == "Steel") parts.Add((hardening, 1)); }
+                // An alloy (1.0.4) of its base metal, and a tempered or dark one hardened as steel is.
+                if (entry.Material.Length > 0)
+                {
+                    parts.Add((Metal(MODAC2.WorldCraft.ArmouryCatalog.BaseMetal(entry.Material)), amount));
+                    if (entry.Material is "Steel" or "Blued Steel" or "Darksteel") parts.Add((hardening, 1));
+                }
                 // Plate (the platemail and the breastplate), hard leather, padded, reinforced (leather and iron), the robe (cloth).
                 else if (torso is 0x47000ED7 or 0x470011B3) parts.Add((iron, amount));
                 else if (torso == 0x47000FD5) parts.Add((leather, amount));

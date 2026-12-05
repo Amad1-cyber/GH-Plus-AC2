@@ -220,11 +220,12 @@ internal sealed partial class GameServer
             item.Instance = 0; // a new world entry starts every item's lifetime stamp afresh
             // Glyphs and quest items are Kingsland's own, drawn as the Runic Talisman since 0.4.40 (the old Test Glyph's class hung
             // the game's loot window): never worn, their literal names shown.
-            if (item.Quest != 0 || item.Entity == VaultGlyphs.LegacyGlyphEntity || VaultGlyphs.IsGlyph(item) || IsDeathSigil(item) || IsManual(item))
+            if (item.Quest != 0 || item.Entity == VaultGlyphs.LegacyGlyphEntity || VaultGlyphs.IsGlyph(item) || IsDeathSigil(item) || IsManual(item) || IsSalvagingKit(item))
             {
                 if (_world.Population.Glyphs.Template is { } jewel) { item.Entity = VaultGlyphs.GlyphEntity; item.Visual = jewel.Visual; item.Icon = jewel.Icon; }
                 item.Mask = 0; item.Authored = true; item.NativeName = null;
                 if (IsManual(item)) { item.Icon = ManualIcon; item.CraftTrait = 0; } // the Beginner's Manual keeps its parchment (ManualGameplay.cs)
+                else if (IsSalvagingKit(item) && _world.Population.Glyphs.Template is { } kitBasis) { item.Icon = KitIcon(kitBasis); item.CraftTrait = 0; } // its tools (SalvageGameplay.cs)
                 // A quest's item is drawn by what it is (1.0.1, your "?" items: a Mandible, Roasted Meat, an Obelisk Rubbing); the glyphs
                 // and the Death Sigil stay the talisman.
                 else if (item.Quest != 0 && !VaultGlyphs.IsGlyph(item) && !IsDeathSigil(item) && NamedIcon(item.Name) is var named and not 0) item.Icon = named;

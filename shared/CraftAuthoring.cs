@@ -14,12 +14,27 @@ public sealed record CraftQuest(uint Id, string Title, string Text, string Giver
     }
 }
 
-/// <summary>One outdoor vertex, shared by every landblock meeting at the same 10-metre grid coordinate.</summary>
+/// <summary>One outdoor vertex, shared by every landblock meeting at the same grid coordinate.</summary>
 public readonly record struct CraftLandVertex(byte? Height, byte? Material)
 {
-    public const int Last = 4096, Limit = 50_000;
+    public const int Last = 4096, Last5m = 8192, Subdiv4Offset = 20_000_000, Limit = 200_000;
+
     public static int Key(int x, int y) => x * (Last + 1) + y;
-    public static (int X, int Y) Coordinates(int key) => (key / (Last + 1), key % (Last + 1));
+    public static int Key(int x, int y, int subdiv) => subdiv == 4 ? Subdiv4Offset + x * (Last5m + 1) + y : Key(x, y);
+
+    public static (int X, int Y) Coordinates(int key) => Coordinates(key, key >= Subdiv4Offset ? 4 : 2);
+
+    public static (int X, int Y) Coordinates(int key, int subdiv)
+    {
+        if (subdiv == 4 && key >= Subdiv4Offset)
+        {
+            var k = key - Subdiv4Offset;
+            return (k / (Last5m + 1), k % (Last5m + 1));
+        }
+        return (key / (Last + 1), key % (Last + 1));
+    }
+
     public static bool IsValid(int key, CraftLandVertex edit) =>
-        key >= 0 && key <= Key(Last, Last) && (edit.Height.HasValue || edit.Material.HasValue);
+        (key >= 0 && key <= Key(Last, Last) || key >= Subdiv4Offset && key <= Key(Last5m, Last5m, 4)) &&
+        (edit.Height.HasValue || edit.Material.HasValue);
 }

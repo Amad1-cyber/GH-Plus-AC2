@@ -54,6 +54,7 @@ internal static class RemasterChecks
         ModelGrade8Checks();
         Grade10Checks();
         FrillDistanceChecks();
+        TerrainChecks();
     }
 
     /// <summary>The grass distance (FrillDistance.cs) on a made-up program with the 2002 client's sections at the same addresses.</summary>
@@ -576,5 +577,113 @@ internal static class RemasterChecks
             Console.WriteLine("PASS grade 2: the client copy becomes large address aware once, other flags kept, checksum recomputed.");
         }
         finally { Directory.Delete(folder, true); }
+    }
+
+    private static void TerrainChecks()
+    {
+        // 1. SurfaceStrata: add 3-tier slope strata (scree & stratified cliff rock) onto monotone surfaces (37 Cragstone, 1 Grass)
+        // and fix broken overlapping [0..1] pitch groups (surface 2), keeping idempotency.
+        (uint Index, (float minP, float maxP, uint matDid)[] Groups)[] specs =
+        [
+            (1, [(0f, 1f, 0x2B000033u)]),
+            (2, [(0f, 1f, 0x2B00003Cu), (0.42f, 0.98f, 0x2B000037u)]),
+            (5, [(0f, 0.57f, 0x2B00004Cu), (0.57f, 1f, 0x2B00004Du)]),
+            (6, [(0f, 0.71f, 0x2B000058u), (0.71f, 1f, 0x2B00006Fu)]),
+            (11, [(0f, 0.50f, 0x2B00005Du), (0.50f, 1f, 0x2B00005Eu)]),
+            (12, [(0f, 0.71f, 0x2B000034u), (0.71f, 1f, 0x2B000035u)]),
+            (14, [(0f, 0.77f, 0x2B00003Au), (0.77f, 1f, 0x2B00003Bu)]),
+            (16, [(0f, 0.77f, 0x2B000044u), (0.77f, 1f, 0x2B000038u)]),
+            (23, [(0f, 0.71f, 0x2B000070u), (0.71f, 1f, 0x2B000071u)]),
+            (32, [(0f, 1f, 0x2B000037u)]),
+            (37, [(0f, 1f, 0x2B000041u)]),
+        ];
+        var baselineBytes = HollowCrown.Pack(w =>
+        {
+            w.Write(0u); w.Write(Meadow.SurfaceDescription);
+            w.Write(0x400003AEu); w.Write(0.012f); w.Write(0x3100002Du);
+            w.Write(0x400003A9u); w.Write(0.001f); w.Write(0f); w.Write(0f);
+            w.Write(specs.Length);
+            foreach (var (index, groups) in specs)
+            {
+                w.Write(0x80000000u | index);
+                w.Write(groups.Length);
+                foreach (var (minP, maxP, matDid) in groups)
+                {
+                    w.Write(minP); w.Write(maxP); w.Write(100f); w.Write(1u); w.Write(0u); w.Write(0x37000001u);
+                    w.Write(1);
+                    w.Write([0xCC, 0xCC, 0xCC, 0xFF, 0xCC, 0xCC, 0xCC, 0xFF]); // far/near vertex colors
+                    for (var f = 0; f < 9; f++) w.Write(f % 3 == 2 ? 1u : 0u); // hue/sat/bright min,max,power
+                    w.Write(1f); w.Write(1f); // vc frequency, vcolorFreqCount
+                    w.Write(1); w.Write(matDid); w.Write(1f); w.Write(20f); w.Write(1f); // baseMaterials
+                    for (var list = 0; list < 6; list++) { w.Write(0); w.Write(0f); } // 4 alphas + detail + bump
+                }
+                w.Write(0u); // emptyRoad
+            }
+            w.Write(0); // roads
+        });
+
+        var upgradedBytes = SurfaceStrata.Upgrade(baselineBytes) ?? throw new InvalidDataException("SurfaceStrata returned null on unupgraded surfaces.");
+        if (SurfaceStrata.Upgrade(upgradedBytes) is not null)
+            throw new InvalidDataException("SurfaceStrata was not idempotent on second pass.");
+        using var verifyReader = new AC2Reader(new MemoryStream(upgradedBytes));
+        var parsed = new CSurfaceDesc(verifyReader);
+        if (verifyReader.BaseStream.Position != upgradedBytes.Length)
+            throw new InvalidDataException("SurfaceStrata emitted trailing or truncated bytes.");
+        var cragstone = parsed.surfaces.Single(s => (s.surfIndex & 0x7Fu) == 37);
+        var fixedTwo = parsed.surfaces.Single(s => (s.surfIndex & 0x7Fu) == 2);
+        if (cragstone.terrainMaterials.Count != 3 || cragstone.terrainMaterials[2].baseMaterials[0].materialDid.id != 0x2B000035u ||
+            fixedTwo.terrainMaterials.Count != 3 || fixedTwo.terrainMaterials[0].maxPitch >= 0.55f)
+            throw new InvalidDataException("SurfaceStrata did not construct clean 3-tier slope strata.");
+
+        // 2. TerrainGeology: 4x4 synthetic world containing a Cragstone-style boxy mound under a building pin, an unpinned sharp mound,
+        // a road, a cave mouth, and a steep mountain. Verify pinning, smoothing, 5 m block seams, and 5468-byte DAT packaging.
+        const int blocks = 4;
+        var side = blocks * 16 + 1;
+        var z10 = new float[side * side];
+        var ci10 = new uint[side * side];
+        var heightTable = Enumerable.Range(0, 256).Select(i => i * 2f).ToArray();
+        for (var ix = 0; ix < side; ix++)
+            for (var iy = 0; iy < side; iy++)
+            {
+                var idx = ix * side + iy;
+                float h = 68f;
+                uint surf = 37u;
+                uint road = iy == 10 ? 1u : 0u;
+                if (ix is >= 22 and <= 26 && iy is >= 22 and <= 26) h = 88f; // Built mound plateau
+                if (ix is >= 38 and <= 40 && iy is >= 22 and <= 24) h = 92f; // Unbuilt sharp prism mound
+                if (ix is >= 46 and <= 60 && iy is >= 46 and <= 60)
+                {
+                    var d = MathF.Sqrt((ix - 53) * (ix - 53) + (iy - 53) * (iy - 53));
+                    h = MathF.Max(68f, 280f - d * 24f);
+                    surf = h >= 210f ? 16u : 12u;
+                }
+                if (ix == 8 && iy == 8) { surf = 30u; h = 74f; } // Cave mouth
+                z10[idx] = h;
+                ci10[idx] = (surf << 2) | (road << 8);
+            }
+
+        var structures = new[] { new MODAC2.WorldCraft.TerrainGeology.StructurePin(240.0, 240.0, 88.0, 14.0, 4.0) };
+        var pin = MODAC2.WorldCraft.TerrainGeology.ClassifyPins(z10, ci10, blocks, blocks, structures);
+        var zSmooth = MODAC2.WorldCraft.TerrainGeology.SmoothMounds(z10, pin, blocks, blocks, out var smoothed, out var maxShift);
+        if (smoothed == 0 || maxShift <= 1.0f || zSmooth[24 * side + 24] != 88f || zSmooth[20 * side + 10] != 68f || zSmooth[8 * side + 8] != 74f)
+            throw new InvalidDataException($"TerrainGeology mound smoothing/pin check failed (smoothed={smoothed}, maxShift={maxShift}).");
+        if (zSmooth[39 * side + 23] >= 91.5f)
+            throw new InvalidDataException("TerrainGeology did not round unpinned sharp prism mound peak.");
+
+        // Check block-border 5 m seam continuity (col 32 of block (1,1) == col 0 of block (2,1)).
+        var edgeHeightsA = new byte[33];
+        var edgeHeightsB = new byte[33];
+        for (var r = 0; r < 33; r++)
+        {
+            edgeHeightsA[r] = MODAC2.WorldCraft.TerrainGeology.Evaluate5m(zSmooth, z10, pin, ci10, heightTable, blocks, blocks, 64, 32 + r).HeightIndex;
+            edgeHeightsB[r] = MODAC2.WorldCraft.TerrainGeology.Evaluate5m(zSmooth, z10, pin, ci10, heightTable, blocks, blocks, 2 * 32, 1 * 32 + r).HeightIndex;
+        }
+        if (!edgeHeightsA.SequenceEqual(edgeHeightsB))
+            throw new InvalidDataException("TerrainGeology produced unequal block-seam heights.");
+        var packed = MODAC2.WorldCraft.TerrainGeology.PackLandBlockData(0x0101FFFFu, 0x0101FFFEu, 0u, new byte[1089], new uint[1089]);
+        if (packed.Length != 5468)
+            throw new InvalidDataException($"Subdiv 4 CLandBlockData packed to {packed.Length} bytes instead of 5468.");
+
+        Console.WriteLine($"PASS terrain geology & strata: SurfaceStrata 3-tier cliff rock + bug fixes, idempotent; {smoothed} vertices rounded (max {maxShift:0.#} m) with buildings/roads/caves pinned, 5 m block seams bit-identical, 5468-byte subdiv 4 pack.");
     }
 }

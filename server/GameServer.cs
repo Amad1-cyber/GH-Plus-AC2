@@ -948,6 +948,7 @@ internal sealed partial class GameServer : IDisposable
             character.ManualGiven = true; client.ManualOnArrival = true; // the kit's Beginner's Manual opens at the arrival (ManualGameplay.cs)
         }
         GiveManualOnce(client, character); // a character made before 0.4.75 gets its manual (ManualGameplay.cs)
+        GiveSalvagingKitOnce(character); // and every character its Salvaging Kit (SalvageGameplay.cs, 1.0.4)
         if (!character.StarterGearGranted && _world!.Population.Weapons.TryGetValue(character.Species, out var weapons))
         {
             foreach (var template in weapons)

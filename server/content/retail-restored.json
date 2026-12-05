@@ -843,7 +843,7 @@
      "item": "Fierce Sandy Armoredillo Scale",
      "itemEntity": "0x4700109E",
      "chance": 0.7,
-     "text": "Slay a Fierce Sandy Armoredillo and loot a Fierce Sandy Armoredillo Scale. They can be found near the Cragstone Excavation. Give the scale to the Cauldron of Tanacha.",
+     "text": "Slay a Fierce Sandy Armoredillo and loot a Fierce Sandy Armoredillo Scale. They roam just south of the Cauldron of Tanacha (29.9N, 20.2E), and near the Cragstone Excavation (32.2N, 7.1W). Give the scale to the Cauldron of Tanacha.",
      "xpPercent": 40,
      "repeatMinutes": 1200,
      "after": "QuestBrothOfTanacha"

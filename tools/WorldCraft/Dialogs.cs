@@ -7,10 +7,12 @@ namespace MODAC2.WorldCraftApp;
 /// <summary>Which world to edit: Kingsland on this PC (the host install) or one of the MOD-AC2Server Tool's worlds, or any folder.</summary>
 internal static class WorldPicker
 {
-    public static CraftWorld? Choose()
+    public static CraftWorld? Choose() => Choose(out _);
+
+    public static CraftWorld? Choose(out bool viewOnly)
     {
         var worlds = CraftWorld.Discover();
-        var window = new Window { Title = $"MOD-AC2 World Craft {AppInfo.Version}", Width = 560, Height = 440, WindowStartupLocation = WindowStartupLocation.CenterScreen };
+        var window = new Window { Title = $"MOD-AC2 World Craft {AppInfo.Version}", Width = 600, Height = 530, WindowStartupLocation = WindowStartupLocation.CenterScreen };
         var dock = new DockPanel { Margin = new Thickness(16) };
         var head = new StackPanel();
         head.Children.Add(new TextBlock { Text = "MOD-AC2 World Craft", FontSize = 22, FontWeight = FontWeights.SemiBold, Foreground = Theme.Silver });
@@ -23,7 +25,15 @@ internal static class WorldPicker
         list.ItemTemplate = null;
         dock.Children.Add(list);
         CraftWorld? chosen = null;
-        void Open() { if (list.SelectedItem is CraftWorld w) { chosen = w; window.DialogResult = true; } }
+        var chosenViewOnly = false;
+        void Open() { if (list.SelectedItem is CraftWorld w) { chosen = w; chosenViewOnly = false; window.DialogResult = true; } }
+        var kingslandCard = KingslandLink.BuildCard(window, preview =>
+        {
+            chosen = preview;
+            chosenViewOnly = true;
+            window.DialogResult = true;
+        }, out var refreshKingsland);
+        head.Children.Add(kingslandCard);
         list.MouseDoubleClick += (_, _) => Open();
         buttons.Children.Add(Theme.Button("New world…", (_, _) =>
         {
@@ -62,13 +72,19 @@ internal static class WorldPicker
             finally { update.IsEnabled = true; }
         };
         buttons.Children.Add(update);
-        window.Loaded += async (_, _) => { if (Updating.Updater.Enabled) await Check(); };
+        window.Loaded += async (_, _) =>
+        {
+            refreshKingsland();
+            if (Updating.Updater.Enabled) await Check();
+        };
         buttons.Children.Add(new Button { Content = "Edit world", IsDefault = true, MinWidth = 100 });
         ((Button)buttons.Children[^1]).Click += (_, _) => Open();
         if (worlds.Count > 0) list.SelectedIndex = 0;
         else head.Children.Add(Theme.Note("Create a world or open its folder to get started."));
         window.Content = dock;
-        return window.ShowDialog() == true ? chosen : null;
+        var accepted = window.ShowDialog() == true;
+        viewOnly = accepted && chosenViewOnly;
+        return accepted ? chosen : null;
     }
 }
 

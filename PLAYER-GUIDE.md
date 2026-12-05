@@ -97,6 +97,7 @@ Type these in the game's chat box:
 | `@trophies` | The creature trophies you carry and the recipes that use them (0.4.73) |
 | `@bounty` | Beside a hunt giver: your enemies' heads for experience (0.4.73) |
 | `@sell parts` | With a vendor's shop open: sell every head, body part and trophy (0.4.73) |
+| `@salvage`, `@salvage NAME` | The selected pack item (or one by name): what it gives back as crafting materials; say it again within 10 seconds to salvage it (1.0.4) |
 | `@cook` | Roast cut-off parts into Roasted Meat (0.4.73) |
 | `@friends`, `@family add NAME` | Your friends and family; `@telepathy NAME MESSAGE` and `@meet NAME` reach those who have you too (0.4.70) |
 | `@friends panel` | Explains where to find account friends: MOD-AC2S Player > Messenger. The 2002 client has no native friends list. (0.5.0) |
@@ -244,6 +245,20 @@ console the same commands are typed as `teleport NAME to PLACE`, `ban NAME becau
 - **Dungeon wardens** (0.4.23): each dungeon's strongest creature is an "Elder" boss, much tougher than the rest; everyone hears
   when one falls, and it is back after ten minutes. `@dungeons NAME` names a dungeon's warden.
 - **Players fight each other only in duels** both agree to (`@duel`); nobody dies in one.
+
+## Salvage, gold and alloys (1.0.4)
+
+- **Salvaging Kit.** Every character carries one in the pack (attuned: it stays with you). Click a weapon, armour piece, shield or
+  jewel in your pack to select it, then double-click the kit: it says what the piece gives back. Double-click the kit again within
+  10 seconds to salvage it into the forge's own materials: the metal, wood or stone it is made of (copper pieces give Stone, gold
+  pieces Pyreal Motes, cloth and leather Wood, as the forge's recipes make them), more for a higher treasure grade or crafted
+  quality, its element's reagent, a Gemstone for a treasure property, and a Relic Mote for an ancient piece. What you wear or hold,
+  attuned items, quest items and materials cannot be salvaged. `@salvage` does the same, and gives back a lost kit.
+- **Gold.** Creatures drop small amounts of pyreal gold where they used to drop wooden daggers (and Initiate Moccasins): the chat
+  says "You find N pyreal gold on ...'s corpse".
+- **Alloys.** The Heavy Plate and Royal Knight sets are also forged in six alloys, each in its own colours: bronze and brass (worked
+  from Stone, as copper is), electrum (Silver), rose gold (Pyreal Motes), blued steel (Iron) and darksteel (Dark Metal). They drop
+  as loot and are made at the forge like the metal sets.
 
 ## NPCs (0.4.19)
 

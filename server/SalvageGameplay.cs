@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace MODAC2.Server;
+
+/// <summary>
+/// Salvage (1.0.4, your "add to the inventory an option of salvage, to salvage armors/weapons to components of craftsmanship of
+/// weapons/armor and other aspects if able"). The 2002 game's pack has no menu of its own to add to, so salvage is an item in it: every
+/// character carries an attuned <see cref="SalvagingKitName"/>. Click a weapon, armour piece, shield or jewel in the pack (selecting it),
+/// then double-click the kit: the kit says what the piece gives back; double-clicking the kit again within
+/// <see cref="SalvageConfirmSeconds"/> s salvages it. <c>@salvage</c> does the same for the selected item, <c>@salvage NAME</c> for one by
+/// name. What comes back is the forge's own materials (the installed 16; <see cref="SalvageYield"/>): the metal, wood or stone the piece is
+/// made of, as the armoury's recipes make such pieces (copper of stone, gold of pyreal motes, cloth and leather of wood), more for its
+/// treasure grade and crafted quality, its element's reagent, a gemstone for a treasure property and a relic mote for an ancient piece.
+/// Never what is worn or held, attuned, a quest's, a material itself, or the kit.
+/// </summary>
+internal sealed partial class GameServer
+{
+    internal const string SalvagingKitName = "Salvaging Kit";
+    private const float SalvageConfirmSeconds = 10;
+    private const string SalvagingKitWords = "Click a weapon, armour piece, shield or jewel in your pack, then double-click this kit: it says what the piece " +
+                                             "gives back as crafting materials; double-click it again to salvage the piece. Or say @salvage.";
+
+    internal static bool IsSalvagingKit(SavedItem item) => item.Authored && item.Name == SalvagingKitName;
+
+    /// <summary>The kit's picture: the game's own pick and wrench (the tools' lent icon, ItemIcons.cs), else the talisman's.</summary>
+    private uint KitIcon(SavedItem basis) => KnownIcon("0x41001B15") is var icon and not 0 ? icon : basis.Icon;
+
+    /// <summary>A Salvaging Kit for this character's pack, attuned, drawn as the manual is (on the Runic Talisman's definition).</summary>
+    private SavedItem? NewSalvagingKit(SavedCharacter character) =>
+        _world?.Population.Glyphs.Template is { } basis
+            ? new SavedItem { Id = NextCharacterItemId(character), Entity = VaultGlyphs.GlyphEntity, Visual = basis.Visual, Name = SalvagingKitName,
+                              Icon = KitIcon(basis), Authored = true, Bonded = true, Quantity = 1,
+                              Text = SalvagingKitWords }
+            : null;
+
+    /// <summary>Every character gets its kit once (at the entry), as the manual; not with the replays' classic start, whose checks count the pack.</summary>
+    private void GiveSalvagingKitOnce(SavedCharacter character)
+    {
+        if (character.SalvageKitGiven || StartingRoll.Classic) return;
+        character.SalvageKitGiven = true;
+        if (character.Items.Any(IsSalvagingKit) || character.Items.Count(i => i.Equipped == 0) >= Backpack.Capacity) return;
+        if (NewSalvagingKit(character) is not { } kit) return;
+        character.Items.Add(kit);
+        Log.Info($"{character.Name} is given a Salvaging Kit.");
+    }
+
+    /// <summary>The item a player last selected in their pack, other than the kit itself (double-clicking the kit selects the kit).</summary>
+    private void NoteSalvagePick(Connection client, ulong id)
+    {
+        if (client.Playing?.Items.FirstOrDefault(i => i.Id == id) is { } picked && !IsSalvagingKit(picked)) client.SalvagePick = id;
+    }
+
+    /// <summary>Why an item cannot be salvaged, or null when it can.</summary>
+    private static string? SalvageRefusal(SavedItem item) =>
+        item.Equipped != 0 ? $"Take off your {item.Name} first: only what is in your pack can be salvaged." :
+        item.Bonded ? $"Your {item.Name} is attuned to you and cannot be salvaged." :
+        item.Quest != 0 || IsManual(item) || IsDeathSigil(item) || IsSalvagingKit(item) || VaultGlyphs.IsGlyph(item) ? $"{item.Name} cannot be salvaged." :
+        item.CraftTrait != 0 ? $"{item.Name} is a crafting material already." :
+        item.Implement == 0 && (item.Mask & 0x7FFu) == 0 && !IsShield(item) ? $"Only weapons, armour, shields and jewels can be salvaged ({item.Name} is none)." :
+        null;
+
+    /// <summary>What an item gives back: the forge's materials and how many of each (empty when none of the installed materials fits).</summary>
+    internal List<(SavedItem Material, uint Amount)> SalvageYield(SavedItem item)
+    {
+        var yield = new List<(SavedItem, uint)>();
+        if (_world is null) return yield;
+        var catalog = _world.Population.Crafting;
+        SavedItem? Material(params string[] names) => names.Select(n => catalog.Materials.Values.FirstOrDefault(m => m.Name.Equals(n, StringComparison.OrdinalIgnoreCase)))
+            .FirstOrDefault(m => m is not null);
+        void Add(SavedItem? material, uint amount)
+        {
+            if (material is null || amount == 0) return;
+            var at = yield.FindIndex(y => y.Item1.Entity == material.Entity && y.Item1.Name == material.Name);
+            if (at >= 0) yield[at] = (yield[at].Item1, yield[at].Item2 + amount); else yield.Add((material, amount));
+        }
+        var name = item.Name;
+        bool Says(params string[] words) => words.Any(w => name.Contains(w, StringComparison.OrdinalIgnoreCase));
+        // What it is made of: the armoury's own material, else its name's, else its kind's (a weapon of metal, a staff or bow of wood).
+        var armoury = ArmouryOf(item);
+        var made = armoury?.Material is { Length: > 0 } metal ? MODAC2.WorldCraft.ArmouryCatalog.BaseMetal(metal)
+            : Says("Gold", "Golden") ? "Gold" : Says("Silver") ? "Silver" : Says("Copper", "Bronze") ? "Copper"
+            : Says("Crystal", "Glass") ? "Crystal" : Says("Obsidian", "Bone", "Skull", "Spine", "Fang", "Horn") ? "Bone"
+            : Says("Dark", "Shadow", "Darkfoe", "Malok") ? "Dark"
+            : Says("Wood", "Wooden", "Staff", "Stave", "Bow", "Wand", "Club", "Drum", "Stump", "Root", "Branch", "Reed", "Lute", "Totem",
+                   "Leather", "Hide", "Cloth", "Cotton", "Silk", "Quilted", "Padded", "Robe", "Tunic", "Jacket", "Gambeson", "Hoodie", "Sash", "Moccasins", "Sandals")
+                ? "Wood"
+            : "Iron";
+        var main = made switch
+        {
+            "Gold" => Material("Pyreal Mote"), "Silver" => Material("Silver"), "Copper" => Material("Stone"), "Crystal" => Material("Crystal"),
+            "Bone" => Material("Obsidian"), "Dark" => Material("Dark Metal", "Iron"), "Wood" or "Cloth" or "Cotton" or "Silk" or "Leather" => Material("Wood"),
+            _ => Material("Iron"),
+        };
+        // How much: a body piece more than a small one, a weapon or shield between; and more for its grade and crafted quality.
+        var slots = item.Mask & 0x7FFu;
+        uint basis = item.Implement != 0 || IsShield(item) ? 2u : (slots & 0x0Au) != 0 ? 3u : (slots & 0x700u) != 0 ? 1u : 2u;
+        Add(main, Math.Min(8u, basis + (uint)Math.Max(0, item.GradeBonus)));
+        // Its finer parts: a high-grade wooden piece gives elariwood too; an element its reagent; a treasure property a gemstone; a jewel silver
+        // and a gemstone; an ancient piece a relic mote.
+        if (made == "Wood" && item.GradeBonus >= 3) Add(Material("Elariwood"), 1);
+        if (armoury is { Element: not MODAC2.WorldCraft.ArmouryElement.None } || Says("Flaming", "Fire", "Frost", "Ice", "Lightning", "Shock", "Acid", "Poison", "Venom"))
+        {
+            var element = armoury?.Element ?? MODAC2.WorldCraft.ArmouryElement.None;
+            Add(element == MODAC2.WorldCraft.ArmouryElement.Fire || Says("Flaming", "Fire") ? Material("Brimstone")
+                : element == MODAC2.WorldCraft.ArmouryElement.Frost || Says("Frost", "Ice") ? Material("Crystal")
+                : element == MODAC2.WorldCraft.ArmouryElement.Lightning || Says("Lightning", "Shock") ? Material("Energy Lattice")
+                : element == MODAC2.WorldCraft.ArmouryElement.Acid || Says("Acid") ? Material("Acid Vial")
+                : Material("Obsidian"), 1);
+        }
+        if (item.Property is not null) Add(Material("Gemstone"), 1);
+        if ((slots & 0x700u) != 0 && item.Implement == 0) { Add(Material("Silver"), 1); Add(Material("Gemstone"), 1); }
+        if (Says("Golden Age", "of the Ancients", "Sun's Blaze", "Relic")) Add(Material("Relic Mote"), 1);
+        return yield;
+    }
+
+    private static string YieldWords(List<(SavedItem Material, uint Amount)> yield) =>
+        string.Join(", ", yield.Select(y => $"{y.Amount} {y.Material.Name}"));
+
+    /// <summary>The kit double-clicked: the selected piece's yield, or (a second time within a few seconds) the salvage itself.</summary>
+    private void UseSalvagingKit(Connection client, SavedCharacter character) => SalvageSelected(client, character, null);
+
+    private void SalvageSelected(Connection client, SavedCharacter character, SavedItem? named)
+    {
+        var item = named ?? character.Items.FirstOrDefault(i => i.Id == client.SalvagePick);
+        if (item is null)
+        { client.Send(Script2002.Chat("Click the weapon, armour piece, shield or jewel to salvage in your pack first, then double-click your Salvaging Kit (or say @salvage NAME).", 8)); return; }
+        if (SalvageRefusal(item) is { } why) { client.Send(Script2002.Chat(why, 8)); return; }
+        var yield = SalvageYield(item);
+        if (yield.Count == 0) { client.Send(Script2002.Chat($"{item.Name} gives back nothing this world's forges use.", 8)); return; }
+        // The first time it says what the piece gives back; the second, within a few seconds, salvages it.
+        if (client.SalvageConfirm != item.Id || Elapsed > client.SalvageConfirmUntil)
+        {
+            client.SalvageConfirm = item.Id; client.SalvageConfirmUntil = Elapsed + SalvageConfirmSeconds;
+            client.Send(Script2002.Chat($"Salvaging {item.Name} gives {YieldWords(yield)}. Double-click your Salvaging Kit again (or say @salvage again) within " +
+                                        $"{SalvageConfirmSeconds:0} seconds to salvage it.", 8));
+            return;
+        }
+        client.SalvageConfirm = 0; client.SalvagePick = 0;
+        var room = Backpack.Capacity - character.Items.Count(i => i.Equipped == 0) + 1; // the piece's own place frees up
+        var newStacks = yield.Count(y => MaterialStack(character.Items, y.Material, y.Amount) is null);
+        if (newStacks > room) { client.Send(Script2002.Chat("Your pack is too full for the materials: make room first.", 8)); return; }
+        character.Items.Remove(item);
+        client.Send(Script2002.ItemRemoved(item.Id));
+        client.Send(DestroyObject(item.Id, item.InstanceFor(character)));
+        var given = new List<string>();
+        foreach (var (material, amount) in yield)
+            if (AddMaterial(client, character, material.CraftTrait, amount) is { } stack) given.Add($"{amount} {material.Name}");
+        _characters.Save();
+        client.Send(Script2002.Initialize(character));
+        client.Send(Script2002.Chat($"You salvage {item.Name} into {string.Join(", ", given)}.", 8));
+        Log.Info($"{character.Name} salvaged {item.Name} into {string.Join(", ", given)}.");
+    }
+
+    /// <summary>@salvage [NAME]: the selected pack item (or one by name): its yield, and the salvage when said again.</summary>
+    private bool HandleSalvageCommand(Connection client, string text)
+    {
+        var command = text.Trim();
+        if (client.Playing is not { } character ||
+            !(command.Equals("@salvage", StringComparison.OrdinalIgnoreCase) || command.StartsWith("@salvage ", StringComparison.OrdinalIgnoreCase))) return false;
+        var word = command.Length > 8 ? command[9..].Trim() : "";
+        SavedItem? named = null;
+        if (word.Length > 0)
+        {
+            named = character.Items.Where(i => i.Equipped == 0 && SalvageRefusal(i) is null)
+                .FirstOrDefault(i => i.Name.Equals(word, StringComparison.OrdinalIgnoreCase)) ??
+                character.Items.Where(i => i.Equipped == 0 && SalvageRefusal(i) is null).FirstOrDefault(i => i.Name.Contains(word, StringComparison.OrdinalIgnoreCase));
+            if (named is null) { client.Send(Script2002.Chat($"No weapon, armour, shield or jewel in your pack can be salvaged by the name '{word}'.", 8)); return true; }
+            client.SalvagePick = named.Id;
+        }
+        if (!character.Items.Any(IsSalvagingKit) && character.Items.Count(i => i.Equipped == 0) < Backpack.Capacity && NewSalvagingKit(character) is { } kit)
+        { character.Items.Add(kit); client.Send(Script2002.Item(character, kit)); client.Send(Script2002.Initialize(character)); }
+        SalvageSelected(client, character, named);
+        return true;
+    }
+}

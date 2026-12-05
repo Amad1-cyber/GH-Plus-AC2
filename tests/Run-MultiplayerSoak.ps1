@@ -29,7 +29,8 @@ New-Item -ItemType Directory -Path $scratchContent | Out-Null
 Get-ChildItem -LiteralPath $ServerDir -File | Where-Object {
     $_.Extension -in '.exe', '.dll', '.txt' -or $_.Name -like '*.deps.json' -or $_.Name -like '*.runtimeconfig.json'
 } | Copy-Item -Destination $scratchServer
-Get-ChildItem -LiteralPath (Join-Path $ServerDir 'content') -Filter '*.json' -File | Copy-Item -Destination $scratchContent
+# Not the host's own World Craft document (content\world-craft.json): the live world's edits are not part of the build soaked (5 December 2026).
+Get-ChildItem -LiteralPath (Join-Path $ServerDir 'content') -Filter '*.json' -File | Where-Object { $_.Name -ne 'world-craft.json' } | Copy-Item -Destination $scratchContent
 $scratchExe = Join-Path $scratchServer 'MODAC2.Server.exe'
 foreach ($program in $candidatePrograms.Keys) {
     if ((Get-FileHash -LiteralPath (Join-Path $scratchServer $program) -Algorithm SHA256).Hash -ne $candidatePrograms[$program]) {

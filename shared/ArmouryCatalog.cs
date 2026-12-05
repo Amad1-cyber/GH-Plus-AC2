@@ -139,6 +139,29 @@ public static class ArmouryCatalog
         ("Gold", 0xE9A81A, 0xC98410, 0xFFD24A, 6),     // yellow-orange metal shine
     ];
 
+    /// <summary>
+    /// The alloys the same sets are forged in too (1.0.4, your "add multiple amounts of armor colorings, based on alloy metalurgy"): each
+    /// alloy's name, the installed forge metal it is worked from (<see cref="BaseMetal"/>: what its recipe takes and its salvage gives back),
+    /// what it is, its colours (body, second, trim) and its armour bonus, between its metals'. Appended after the five metals' variants, so
+    /// every earlier piece keeps its template id.
+    /// </summary>
+    public static readonly (string Name, string Of, string Words, uint Primary, uint Secondary, uint Trim, int Bonus)[] SetAlloys =
+    [
+        ("Bronze", "Copper", "bronze, copper hardened with tin, in its warm brown", 0xCD7F32, 0x8C5A2B, 0xE3A869, 3),
+        ("Brass", "Copper", "brass, copper alloyed with zinc, in its bright yellow", 0xC9A93E, 0x8E7F2E, 0xE6D27A, 3),
+        ("Electrum", "Silver", "electrum, gold and silver alloyed, in its pale gold", 0xD8C88A, 0xB6A66A, 0xF1E6B8, 5),
+        ("Rose Gold", "Gold", "rose gold, gold alloyed with copper, in its pink sheen", 0xC48A86, 0x9A5E5C, 0xE8B9B3, 5),
+        ("Blued Steel", "Iron", "blued steel, tempered in the fire to a deep blue", 0x3E5A7A, 0x2C4058, 0x8FA6BF, 5),
+        ("Darksteel", "Dark", "darksteel, iron alloyed with the dark metal, nearly black", 0x2F3236, 0x1D1F22, 0x6A7078, 6),
+    ];
+
+    /// <summary>The metal an armoury material is worked from: an alloy's base metal (<see cref="SetAlloys"/>), else the material itself.</summary>
+    public static string BaseMetal(string material)
+    {
+        foreach (var alloy in SetAlloys) if (alloy.Name.Equals(material, StringComparison.OrdinalIgnoreCase)) return alloy.Of;
+        return material;
+    }
+
     static ArmouryCatalog()
     {
         var all = new List<ArmouryItem>();
@@ -241,6 +264,17 @@ public static class ArmouryCatalog
                     Armour = Math.Max(6, set.Armour - 6 + metal.Bonus),
                     Words = $"{set.Words} This one is forged wholly of {metal.Name.ToLowerInvariant()}, in the metal's own colour.",
                 }, metal.Name);
+
+        // Then (after the metals, so every earlier piece keeps its template id) the same sets in each alloy (1.0.4).
+        foreach (var set in Sets.Take(HeavySets))
+            foreach (var alloy in SetAlloys)
+                AddSet(set with
+                {
+                    Name = $"{alloy.Name} {set.Name}", Prefix = $"{alloy.Name} {set.Prefix}",
+                    Primary = alloy.Primary, Secondary = alloy.Secondary, Trim = alloy.Trim, Helm = 0, Lower = 0,
+                    Armour = Math.Max(6, set.Armour - 6 + alloy.Bonus),
+                    Words = $"{set.Words} This one is forged wholly of {alloy.Words}.",
+                }, alloy.Name);
 
         // (0.4.92 drew the starter kit's cloth hat here, as a last catalog piece. Taken out again in 0.4.93, your "if the 2002 version had no hats, dont add the
         // feature then": the 2002 game has no hat model for the kit's hat, which is an earring item under that name (StartingKitGameplay), so it is not drawn.)

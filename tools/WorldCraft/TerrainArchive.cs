@@ -15,34 +15,40 @@ internal static class TerrainArchive
         using var source = new DatReader(cellPath);
         using var portal = new DatReader(Path.Combine(game, "portal.dat"));
         var lattice = portal.readFileBytes(new DataId(0x36000000));
+        var subdiv = lattice.Length == 1076 ? (int)BinaryPrimitives.ReadUInt32LittleEndian(lattice.AsSpan(12)) : 0;
         var bits = lattice.Length == 1076 ? BinaryPrimitives.ReadUInt32LittleEndian(lattice.AsSpan(28)) : 0;
-        if (bits is 0 or > 8) throw new InvalidDataException("This archive uses an unsupported terrain material layout.");
+        if (subdiv is not (2 or 4) || bits is 0 or > 8) throw new InvalidDataException("This archive uses an unsupported terrain material layout.");
+        var cells = 8 * subdiv;
+        var side = cells + 1;
+        var verts = side * side;
+        var expectedLength = (16 + verts + 4 + verts * 4 + 3) & ~3;
+        var infoOffset = 16 + verts + 4;
         var mask = (1u << (int)bits) - 1;
         var blocks = new Dictionary<DataId, byte[]>();
         foreach (var (key, edit) in edits)
         {
-            var (x, y) = CraftLandVertex.Coordinates(key);
+            var (x, y) = CraftLandVertex.Coordinates(key, subdiv);
             var written = false;
-            for (var bx = Math.Max(0, (x - 1) / 16); bx <= Math.Min(255, x / 16); bx++)
-                for (var by = Math.Max(0, (y - 1) / 16); by <= Math.Min(255, y / 16); by++)
+            for (var bx = Math.Max(0, (x - 1) / cells); bx <= Math.Min(255, x / cells); bx++)
+                for (var by = Math.Max(0, (y - 1) / cells); by <= Math.Min(255, y / cells); by++)
                 {
                     var id = new DataId((uint)(bx << 24 | by << 16 | 0xFFFF));
                     if (!source.contains(id)) continue;
                     if (!blocks.TryGetValue(id, out var record))
                     {
                         record = source.readFileBytes(id);
-                        if (record.Length != 1468 || BinaryPrimitives.ReadUInt32LittleEndian(record) != id.id ||
-                            BinaryPrimitives.ReadUInt32LittleEndian(record.AsSpan(12)) != 289 ||
-                            BinaryPrimitives.ReadUInt32LittleEndian(record.AsSpan(305)) != 289)
+                        if (record.Length != expectedLength || BinaryPrimitives.ReadUInt32LittleEndian(record) != id.id ||
+                            BinaryPrimitives.ReadUInt32LittleEndian(record.AsSpan(12)) != verts ||
+                            BinaryPrimitives.ReadUInt32LittleEndian(record.AsSpan(16 + verts)) != verts)
                             throw new InvalidDataException($"Landblock {id.id >> 16:X4} uses an unsupported terrain record.");
                         blocks.Add(id, record);
                     }
-                    var index = (x - 16 * bx) * 17 + y - 16 * by;
+                    var index = (x - cells * bx) * side + y - cells * by;
                     if (edit.Height is { } height) record[16 + index] = height;
                     if (edit.Material is { } type)
                     {
                         if (type > mask) throw new InvalidDataException($"Material {type} is outside the archive's terrain table.");
-                        var field = record.AsSpan(309 + index * 4, 4);
+                        var field = record.AsSpan(infoOffset + index * 4, 4);
                         BinaryPrimitives.WriteUInt32LittleEndian(field, (BinaryPrimitives.ReadUInt32LittleEndian(field) & ~mask) | type);
                     }
                     written = true;

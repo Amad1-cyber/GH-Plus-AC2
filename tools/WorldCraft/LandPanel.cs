@@ -9,7 +9,6 @@ namespace MODAC2.WorldCraftApp;
 internal sealed partial class MainWindow
 {
     private enum LandBrush { Raise, Lower, Level, Smooth, Paint, Restore }
-    private enum LandForm { Flat, Hills, Valley }
     private sealed record LandMaterial(byte Type, uint Texture, ImageSource Picture)
     {
         public override string ToString() => $"Terrain {Type} · {Texture:X8}";
@@ -37,19 +36,29 @@ internal sealed partial class MainWindow
         apply.IsEnabled = !_readOnly;
         panel.Children.Add(apply);
         panel.Children.Add(Theme.Heading("Generate terrain"));
-        var form = new ComboBox { ItemsSource = Enum.GetValues<LandForm>(), SelectedIndex = 0 };
+        var form = new ComboBox
+        {
+            ItemsSource = Enum.GetValues<CraftLandForm>().Select(f => new Choice<CraftLandForm>(LandFormations.DisplayName(f), f)).ToArray(),
+            SelectedIndex = 0
+        };
         var width = AuthorField("2", 1);
         var depth = AuthorField("2", 1);
         var elevation = AuthorField("126", 8);
         var relief = AuthorField("45", 6);
+        var azimuth = AuthorField("25", 4);
+        var paintBySlope = new CheckBox { Content = "Auto-paint strata by slope & formation", IsChecked = true, Margin = new Thickness(0, 6, 0, 4) };
         panel.Children.Add(Row("Landform", form));
         panel.Children.Add(Row("Width (blocks)", width));
         panel.Children.Add(Row("Depth (blocks)", depth));
         panel.Children.Add(Row("Base height (m)", elevation));
         panel.Children.Add(Row("Relief (m)", relief));
-        var generate = Theme.Button("Generate terrain", (_, _) => Safely(() => GenerateLand((LandForm)form.SelectedItem,
+        panel.Children.Add(Row("Azimuth (°)", azimuth));
+        panel.Children.Add(paintBySlope);
+        var generate = Theme.Button("Generate terrain", (_, _) => Safely(() => GenerateLand(
+            ((Choice<CraftLandForm>)form.SelectedItem).Value,
             (int)LandNumber(width.Text, 1, 8, "Width"), (int)LandNumber(depth.Text, 1, 8, "Depth"),
-            LandNumber(elevation.Text, -1000, 10000, "Base height"), LandNumber(relief.Text, 0, 1000, "Relief"))));
+            LandNumber(elevation.Text, -1000, 10000, "Base height"), LandNumber(relief.Text, 0, 1000, "Relief"),
+            LandNumber(azimuth.Text, 0, 360, "Azimuth"), paintBySlope.IsChecked == true)));
         generate.IsEnabled = !_readOnly;
         panel.Children.Add(generate);
         panel.Children.Add(Theme.Heading("Terrain archive"));
@@ -93,14 +102,14 @@ internal sealed partial class MainWindow
         if (brush == LandBrush.Paint && material is null) throw new InvalidDataException("Choose an installed terrain texture.");
         var edits = new Dictionary<int, CraftLandVertex>(_document.Land ?? []);
         var level = terrain.SurfaceHeight(x, y) ?? _scene.LastGround!.Value.Z;
-        for (var vx = Math.Max(0, (int)Math.Ceiling((x - radius) / Terrain.Spacing)); vx <= Math.Min(CraftLandVertex.Last, (x + radius) / Terrain.Spacing); vx++)
-            for (var vy = Math.Max(0, (int)Math.Ceiling((y - radius) / Terrain.Spacing)); vy <= Math.Min(CraftLandVertex.Last, (y + radius) / Terrain.Spacing); vy++)
+        for (var vx = Math.Max(0, (int)Math.Ceiling((x - radius) / terrain.Spacing)); vx <= Math.Min(terrain.LastVertex, (x + radius) / terrain.Spacing); vx++)
+            for (var vy = Math.Max(0, (int)Math.Ceiling((y - radius) / terrain.Spacing)); vy <= Math.Min(terrain.LastVertex, (y + radius) / terrain.Spacing); vy++)
             {
-                var dx = vx * Terrain.Spacing - x;
-                var dy = vy * Terrain.Spacing - y;
+                var dx = vx * terrain.Spacing - x;
+                var dy = vy * terrain.Spacing - y;
                 var distance = Math.Sqrt(dx * dx + dy * dy);
-                if (distance > radius || !EditableVertex(vx, vy) || terrain.HeightAtVertex(vx, vy) is not { } height) continue;
-                var key = CraftLandVertex.Key(vx, vy);
+                if (distance > radius || !EditableVertex(vx, vy, terrain) || terrain.HeightAtVertex(vx, vy) is not { } height) continue;
+                var key = CraftLandVertex.Key(vx, vy, terrain.Subdiv);
                 var previous = edits.GetValueOrDefault(key);
                 if (brush == LandBrush.Restore) { edits.Remove(key); continue; }
                 if (brush == LandBrush.Paint) { edits[key] = previous with { Material = material }; continue; }
@@ -110,28 +119,45 @@ internal sealed partial class MainWindow
                     LandBrush.Raise => height + metres * weight,
                     LandBrush.Lower => height - metres * weight,
                     LandBrush.Level => level,
-                    _ => (height * 2 + (terrain.HeightAtVertex(vx - 1, vy) ?? height) + (terrain.HeightAtVertex(vx + 1, vy) ?? height) +
-                        (terrain.HeightAtVertex(vx, vy - 1) ?? height) + (terrain.HeightAtVertex(vx, vy + 1) ?? height)) / 6
+                    _ => SmoothGaussian(terrain, vx, vy, height, weight)
                 };
                 edits[key] = previous with { Height = terrain.ClosestHeight(wanted) };
             }
         CommitLand(edits, $"{brush} brush applied.");
     }
 
-    private bool EditableVertex(int x, int y) => _document.Editor.Extent is not { } area ||
-        x >= area.MinX * 16 && x <= (area.MinX + area.Width) * 16 && y >= area.MinY * 16 && y <= (area.MinY + area.Height) * 16;
+    private static double SmoothGaussian(Terrain terrain, int vx, int vy, double centerHeight, double weight)
+    {
+        double sum = 0, norm = 0;
+        for (var ox = -2; ox <= 2; ox++)
+            for (var oy = -2; oy <= 2; oy++)
+            {
+                if (terrain.HeightAtVertex(vx + ox, vy + oy) is not { } sample) continue;
+                var w = (ox * ox + oy * oy) switch { 0 => 4.0, 1 => 3.0, 2 => 2.0, 4 => 1.0, 5 => 1.0, _ => 0.5 };
+                sum += sample * w;
+                norm += w;
+            }
+        var target = norm > 0 ? sum / norm : centerHeight;
+        return centerHeight * (1 - weight) + target * weight;
+    }
 
-    private void GenerateLand(LandForm form, int width, int depth, double elevation, double relief)
+    private bool EditableVertex(int x, int y, Terrain terrain) => _document.Editor.Extent is not { } area ||
+        x >= area.MinX * terrain.Cells && x <= (area.MinX + area.Width) * terrain.Cells && y >= area.MinY * terrain.Cells && y <= (area.MinY + area.Height) * terrain.Cells;
+
+    private void GenerateLand(CraftLandForm form, int width, int depth, double elevation, double relief, double azimuthDegrees, bool paintBySlope)
     {
         var (terrain, x, y) = LandFocus();
-        var startX = Math.Clamp((int)(x / Terrain.Block) - width / 2, 0, 256 - width) * 16;
-        var startY = Math.Clamp((int)(y / Terrain.Block) - depth / 2, 0, 256 - depth) * 16;
-        var endX = startX + width * 16;
-        var endY = startY + depth * 16;
-        if (!EditableVertex(startX, startY) || !EditableVertex(endX, endY))
+        var startX = Math.Clamp((int)(x / Terrain.Block) - width / 2, 0, 256 - width) * terrain.Cells;
+        var startY = Math.Clamp((int)(y / Terrain.Block) - depth / 2, 0, 256 - depth) * terrain.Cells;
+        var endX = startX + width * terrain.Cells;
+        var endY = startY + depth * terrain.Cells;
+        if (!EditableVertex(startX, startY, terrain) || !EditableVertex(endX, endY, terrain))
             throw new InvalidDataException("The generated area must fit inside the project. Choose fewer blocks or click nearer its centre.");
         var edits = new Dictionary<int, CraftLandVertex>(_document.Land ?? []);
-        var material = (_landMaterial.SelectedItem as LandMaterial)?.Type;
+        var manualMaterial = (_landMaterial.SelectedItem as LandMaterial)?.Type;
+        var landscape = _scene.Models?.Landscape;
+        var azimuthRad = azimuthDegrees * Math.PI / 180.0;
+        var seed = unchecked(startX * 73856093 ^ startY * 19349663 ^ (int)form * 83492791);
         for (var vx = startX + 1; vx < endX; vx++)
             for (var vy = startY + 1; vy < endY; vy++)
             {
@@ -139,19 +165,18 @@ internal sealed partial class MainWindow
                 var u = (double)(vx - startX) / (endX - startX);
                 var v = (double)(vy - startY) / (endY - startY);
                 var edge = Math.Min(Math.Min(vx - startX, endX - vx), Math.Min(vy - startY, endY - vy));
-                var blend = Math.Min(edge / 4d, 1);
-                var profile = form switch
-                {
-                    LandForm.Hills => .45 + .3 * Math.Sin(Math.Tau * u) * Math.Cos(Math.Tau * v) + .18 * Math.Sin(2 * Math.Tau * (u + v)),
-                    LandForm.Valley => Math.Pow(Math.Abs(u * 2 - 1), 1.5),
-                    _ => 0
-                };
-                var key = CraftLandVertex.Key(vx, vy);
+                var t = Math.Min(edge / (2.0 * terrain.Subdiv), 1.0);
+                var blend = t * t * (3 - 2 * t);
+                var (profile, zone) = LandFormations.Sample(form, u, v, azimuthRad, seed);
+                var key = CraftLandVertex.Key(vx, vy, terrain.Subdiv);
                 var previous = edits.GetValueOrDefault(key);
                 var index = terrain.ClosestHeight(height * (1 - blend) + (elevation + relief * profile) * blend);
-                edits[key] = new CraftLandVertex(index, blend == 1 ? material ?? previous.Material : previous.Material);
+                var painted = paintBySlope && blend > 0.35
+                    ? landscape?.SuggestMaterial(zone) ?? manualMaterial ?? previous.Material
+                    : (blend == 1 ? manualMaterial ?? previous.Material : previous.Material);
+                edits[key] = new CraftLandVertex(index, painted);
             }
-        CommitLand(edits, $"Generated {form.ToString().ToLowerInvariant()} across {width} × {depth} landblocks.");
+        CommitLand(edits, $"Generated {LandFormations.DisplayName(form)} across {width} × {depth} landblocks.");
     }
 
     private void CommitLand(Dictionary<int, CraftLandVertex> edits, string message)

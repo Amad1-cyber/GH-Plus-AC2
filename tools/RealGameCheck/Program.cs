@@ -2827,6 +2827,41 @@ if (only.Contains("move-after") && Alive())
     else notes.Add("@die did not end Checker");
     Report("move-after", Alive() ? "LOOK" : "FAIL", string.Join("; ", notes) + CrashNote(), [.. lockShots]);
 }
+// ---- a triple-click on a corpse's loot (1.0.4, your "it froze after a Reedshark Runt loot triple click": ac2client.exe+0x3F72D at 23:03 on
+// build 213; not in the default tour: --only loot-triple, needs --foreground-input): a creature felled with treasure, its window opened and
+// pictured; with --loot-slot X,Y its first item clicked three times fast, and the game watched for 6 s ----------------------------------
+if (only.Contains("loot-triple") && Alive())
+{
+    var pictures = new List<string?>(); var notes = new List<string>();
+    var foe = KillForLoot("loot-triple");
+    if (foe.Length == 0) notes.Add("no creature felled");
+    else
+    {
+        OpenCorpseWindow(foe); Thread.Sleep(2500);
+        pictures.Add(Shot("loot-triple-window"));
+        if (Option("--loot-slot", "") is { Length: > 0 } slotText && slotText.Split(',') is { Length: 2 } xy && foregroundInput)
+        {
+            int x = int.Parse(xy[0]), y = int.Parse(xy[1]);
+            var hwnd = Window(); var atScreen = new Native.Point { X = x, Y = y };
+            if (hwnd != IntPtr.Zero && FocusCheckWindow(hwnd) && Native.ClientToScreen(hwnd, ref atScreen))
+            {
+                var cursorBack = Native.GetCursorPos(out var cursorWas);
+                Native.SetCursorPos(atScreen.X, atScreen.Y); Thread.Sleep(150);
+                var clicks = Mark();
+                for (var click = 0; click < 3; click++) { Native.mouse_event(2, 0, 0, 0, IntPtr.Zero); Thread.Sleep(35); Native.mouse_event(4, 0, 0, 0, IntPtr.Zero); Thread.Sleep(60); }
+                if (cursorBack) Native.SetCursorPos(cursorWas.X, cursorWas.Y);
+                Say($"(triple-clicked the test game at {x}, {y})");
+                for (var watch = 0; watch < 6 && Alive(); watch++) Thread.Sleep(1000);
+                pictures.Add(Shot("loot-triple-after"));
+                notes.Add($"{foe}: triple-clicked its first item; {(Seen(l => l.Contains("Loot collected") || l.Contains("loot items"), clicks) is null ? "nothing taken" : "taken")}; " +
+                          $"the game {(Alive() && Responsive() ? "kept running and answers" : "stopped or does not answer")}");
+            }
+            else notes.Add("the game window could not be brought forward");
+        }
+        else notes.Add($"{foe}: its window pictured (give --loot-slot X,Y and --foreground-input to triple-click its first item)");
+    }
+    Report("loot-triple", Alive() ? "LOOK" : "FAIL", string.Join("; ", notes) + CrashNote(), [.. pictures]);
+}
 // ---- unequipping and equipping weapons by double-clicks, again and again (1.0.1, your "sometimes unequipping a weapon it then disappears out
 // of the inventory"; not in the default tour: --only unequip-loop, needs --foreground-input): two more weapons in the pack, the Inventory open,
 // the held weapon double-clicked on the paperdoll (unequip) and a weapon in the pack double-clicked (equip), each pictured ----------------

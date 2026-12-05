@@ -36,7 +36,7 @@ internal static class Grade7
     public const int Built = 0, AlreadyThere = 10, Failed = 20;
     /// <summary>The launcher's markers (src\MainForm.cs EnsureTitlePageAsync / EnsureArmorEthicsAsync): written the same way, so it does not run the steps again. A test keeps the number equal to the launcher's.</summary>
     public const string TitlePageMarker = "kingsland-title-page.json", ArmorEthicsMarker = "kingsland-armor-ethics.json";
-    public const int ArmorEthicsVersion = 11; // Grade 10 landscape and Options label.
+    public const int ArmorEthicsVersion = 12; // Grade 10 terrain 5 m geology, mound rounding, and cliff rock strata.
     private const string LayerManifest = "graphics-layer.json";
     private const long MaxPackBytes = 64L * 1024 * 1024, MaxExternalBytes = 4L * 1024 * 1024, MaxUnpackedBytes = 128L * 1024 * 1024;
     private const int MaxExternalFiles = 40;

@@ -13,8 +13,13 @@ namespace MODAC2.WorldCraftApp;
 /// </summary>
 internal sealed class Terrain
 {
-    public const int Side = 17, Vertices = Side * Side;
-    public const double Block = 160, Spacing = 10;
+    public const double Block = 160;
+    public int Subdiv { get; }
+    public int Cells { get; }
+    public int Side { get; }
+    public int Vertices { get; }
+    public double Spacing { get; }
+    public int LastVertex => 256 * Cells;
     private const byte CaveMouth = 0x1E;
     private static readonly (float At, Color C)[] HeightColours = [(0f, Color.FromRgb(52, 96, 50)), (0.3f, Color.FromRgb(110, 124, 62)),
         (0.55f, Color.FromRgb(128, 104, 72)), (0.8f, Color.FromRgb(156, 152, 146)), (1f, Color.FromRgb(236, 236, 240))];
@@ -28,8 +33,13 @@ internal sealed class Terrain
     public IEnumerable<ushort> Keys => _relief.Keys.Concat(_uniform.Keys);
     public float SeaLevel => float.IsFinite(_sea) ? _sea : _low;
 
-    private Terrain(float[] table, BinaryReader r, uint count)
+    private Terrain(int subdiv, float[] table, BinaryReader r, uint count)
     {
+        Subdiv = subdiv;
+        Cells = 8 * subdiv;
+        Side = Cells + 1;
+        Vertices = Side * Side;
+        Spacing = Block / Cells;
         _table = table;
         for (var n = 0; n < count; n++)
         {
@@ -51,11 +61,16 @@ internal sealed class Terrain
         {
             if (!File.Exists(path)) return null;
             using var r = new BinaryReader(File.OpenRead(path));
-            if (!r.ReadBytes(4).AsSpan().SequenceEqual("WCT2"u8)) return null;
+            var magic = r.ReadBytes(4);
+            int subdiv;
+            if (magic.AsSpan().SequenceEqual("WCT2"u8)) subdiv = 2;
+            else if (magic.AsSpan().SequenceEqual("WCT3"u8)) subdiv = r.ReadByte();
+            else return null;
+            if (subdiv is not (2 or 4)) return null;
             var table = new float[256];
             for (var i = 0; i < 256; i++) table[i] = r.ReadSingle();
             var count = r.ReadUInt32();
-            return count > 65536 ? null : new Terrain(table, r, count);
+            return count > 65536 ? null : new Terrain(subdiv, table, r, count);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or EndOfStreamException) { return null; }
     }
@@ -76,16 +91,16 @@ internal sealed class Terrain
             _uniform.TryGetValue(key, out var flat) ? flat.Type : (byte)0);
 
     private CraftLandVertex EditAt(ushort key, int column, int row) =>
-        Edits?.GetValueOrDefault(CraftLandVertex.Key((key >> 8) * 16 + column, (key & 255) * 16 + row)) ?? default;
+        Edits?.GetValueOrDefault(CraftLandVertex.Key((key >> 8) * Cells + column, (key & 255) * Cells + row, Subdiv)) ?? default;
 
     public float? HeightAtVertex(int x, int y)
     {
-        if (x is < 0 or > CraftLandVertex.Last || y is < 0 or > CraftLandVertex.Last) return null;
-        var bx = Math.Min(255, x / 16);
-        var by = Math.Min(255, y / 16);
-        for (var ix = bx; ix >= Math.Max(0, (x - 1) / 16); ix--)
-            for (var iy = by; iy >= Math.Max(0, (y - 1) / 16); iy--)
-                if (Vertex((ushort)(ix << 8 | iy), x - ix * 16, y - iy * 16) is { } height) return height;
+        if (x < 0 || x > LastVertex || y < 0 || y > LastVertex) return null;
+        var bx = Math.Min(255, x / Cells);
+        var by = Math.Min(255, y / Cells);
+        for (var ix = bx; ix >= Math.Max(0, (x - 1) / Cells); ix--)
+            for (var iy = by; iy >= Math.Max(0, (y - 1) / Cells); iy--)
+                if (Vertex((ushort)(ix << 8 | iy), x - ix * Cells, y - iy * Cells) is { } height) return height;
         return null;
     }
 
@@ -212,7 +227,7 @@ internal sealed class Terrain
         return (int)(low * (1 - v) + high * v + .5);
     }
 
-    private static byte[] Bake(int size, double worldX, double worldY, TerrainAppearance.Tile?[] tiles, uint[] colours)
+    private byte[] Bake(int size, double worldX, double worldY, TerrainAppearance.Tile?[] tiles, uint[] colours)
     {
         var pixels = new byte[size * size * 4];
         uint Colour(int index, double x, double y) => tiles[index]?.Sample(x, y) ?? colours[index];

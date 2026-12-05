@@ -3,6 +3,18 @@
 Every release's note, newest first: the notes the Player shows in its What's new window.
 They name Mod-AC2's own world, Kingsland at www.mod-ac2.net; GH+ AC2 has the same server, tools and Player.
 
+## Version 1.0.4, build 215 (published 2026-12-04)
+
+**Salvage, gold and alloys**
+
+Version 1.0.4. Clicking an item three times quickly in a corpse's loot window no longer crashes the game: a taken item stays a moment longer for late clicks. Every character carries a Salvaging Kit: click a weapon, armour piece, shield or jewel in your pack, then double-click the kit to see what it gives back, and again to salvage it into crafting materials (or say @salvage). Creatures drop small amounts of pyreal gold instead of wooden daggers. The Heavy Plate and Royal Knight sets are also forged in six alloys, each in its own colours and with its forge recipe: bronze, brass, electrum, rose gold, blued steel and darksteel. The Broth quest names both places where Fierce Sandy Armoredillos roam.
+
+## Version 1.0.3, build 213 (published 2026-12-04)
+
+**Landscapes & World Craft**
+
+Remastery terrain is upgraded to a 5 m grid (33x33 per landblock) with smoothed hills and rounded mounds, geological slope contours, and three-tier scree and cliff rock strata on steep slopes while keeping building foundations, roads, caves, and shorelines fixed. World Craft 1 adds all 26 geological hill and mountain formations with azimuth and slope strata painting, smoother brushing, 5 m terrain archive support, and a live Kingsland link and read-only land preview.
+
 ## Version 1.0.3, build 212 (published 2026-12-04)
 
 **Wardens**

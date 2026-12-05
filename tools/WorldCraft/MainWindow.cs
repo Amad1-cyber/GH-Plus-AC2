@@ -117,12 +117,14 @@ internal sealed partial class MainWindow : Window
         DockPanel.SetDock(bar, Dock.Top); root.Children.Add(bar);
         void Add(UIElement e) => bar.Children.Add(e);
         Add(Theme.Button("New world…", (_, _) => Safely(CreateWorld)));
-        Add(Theme.Button("Save", (_, _) => Safely(Save), "Ctrl+S: write the world; its server applies it within 2 seconds"));
-        var live = new Button { Content = "Update world", Background = Theme.Royal, ToolTip = "Ctrl+U: save, and put your changes live in the running world (it confirms)" };
-        live.Click += async (_, _) => { live.IsEnabled = false; try { await UpdateWorld(); } finally { live.IsEnabled = true; } };
+        var save = Theme.Button("Save", (_, _) => Safely(Save), "Ctrl+S: write the world; its server applies it within 2 seconds");
+        save.IsEnabled = !_readOnly;
+        Add(save);
+        var live = new Button { Content = "Update world", Background = Theme.Royal, ToolTip = "Ctrl+U: save, and put your changes live in the running world (it confirms)", IsEnabled = !_readOnly };
+        live.Click += async (_, _) => { live.IsEnabled = false; try { await UpdateWorld(); } finally { live.IsEnabled = !_readOnly; } };
         Add(live);
-        var send = new Button { Content = "Send to world…", ToolTip = "Put this world's placement edits and species starts into another world (Kingsland or a Server Tool world); it asks for that world's password" };
-        send.Click += async (_, _) => { send.IsEnabled = false; try { await SendToWorld(); } finally { send.IsEnabled = true; } };
+        var send = new Button { Content = "Send to world…", ToolTip = "Put this world's placement edits and species starts into another world (Kingsland or a Server Tool world); it asks for that world's password", IsEnabled = !_readOnly };
+        send.Click += async (_, _) => { send.IsEnabled = false; try { await SendToWorld(); } finally { send.IsEnabled = !_readOnly; } };
         Add(send);
         Add(Theme.Button("Undo", (_, _) => Undo(), "Ctrl+Z")); Add(Theme.Button("Redo", (_, _) => Redo(), "Ctrl+Y"));
         Add(new Separator());
@@ -164,6 +166,7 @@ internal sealed partial class MainWindow : Window
         Add(Theme.Button("Reset", (_, _) => Safely(ResetSelected), "Back to the world's own placement"));
         Add(new Separator());
         Add(Theme.Button("Re-read world", (_, _) => Safely(Reread), "Read this world's land and placements again from its game data (a server engine of build 161 or later)"));
+        Add(KingslandLink.ToolbarButton());
         // World Craft 1's update (a copy downloaded from the site): shown only when a newer one is published.
         // World Craft 1's updates (a copy downloaded from the site): Check for updates any time; Update to ... when a newer one is published.
         var update = new Button { Content = "Check for updates", Visibility = Updating.Updater.Enabled ? Visibility.Visible : Visibility.Collapsed };

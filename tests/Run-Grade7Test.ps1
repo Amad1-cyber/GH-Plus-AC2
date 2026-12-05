@@ -265,9 +265,9 @@ try {
     Check ((Test-Path (Join-Path $out 'ReShade.ini')) -and (Test-Path (Join-Path $out 'ReShadePreset.ini')) -and (Test-Path (Join-Path $out 'graphics-layer-licenses\d3d8to9-LICENSE.txt')) -and (Test-Path (Join-Path $out 'reshade-shaders\Shaders\UIMask.fx'))) 'the settings, the licences (they travel with the DLLs) and the fetched shaders are in the copy'
     $armorMarker = if (Test-Path (Join-Path $out 'kingsland-armor-ethics.json')) { Get-Content (Join-Path $out 'kingsland-armor-ethics.json') -Raw | ConvertFrom-Json } else { $null }
     $portal = Get-Item (Join-Path $out 'portal.dat')
-    Check ((Test-Path (Join-Path $out 'kingsland-title-page.json')) -and $null -ne $armorMarker -and $armorMarker.version -eq 11 -and $armorMarker.portal -eq "$($portal.Length):$($portal.LastWriteTimeUtc.Ticks)") 'the launcher''s two markers are written the way the launcher writes them, so it does not run the steps again'
+    Check ((Test-Path (Join-Path $out 'kingsland-title-page.json')) -and $null -ne $armorMarker -and $armorMarker.version -eq 12 -and $armorMarker.portal -eq "$($portal.Length):$($portal.LastWriteTimeUtc.Ticks)") 'the launcher''s two markers are written the way the launcher writes them, so it does not run the steps again'
     $mainForm = Get-Content (Join-Path $project 'src\MainForm.cs') -Raw
-    Check ($mainForm -match 'private const int ArmorEthicsVersion = (\d+);' -and [int]$Matches[1] -eq 11 -and $mainForm -match 'kingsland-armor-ethics\.json' -and $mainForm -match 'kingsland-title-page\.json') 'the marker version the Player writes is the launcher''s (src\MainForm.cs ArmorEthicsVersion)'
+    Check ($mainForm -match 'private const int ArmorEthicsVersion = (\d+);' -and [int]$Matches[1] -eq 12 -and $mainForm -match 'kingsland-armor-ethics\.json' -and $mainForm -match 'kingsland-title-page\.json') 'the marker version the Player writes is the launcher''s (src\MainForm.cs ArmorEthicsVersion)'
     $leftovers = @(Get-ChildItem -LiteralPath (Join-Path $WorkDir 'data-good\grade7') -ErrorAction SilentlyContinue)
     Check ($leftovers.Count -eq 0) "the downloads are removed once the copy is made ($($leftovers.Count) left)"
 
@@ -296,17 +296,17 @@ try {
         Set-Content (Join-Path $folder 'kingsland-armor-ethics.json') -Encoding ASCII -Value (@{ version = $version; portal = "$($portalFile.Length):$($portalFile.LastWriteTimeUtc.Ticks)"; result = 'old' } | ConvertTo-Json)
     }
     $good = Join-Path $WorkDir 'out-good'
-    Write-OldMarker $good 10
+    Write-OldMarker $good 11
     # An existing Grade 9 copy migrates on Play and is relabelled only after success.
     $layerPath = Join-Path $good 'graphics-layer.json'; $layerOld = Get-Content $layerPath -Raw | ConvertFrom-Json; $layerOld.grade = 9
     [IO.File]::WriteAllText($layerPath, ($layerOld | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding($false)))
     $r = Invoke-UpdateCopy $good @{ STUB_FAIL = 'armor' }
     $stale = Get-Content (Join-Path $good 'kingsland-armor-ethics.json') -Raw | ConvertFrom-Json
-    Check ($r.Code -eq 20 -and $r.Text -match 'WARNING' -and $stale.version -eq 10 -and (Get-Content $layerPath -Raw | ConvertFrom-Json).grade -eq 9) "a copy of the release before is not marked up to date when the headgear step fails (a warning, and it still starts; marker version $($stale.version))"
+    Check ($r.Code -eq 20 -and $r.Text -match 'WARNING' -and $stale.version -eq 11 -and (Get-Content $layerPath -Raw | ConvertFrom-Json).grade -eq 9) "a copy of the release before is not marked up to date when the headgear step fails (a warning, and it still starts; marker version $($stale.version))"
     $r = Invoke-UpdateCopy $good
     $fresh = Get-Content (Join-Path $good 'kingsland-armor-ethics.json') -Raw | ConvertFrom-Json
     $freshPortal = Get-Item (Join-Path $good 'portal.dat')
-    Check ($r.Code -eq 0 -and ($r.Calls -join ',') -eq 'armor-ethics,gun-banner' -and $fresh.version -eq 11 -and (Get-Content $layerPath -Raw | ConvertFrom-Json).grade -eq 10 -and $fresh.portal -eq "$($freshPortal.Length):$($freshPortal.LastWriteTimeUtc.Ticks)") "a copy of the release before has the headgear step and the banner run and its marker brought to version 11 ($($r.Calls -join ', '))"
+    Check ($r.Code -eq 0 -and ($r.Calls -join ',') -eq 'armor-ethics,gun-banner' -and $fresh.version -eq 12 -and (Get-Content $layerPath -Raw | ConvertFrom-Json).grade -eq 10 -and $fresh.portal -eq "$($freshPortal.Length):$($freshPortal.LastWriteTimeUtc.Ticks)") "a copy of the release before has the headgear step and the banner run and its marker brought to version 12 ($($r.Calls -join ', '))"
     $r = Invoke-UpdateCopy $good
     Check ($r.Code -eq 0 -and $r.Calls.Count -eq 0 -and $r.Text -match 'CURRENT') "a copy that is up to date is left alone: the tool is not asked for anything ($($r.Text))"
     $r = Invoke-UpdateCopy $game

@@ -248,6 +248,13 @@ internal sealed class Connection
     /// the game had never been sent ("does not have object 0x8191…", 4 December 15:30).
     /// </summary>
     public HashSet<ulong> LootItems { get; } = new();
+    /// <summary>Corpse items taken, still in the game a few seconds for its late clicks, and when each goes (GameServer.TickTakenLoot).</summary>
+    public Dictionary<ulong, float> LootDestroyAt { get; } = new();
+    /// <summary>Salvage (SalvageGameplay.cs): the pack item last selected other than the kit, and the piece whose yield was told and until when a
+    /// second double-click (or @salvage) salvages it.</summary>
+    public ulong SalvagePick { get; set; }
+    public ulong SalvageConfirm { get; set; }
+    public float SalvageConfirmUntil { get; set; }
 
     /// <summary>A development world started with <c>--log-chat</c>: every chat line a player is sent goes to the log too.</summary>
     public static bool LogChat { get; set; }
@@ -255,7 +262,7 @@ internal sealed class Connection
     /// <summary>
     /// The scene the game had is gone (world entry or exit): no object of it is shown any more, and no loot window is open on one.
     /// </summary>
-    public void ForgetScene() { Visible.Clear(); OpenLoot = 0; LootItems.Clear(); ClientSelection = 0; Examined = 0; }
+    public void ForgetScene() { Visible.Clear(); OpenLoot = 0; LootItems.Clear(); LootDestroyAt.Clear(); ClientSelection = 0; Examined = 0; }
 
     /// <summary>Loot window calls not sent because the game no longer had their container (logged once per container).</summary>
     private readonly HashSet<ulong> _skippedLootCalls = new();

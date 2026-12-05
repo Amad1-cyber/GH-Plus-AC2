@@ -100,6 +100,8 @@ internal sealed class SavedCharacter
     public uint OptionsVersion { get; set; }
     /// <summary>Whether this character has had its Beginner's Manual (the kit's, or the one given once since 0.4.75).</summary>
     public bool ManualGiven { get; set; }
+    /// <summary>The character was given its Salvaging Kit (SalvageGameplay.cs, 1.0.4); a lost one comes back with @salvage.</summary>
+    public bool SalvageKitGiven { get; set; }
     /// <summary>Experience earned in each crafting and gathering vocation, independent of combat experience.</summary>
     public Dictionary<string, uint> VocationXp { get; set; } = new();
     [System.Text.Json.Serialization.JsonIgnore] public ulong CraftExperience => VocationXp.Values.Aggregate(0UL, (total, amount) => total + amount);

@@ -1289,7 +1289,7 @@ internal sealed class MainForm : Form
     // 8 (3 December 2026, 0.4.98): Remastery grade 9, the ground cover (Remaster Meadow: the ground textures repainted as meadow, so grass and flowers are seen where the game draws none).
     // 9 (4 December 2026, 0.5.6): the inventory figure lit again: each of its six lights given its place in the scene (OFFSET), without which they lit
     // nothing and the figure was black.
-    private const int ArmorEthicsVersion = 11; // Grade 10 landscape and Options label.
+    private const int ArmorEthicsVersion = 12; // Grade 10 terrain 5 m geology, mound rounding, and cliff rock strata.
 
     private static string PortalStamp(string game)
     {

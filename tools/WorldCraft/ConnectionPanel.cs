@@ -77,22 +77,13 @@ internal sealed partial class MainWindow
         });
         panel.Children.Add(check);
         panel.Children.Add(result);
-        if (_world.IsKingsland)
-        {
-            var publicStatus = new TextBlock { Margin = new Thickness(4), TextWrapping = TextWrapping.Wrap, Foreground = Theme.Silver };
-            panel.Children.Add(Theme.Button("Check Kingsland public status", async (sender, _) =>
-            {
-                var button = (Button)sender;
-                button.IsEnabled = false;
-                publicStatus.Text = "Checking www.mod-ac2.net…";
-                try { publicStatus.Text = OnlineStatus.Describe(await OnlineStatus.FetchAsync("www.mod-ac2.net", CancellationToken.None)); }
-                finally { button.IsEnabled = true; }
-            }));
-            panel.Children.Add(publicStatus);
-        }
+        panel.Children.Add(Theme.Heading("Current world · Kingsland"));
+        var kingslandCard = KingslandLink.BuildCard(Window.GetWindow(panel), openPreview: null, out var refreshKingsland);
+        panel.Children.Add(kingslandCard);
+        panel.Children.Add(Theme.Button("Refresh Kingsland status", (_, _) => refreshKingsland()));
         var refresh = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         refresh.Tick += (_, _) => ReadRuntimeConnection();
-        Loaded += (_, _) => { ReadRuntimeConnection(); if (!_snapshotting) refresh.Start(); };
+        Loaded += (_, _) => { ReadRuntimeConnection(); if (!_snapshotting) { refreshKingsland(); refresh.Start(); } };
         Closed += (_, _) => refresh.Stop();
         return new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }

@@ -37,14 +37,15 @@ internal static class Program
             // A copy from the site puts its shortcut on the desktop at its first start (and again if its folder moves).
             if (Updating.Updater.Enabled)
                 Updates.DesktopShortcut.Ensure("MOD-AC2-World-Craft", "MOD-AC2 World Craft 1", "The 3D world editor for Asheron's Call 2: Fallen Kings worlds");
-            world ??= WorldPicker.Choose();
-            if (world is null || !Access.Unlock(world, null)) return 0;
+            var viewOnly = false;
+            if (world is null) world = WorldPicker.Choose(out viewOnly);
+            if (world is null || (!viewOnly && !Access.Unlock(world, null))) return 0;
             // A world never started (or straight from a game folder) is read from its game data first; whatever cannot be read, the
             // editor still opens with what the world has.
             if (Prepare.Run(world, null) is { } problem)
                 MessageBox.Show(problem + " World Craft opens with what this world has: its saved edits, climate and starts.", "World Craft",
                     MessageBoxButton.OK, MessageBoxImage.Information);
-            var main = new MainWindow(world);
+            var main = new MainWindow(world, viewOnly: viewOnly);
             app.ShutdownMode = ShutdownMode.OnMainWindowClose; app.MainWindow = main;
             return app.Run(main);
         }

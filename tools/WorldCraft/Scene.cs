@@ -132,7 +132,8 @@ internal sealed class SceneView : Border
         if (_terrain is null || FocusX < 0 || FocusY < 0 || FocusX >= 256 * Block || FocusY >= 256 * Block) return null;
         var key = (ushort)(((int)(FocusX / Block) << 8) | (int)(FocusY / Block));
         if (!_terrain.Has(key)) return null;
-        return _terrain.Type(key, (int)Math.Round(FocusX % Block / Terrain.Spacing), (int)Math.Round(FocusY % Block / Terrain.Spacing));
+        return _terrain.Type(key, Math.Clamp((int)Math.Round(FocusX % Block / _terrain.Spacing), 0, _terrain.Cells),
+            Math.Clamp((int)Math.Round(FocusY % Block / _terrain.Spacing), 0, _terrain.Cells));
     }
 
     public void ReloadLandscape() { ClearLandscape(); Refresh(); }
@@ -312,11 +313,11 @@ internal sealed class SceneView : Border
             {
                 double x0 = (key >> 8) * Block - _originX, y0 = (key & 255) * Block - _originY;
                 var mesh = new MeshGeometry3D();
-                for (var i = 0; i < Terrain.Side - 1; i++)
+                for (var i = 0; i < _terrain!.Side - 1; i++)
                 {
                     // The block's south and west edges, following the ground (the neighbours draw the others).
-                    Strip(mesh, x0 + i * Terrain.Spacing, y0, x0 + (i + 1) * Terrain.Spacing, y0, key);
-                    Strip(mesh, x0, y0 + i * Terrain.Spacing, x0, y0 + (i + 1) * Terrain.Spacing, key);
+                    Strip(mesh, x0 + i * _terrain.Spacing, y0, x0 + (i + 1) * _terrain.Spacing, y0, key);
+                    Strip(mesh, x0, y0 + i * _terrain.Spacing, x0, y0 + (i + 1) * _terrain.Spacing, key);
                 }
                 _layers.Children.Add(new GeometryModel3D(mesh, Glow(Color.FromRgb(255, 214, 90))));
             }
@@ -327,13 +328,15 @@ internal sealed class SceneView : Border
     {
         double x0 = (key >> 8) * Block - _originX, y0 = (key & 255) * Block - _originY;
         var mesh = new MeshGeometry3D();
-        for (var c = 0; c < Terrain.Side; c++)
-            for (var r = 0; r < Terrain.Side; r++)
-                mesh.Positions.Add(new Point3D(x0 + c * Terrain.Spacing, y0 + r * Terrain.Spacing, _terrain!.Vertex(key, c, r)!.Value + lift));
-        for (var c = 0; c < Terrain.Side - 1; c++)
-            for (var r = 0; r < Terrain.Side - 1; r++)
+        var side = _terrain!.Side;
+        var spacing = _terrain.Spacing;
+        for (var c = 0; c < side; c++)
+            for (var r = 0; r < side; r++)
+                mesh.Positions.Add(new Point3D(x0 + c * spacing, y0 + r * spacing, _terrain.Vertex(key, c, r)!.Value + lift));
+        for (var c = 0; c < side - 1; c++)
+            for (var r = 0; r < side - 1; r++)
             {
-                int a = c * Terrain.Side + r, b = (c + 1) * Terrain.Side + r, d = c * Terrain.Side + r + 1, e = (c + 1) * Terrain.Side + r + 1;
+                int a = c * side + r, b = (c + 1) * side + r, d = c * side + r + 1, e = (c + 1) * side + r + 1;
                 foreach (var i in new[] { a, b, e, a, e, d }) mesh.TriangleIndices.Add(i);
             }
         var brush = new SolidColorBrush(colour); brush.Freeze();

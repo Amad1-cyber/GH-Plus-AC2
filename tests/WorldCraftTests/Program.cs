@@ -110,6 +110,29 @@ internal static class Program
                     "a placement whose template the target world lacks is found before anything is sent (the target's server would refuse the whole document)");
             }
             finally { File.Delete(catalog); }
+
+            // All 29 geological landforms sample finite elevations; subdiv 2 and subdiv 4 vertex keys round-trip without colliding.
+            foreach (var form in Enum.GetValues<CraftLandForm>())
+            {
+                var peak = double.MinValue;
+                var valley = double.MaxValue;
+                for (var uy = 0; uy <= 8; uy++)
+                    for (var ux = 0; ux <= 8; ux++)
+                    {
+                        var (h, _) = LandFormations.Sample(form, ux / 8.0, uy / 8.0, 0.45, 7);
+                        if (!double.IsFinite(h)) throw new InvalidDataException($"Non-finite landform height for {form}.");
+                        peak = Math.Max(peak, h);
+                        valley = Math.Min(valley, h);
+                    }
+                if (form != CraftLandForm.Flat && peak - valley < 0.05)
+                    throw new InvalidDataException($"Landform {form} produced flat relief ({peak - valley:0.###}).");
+            }
+            var key2 = CraftLandVertex.Key(4096, 4096, 2);
+            var key4 = CraftLandVertex.Key(8192, 8192, 4);
+            var (x2, y2) = CraftLandVertex.Coordinates(key2, 2);
+            var (x4, y4) = CraftLandVertex.Coordinates(key4, 4);
+            Check(key2 != key4 && x2 == 4096 && y2 == 4096 && x4 == 8192 && y4 == 8192,
+                "all 29 World Craft geological landforms produce finite contours and subdiv 2 / 4 vertex keys stay isolated");
         }
         if (args.Length < 2) return failed == 0 ? 0 : 1;
         var exe = Path.GetFullPath(args[0]); var folder = Path.GetDirectoryName(exe)!; var game = args[1];
@@ -428,13 +451,20 @@ internal static class Program
     {
         var sourcePath = Path.Combine(game, "cell_1.dat");
         var output = Path.Combine(folder, "terrain-test.dat");
+        using var portal = new DatReader(Path.Combine(game, "portal.dat"));
+        var lattice = portal.readFileBytes(new DataId(0x36000000));
+        var subdiv = (int)BitConverter.ToUInt32(lattice, 12);
+        var mask = (1u << (int)BitConverter.ToUInt32(lattice, 28)) - 1;
+        var cells = 8 * subdiv;
+        var side = cells + 1;
+        var infoOffset = 16 + side * side + 4;
         var north = new DataId(0x75B9FFFF);
         var south = new DataId(0x75B8FFFF);
-        const int northIndex = 5 * 17, southIndex = northIndex + 16;
+        int northIndex = 5 * side, southIndex = northIndex + cells;
         byte[] before;
         using (var source = new DatReader(sourcePath)) before = source.readFileBytes(north);
         var height = (byte)(before[16 + northIndex] ^ 1);
-        var edits = new Dictionary<int, CraftLandVertex> { [CraftLandVertex.Key(0x75 * 16 + 5, 0xB9 * 16)] = new(height, 2) };
+        var edits = new Dictionary<int, CraftLandVertex> { [CraftLandVertex.Key(0x75 * cells + 5, 0xB9 * cells, subdiv)] = new(height, 2) };
         var document = new CraftDocument { Land = edits };
         var path = Path.Combine(folder, "terrain-test.json");
         document.Save(path);
@@ -443,13 +473,11 @@ internal static class Program
         var blocks = MODAC2.WorldCraftApp.TerrainArchive.Export(game, output, draft.Land!);
         using var archive = new DatReader(output);
         using var original = new DatReader(sourcePath);
-        using var portal = new DatReader(Path.Combine(game, "portal.dat"));
-        var mask = (1u << (int)BitConverter.ToUInt32(portal.readFileBytes(new DataId(0x36000000)), 28)) - 1;
         bool Matches(DataId id, int index)
         {
             var exported = archive.readFileBytes(id);
-            var field = BitConverter.ToUInt32(exported, 309 + index * 4);
-            var originalField = BitConverter.ToUInt32(original.readFileBytes(id), 309 + index * 4);
+            var field = BitConverter.ToUInt32(exported, infoOffset + index * 4);
+            var originalField = BitConverter.ToUInt32(original.readFileBytes(id), infoOffset + index * 4);
             return exported[16 + index] == height && (field & mask) == 2 && (field & ~mask) == (originalField & ~mask);
         }
         check(blocks == 2 && Matches(north, northIndex) && Matches(south, southIndex) && original.readFileBytes(north).SequenceEqual(before),

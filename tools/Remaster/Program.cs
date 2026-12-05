@@ -27,11 +27,31 @@ if (args.Length == 2 && args[0] == "armor-ethics")
         UpgradeLandscape(directory);
     return 0;
 }
+if (args.Length == 2 && args[0] == "terrain-upgrade")
+{
+    var directory = Path.GetFullPath(args[1]);
+    GradeLabel.EnsureClosed(directory);
+    var terrain = TerrainUpgrade.Apply(directory);
+    Console.WriteLine(terrain.Already
+        ? "Terrain geology & strata: already upgraded."
+        : $"Terrain geology & strata: {terrain.LandblocksUpgraded:N0} landblocks upgraded to 5 m grid; {terrain.MoundsSmoothed:N0} vertices rounded (max {terrain.MaxShiftMetres:0.##} m); {terrain.SculptedVertices:N0} mountain/hill vertices sculpted; strata={(terrain.StrataUpdated ? "updated" : "kept")}.");
+    return 0;
+}
 if (args.Length == 2 && args[0] == "grade10-landscape")
 {
     var directory = Path.GetFullPath(args[1]);
     GradeLabel.EnsureClosed(directory);
     UpgradeLandscape(directory);
+    return 0;
+}
+if (args.Length == 2 && args[0] == "terrain-upgrade")
+{
+    var directory = Path.GetFullPath(args[1]);
+    GradeLabel.EnsureClosed(directory);
+    var terrain = TerrainUpgrade.Apply(directory);
+    Console.WriteLine(terrain.Already
+        ? "Terrain geology & strata: already upgraded."
+        : $"Terrain geology & strata: {terrain.LandblocksUpgraded:N0} landblocks upgraded to 5 m grid; {terrain.MoundsSmoothed:N0} vertices rounded (max {terrain.MaxShiftMetres:0.##} m); {terrain.SculptedVertices:N0} mountain/hill vertices sculpted; strata={(terrain.StrataUpdated ? "updated" : "kept")}.");
     return 0;
 }
 
@@ -40,6 +60,13 @@ static void UpgradeLandscape(string directory)
     var result = Meadow.Apply(directory);
     Console.WriteLine(result.Already ? $"Grade {Meadow.Grade} landscape: already in this copy."
         : $"Grade {Meadow.Grade} landscape: {result.Textures} ground textures repainted ({result.Surfaces} new mip surfaces).");
+    if (Environment.GetEnvironmentVariable("MODAC2_NO_TERRAIN") != "1" && File.Exists(Path.Combine(directory, "cell_1.dat")))
+    {
+        var terrain = TerrainUpgrade.Apply(directory);
+        Console.WriteLine(terrain.Already
+            ? "Terrain geology & strata: already at 5 m geology and multi-strata cliff rock."
+            : $"Terrain geology & strata: {terrain.LandblocksUpgraded:N0} landblocks upgraded (subdiv 4, 5 m); {terrain.MoundsSmoothed:N0} mound vertices smoothed (max {terrain.MaxShiftMetres:0.##} m); {terrain.SculptedVertices:N0} slope relief vertices; strata={(terrain.StrataUpdated ? "updated" : "kept")}.");
+    }
     // The grass and flowers drawn three times as far (FrillDistance.cs): the program's own six bytes, checked first.
     var frills = FrillDistance.Apply(directory);
     Console.WriteLine(FrillDistance.Of(directory) switch

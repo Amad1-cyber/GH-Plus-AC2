@@ -2,6 +2,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows;
 using AC2RE.Definitions;
+using MODAC2.WorldCraft;
 
 namespace MODAC2.WorldCraftApp;
 
@@ -70,6 +71,23 @@ internal sealed class TerrainAppearance
 
     public bool GrowsGrass(byte type, double pitch) =>
         pitch <= .52 && Find(type, pitch, water: false) is { } tile && GrassTextures.Contains(tile.Texture);
+
+    public byte? SuggestMaterial(LandRockZone zone)
+    {
+        uint[] preferred = zone switch
+        {
+            LandRockZone.Cliff or LandRockZone.CapRock => [0x4000042c, 0x4000034a, 0x4000025a, 0x40000250, 0x40000245, 0x4000068d],
+            LandRockZone.RockSlope => [0x40000349, 0x4000042b, 0x40000243, 0x40000244, 0x40000523],
+            LandRockZone.GlacialIce => [0x40000251, 0x40000245],
+            LandRockZone.Sand => [0x40000252, 0x40000258, 0x4000024e, 0x40000246],
+            LandRockZone.Shoulder => [0x40000259, 0x4000068c, 0x40000241, 0x40000714],
+            _ => [0x40000241, 0x40000714, 0x40000247],
+        };
+        foreach (var tex in preferred)
+            foreach (var (type, layers) in _land)
+                if (layers.Any(l => l.Tile.Texture == tex)) return type;
+        return null;
+    }
 
     private static Tile? Read(NativeModels assets, DataId material, double width)
     {
