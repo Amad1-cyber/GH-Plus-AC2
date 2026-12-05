@@ -159,17 +159,17 @@ try
 
         // Kingsland's consumables (0.4.45): sold by the same vendor, used by double-click, each kind with its own wait.
         Say(client, "@resurrect"); client.WaitFor(() => Saved().Health > 0, 3); client.Collect(5.2);
-        // 0.4.51 (your "let the player move after resurrection"): the resurrection unlocks the interface (WM_Death 0x33, 0), then
-        // frees the player's movement as the retail server does (WM_Player 0x21, 0), and only after both does the game hear that
-        // the consumed sigil left the pack (0x820E0058), so nothing changes its inventory while it is still dead or held.
-        // (The death's own lock can still be arriving when @resurrect is said: the unlock is the lock call just before the freeing.)
+        // Resurrect unlocks the interface and releases movement before updating the inventory. Relocation can send its own
+        // movement release before the unlock, and arrival can send another after the inventory update.
         var revival = Wire.Calls(client.Inbox).ToList();
-        var freedAt = revival.FindIndex(c => c.Function == 0x82120021);
-        var unlockAt = freedAt <= 0 ? -1 : revival.FindLastIndex(freedAt - 1, c => c.Function == 0x82070033);
+        static bool ClearsFlag(Wire.Call call) => call.Args.Length == 8 &&
+            BitConverter.ToUInt32(call.Args, 0) == 1 && BitConverter.ToUInt32(call.Args, 4) == 0;
+        var unlockAt = revival.FindIndex(c => c.Function == Wire.DeathLockCall && ClearsFlag(c));
+        var freedAt = revival.FindIndex(unlockAt + 1, c => c.Function == 0x82120021 && ClearsFlag(c));
         var removedAt = revival.FindIndex(c => c.Function == 0x820E0058);
-        Check(unlockAt >= 0 && freedAt > unlockAt && revival[freedAt].Args.AsSpan().SequenceEqual(revival[unlockAt].Args) &&
-              removedAt > freedAt && revival.Count(c => c.Function == 0x82120021) == 1,
-            $"Resurrect unlocks the interface, frees the movement once, then removes the consumed sigil (calls at {unlockAt}, {freedAt}, {removedAt})");
+        Check(unlockAt >= 0 && freedAt > unlockAt && removedAt > freedAt &&
+              revival.Skip(unlockAt + 1).Take(removedAt - unlockAt - 1).Count(c => c.Function == 0x82120021) == 1,
+            $"Resurrect unlocks the interface, releases movement, then removes the consumed sigil (calls at {unlockAt}, {freedAt}, {removedAt})");
         Approach(client, vendor.At); client.Collect(1.2); client.Script(Wire.UseRequest, Wire.UseObject(vendor.Id, hero.Id)); client.Collect(0.5);
         int Offer(string name)
         {

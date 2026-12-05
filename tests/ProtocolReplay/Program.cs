@@ -95,6 +95,14 @@ void Collect(double seconds)
     }
 }
 
+bool Has(MessageOpcode op) => inbox.Any(p => BitConverter.ToUInt32(p, 0) == (uint)op);
+
+bool WaitUntil(Func<bool> ready, double seconds = 6)
+{
+    for (var until = DateTime.UtcNow.AddSeconds(seconds); !ready() && DateTime.UtcNow < until;) Collect(0.1);
+    return ready();
+}
+
 byte[]? Take(MessageOpcode op)
 {
     var m = inbox.FirstOrDefault(p => BitConverter.ToUInt32(p, 0) == (uint)op);
@@ -117,11 +125,11 @@ Check(connect?.connectHeader is not null, "login is answered with a connect head
 if (connect?.connectHeader is null) return 1;
 netId = (ushort)connect.connectHeader.netId;
 Send(NetPacket.Flag.CONNECT_ACK, BitConverter.GetBytes(connect.connectHeader.connectionAckCookie));
-Collect(1);
+WaitUntil(() => Has(MessageOpcode.CLIDAT_INTERROGATION_EVENT));
 Check(Take(MessageOpcode.CLIDAT_INTERROGATION_EVENT) is not null, "server asks for the data versions");
 
 SendMessage(interrogationReply, NetQueue.DATABASE);
-Collect(1);
+WaitUntil(() => Has(MessageOpcode.CLIDAT_END_DDD_EVENT) && Has(MessageOpcode.Login__CharacterSet));
 Check(Take(MessageOpcode.CLIDAT_END_DDD_EVENT) is not null, "server ends the data check");
 var set = Take(MessageOpcode.Login__CharacterSet);
 Check(set is not null, "server sends a character list");
@@ -137,7 +145,7 @@ if (resume)
 else
 {
 SendMessage(create, NetQueue.LOGON);
-Collect(1);
+WaitUntil(() => Has(MessageOpcode.Login__CharGenVerification));
 var verify = Take(MessageOpcode.Login__CharGenVerification);
 Check(verify is not null, "create is answered");
 if (verify is not null)
@@ -150,7 +158,7 @@ if (verify is not null)
 }
 
 SendMessage(create, NetQueue.LOGON);
-Collect(1);
+WaitUntil(() => Has(MessageOpcode.Login__CharGenVerification));
 var duplicate = Take(MessageOpcode.Login__CharGenVerification);
 Check(duplicate is not null && (CharGenResponse)BitConverter.ToUInt32(duplicate, 4) == CharGenResponse.NameInUse, "a second character with the same name is refused");
 
@@ -160,7 +168,7 @@ if (id.id != 0)
     byte[] Words(params uint[] values) => values.SelectMany(BitConverter.GetBytes).ToArray();
 
     SendMessage(EnterRequest(), NetQueue.LOGON);
-    Collect(1);
+    WaitUntil(() => Has((MessageOpcode)0x10060) && Has((MessageOpcode)0x10058) && Has((MessageOpcode)0x10068));
     var created = Take((MessageOpcode)0x10060);
     var obj = Take((MessageOpcode)0x10058);
     var desc = Take((MessageOpcode)0x10068);
@@ -210,7 +218,7 @@ if (id.id != 0)
     Check(back is not null && List2002(back).Count == 1, "the character list returns");
 
     SendMessage(EnterRequest(), NetQueue.LOGON);
-    Collect(1);
+    WaitUntil(() => inbox.Any(p => p.Length >= 12 && BitConverter.ToUInt32(p, 0) == 0x10058 && BitConverter.ToUInt64(p, 4) == id.id) && Has((MessageOpcode)0x10068));
     var again = inbox.FirstOrDefault(p => p.Length >= 12 && BitConverter.ToUInt32(p, 0) == 0x10058 && BitConverter.ToUInt64(p, 4) == id.id);
     if (again is not null) inbox.Remove(again);
     var savedAt = false;
@@ -219,7 +227,7 @@ if (id.id != 0)
     Check(Take((MessageOpcode)0x10068) is not null, "re-entry has its own private player description");
     inbox.Clear();
     SendMessage(Words(0x1008F, (uint)id.id, (uint)(id.id >> 32)), NetQueue.EVENT);
-    Collect(.5);
+    WaitUntil(() => Has((MessageOpcode)0x10058), 3);
     var retried = Take((MessageOpcode)0x10058);
     Check(retried is not null && again is not null && retried.AsSpan().SequenceEqual(again) && Take((MessageOpcode)0x10068) is null,
           "before the scene is ready the client can recover its missing avatar without restarting login");
@@ -228,7 +236,8 @@ if (id.id != 0)
     Check(Take(MessageOpcode.Login__CharacterSet) is null && Take((MessageOpcode)0x10027) is null,
           "an exit for another character cannot interrupt the current character's world entry");
     SendMessage(Words(0x100D1), NetQueue.EVENT);
-    Collect(.5);
+    WaitUntil(() => Has((MessageOpcode)0x10058), 5);
+    Collect(.3);
     Check(inbox.Any(p => BitConverter.ToUInt32(p, 0) == 0x10058), "the re-entered character receives its surroundings after rendering completes");
     uint[] Recipes() => inbox.Where(p => p.Length >= 20 && BitConverter.ToUInt32(p, 0) == 0x10066 &&
         BitConverter.ToUInt32(p, 4) == 0x8206001B).Select(p => BitConverter.ToUInt32(p, 16)).ToArray();
@@ -247,7 +256,7 @@ if (id.id != 0)
     using (var w = new AC2Writer(delete)) { w.WriteEnum(MessageOpcode.Login__CharacterDeletion); w.Write("modactest"); w.Write(id); }
     inbox.Clear();
     SendMessage(delete.ToArray(), NetQueue.LOGON);
-    Collect(1);
+    WaitUntil(() => Has(MessageOpcode.Login__CharacterSet));
     var after = Take(MessageOpcode.Login__CharacterSet);
     Check(after is not null && List2002(after).Count == 0, "deleting removes the character");
     }

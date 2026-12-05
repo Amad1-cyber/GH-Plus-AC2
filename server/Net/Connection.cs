@@ -104,6 +104,7 @@ internal sealed class Connection
     public bool ReleaseAfterMove { get; set; }
     public int NextCraftRecipe { get; set; } = -1;
     public float CraftRecipesAt { get; set; }
+    public HashSet<uint> SkillsShown { get; } = new();
     /// <summary>This character's friends were told it came online (its first arrival); they are told again when it leaves.</summary>
     public bool AnnouncedToFriends { get; set; }
     /// <summary>
@@ -250,8 +251,8 @@ internal sealed class Connection
     public HashSet<ulong> LootItems { get; } = new();
     /// <summary>Corpse items taken, still in the game a few seconds for its late clicks, and when each goes (GameServer.TickTakenLoot).</summary>
     public Dictionary<ulong, float> LootDestroyAt { get; } = new();
-    /// <summary>Salvage (SalvageGameplay.cs): the pack item last selected other than the kit, and the piece whose yield was told and until when a
-    /// second double-click (or @salvage) salvages it.</summary>
+    /// <summary>The kit waiting for a click, and the selection and confirmation used by @salvage.</summary>
+    public ulong ArmedSalvagingKit { get; set; }
     public ulong SalvagePick { get; set; }
     public ulong SalvageConfirm { get; set; }
     public float SalvageConfirmUntil { get; set; }

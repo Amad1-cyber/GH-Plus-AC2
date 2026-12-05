@@ -4,10 +4,10 @@
 # MOD-AC2S player guide
 
 MOD-AC2S runs your own Asheron's Call 2: Fallen Kings world, **Kingsland**, and starts the game for you. It works with the
-original **2002 release** of the game (client version 2.0.20.6330). **This guide is for Kingsland 1.0.00** (release 1.0.0, build 205,
-4 December 2026): what it delivers, item by item with its evidence, and what comes in the updates after it are in `1.0.00-CHECKLIST.md`
-in the project; the world's rules are in `KINGSLAND-RULES.md`. In 1.0.00 levels go to 50, the game's own content's highest; a quest,
-portal, recipe or item written for a higher level (some quests from the old guides are for 51 to 60) can be taken at 50.
+original **2002 release** of the game (client version 2.0.20.6330). This guide covers the rules for Kingsland 1.0.00, including
+the crafting and salvage changes in the local 1.0.5 build 218 candidate. The [release checklist](1.0.00-CHECKLIST.md) tracks the
+candidate and the [world rules](KINGSLAND-RULES.md) document the mechanics. Levels go to 50. A quest, portal, recipe or item
+written for a higher level can be used at 50.
 
 ## What you need
 
@@ -195,18 +195,20 @@ console the same commands are typed as `teleport NAME to PLACE`, `ban NAME becau
 
 ## Good to know
 
-- **Your start (0.4.69, 0.4.93):** a new character has the game's own 100 health and 100 vigor (0.4.93 brought back the 2002
+- **Your start (0.4.69, 0.4.93, 1.0.4):** a new character has the game's own 100 health and 100 vigor (0.4.93 brought back the 2002
   numbers; creatures have the 2002 health too), 20 to 100 experience to spend on skills (Melee Mastery and the like, in the
-  Skills window) and 35 to 75 pyreal gold, the last two at random. It starts with one weapon at random, a bow, a dagger or a wand
-  in a holy or unholy make, plus two Healing Draughts, two Vigor Draughts, a Cabbage, a Bread Loaf, a Death Sigil and a cloth
-  outfit (hat, gloves, boots, tunic, pantaloons; the 2002 game has no hat model, so the hat is not drawn).
-  **Choose your role by buying its weapon** from an armsmonger. Amekin is on Arwic's north side beside the Arwic Explorer, Moken is in the
-  Tumeroks' starting hall, and Azeen is at the Lugian halls. Weapons cost 5 gold, attune to you, and grow stronger as you level.
+  Skills window) and 35 to 75 pyreal gold, the last two at random. Humans start with a Sapling Bow, Rusty Sword or Apprentice
+  Staff at random; Lugians start with a Shortsword and Tumeroks with a Hook Sword (`0.5.1`), attuned, plus two Healing Draughts,
+  two Vigor Draughts, a Cabbage, a Bread Loaf, a Death Sigil, a Torch, a Beginner's Manual, an attuned **Salvaging Kit** (given
+  once at entry), and a cloth outfit (hat, gloves, boots, tunic, pantaloons; the 2002 game has no hat model, and helmets remain
+  hidden by default).
+  **Choose another weapon** from an armsmonger for 5 gold (attuned, scaling with level): Moken is in the Tumeroks' starting
+  hall and Azeen is at the Lugian halls (Amekin was removed in `0.5.1`).
 - **No attributes (0.4.93):** the 2002 game has none, so Kingsland's eight (Strength, Intellect and the rest, 0.4.69) are switched
   off: a character is its skills, health and vigor, as in 2002. (The host can turn them back on.)
 - **Your backpack holds 250 items** (0.4.69).
-- **Bind to a lifestone** (use one) as soon as you can: death and recall take you back to it. New players at Arwic have one
-  by Mijeeko's slope, at the end of the path into town (0.4.67).
+- **Bind to a lifestone** (use one) as soon as you can: death and recall take you back to it. Use the installed lifestones in
+  Arwic and the other towns (the temporary slope lifestone from `0.4.67` was removed in `0.4.94`).
 - **Lifestone Recall:** drag it from the skills window onto the quickslot bar, then use that slot. The 2002 skills window
   only trains, raises and untrains skills. Recall from the bar passes replays and still needs a real-game check; `@recall`
   is available too.
@@ -246,14 +248,14 @@ console the same commands are typed as `teleport NAME to PLACE`, `ban NAME becau
   when one falls, and it is back after ten minutes. `@dungeons NAME` names a dungeon's warden.
 - **Players fight each other only in duels** both agree to (`@duel`); nobody dies in one.
 
-## Salvage, gold and alloys (1.0.4)
+## Crafting, salvage, gold and alloys
 
-- **Salvaging Kit.** Every character carries one in the pack (attuned: it stays with you). Click a weapon, armour piece, shield or
-  jewel in your pack to select it, then double-click the kit: it says what the piece gives back. Double-click the kit again within
-  10 seconds to salvage it into the forge's own materials: the metal, wood or stone it is made of (copper pieces give Stone, gold
-  pieces Pyreal Motes, cloth and leather Wood, as the forge's recipes make them), more for a higher treasure grade or crafted
-  quality, its element's reagent, a Gemstone for a treasure property, and a Relic Mote for an ancient piece. What you wear or hold,
-  attuned items, quest items and materials cannot be salvaged. `@salvage` does the same, and gives back a lost kit.
+- **Recipe costs (build 217).** Recipes use one unit of each listed ingredient. Check the forge's crafting bench or `@recipe NAME` for the list.
+- **Salvaging Kit.** Double-click the kit, then single-click the weapon, armour piece, shield or jewel in your pack to salvage it.
+  Double-click the kit again to cancel. The kit is attuned and never wears out or breaks. Salvage returns crafting materials based
+  on the equipment's material, quality and treasure properties. Worn or held gear, attuned items, quest items and crafting materials
+  are protected. Say `@salvage NAME` to preview the yield, then say `@salvage` within 10 seconds to confirm. The command can also
+  replace a lost kit.
 - **Gold.** Creatures drop small amounts of pyreal gold where they used to drop wooden daggers (and Initiate Moccasins): the chat
   says "You find N pyreal gold on ...'s corpse".
 - **Alloys.** The Heavy Plate and Royal Knight sets are also forged in six alloys, each in its own colours: bronze and brass (worked
@@ -413,15 +415,16 @@ dungeon; its exit returns to a portal hall. Other hall portals still work withou
 still need confirmation. Hosts can edit the 10% drop chance in `server/content/glyphs.json`.
 
 **Crafting:** double-click a nearby vendor to open its workbench, or use a Communal Forge. `@crafting` explains the rules;
-`@recipes boots` finds recipes and `@recipe 33` shows Basic Leather Boots (level 5, 15 iron). Buy with `@material Iron 15`
-(15 gold), then `@craft 33`. `@materials` lists all 16 materials and prices. Kingsland supports 456 installed recipe graphs,
-including 343 base creation recipes.
-Five successes master a recipe and unlock its successors from the installed data. Quality boots, recipe 34, need 27 iron
-and 27 stone. Materials stack, retain their quantities across logins and can be traded with `@give` / `@take`.
-Trade whole stacks with `@give` / `@take`; the game's pack also supports moving and splitting stacks and dropping a whole
-stack on the ground. Those inventory requests still need a full real-client verification pass.
+`@recipes boots` finds recipes and `@recipe 33` shows Basic Leather Boots (level 5, 1 iron in Kingsland 1.0.5+). Buy with
+`@material Iron 1` (1 gold), then `@craft 33`. `@materials` lists all 16 materials and prices. Kingsland supports 456 installed
+recipe graphs (including 343 base creation recipes) plus 991 Armoury recipes across metals and six alloys (`1.0.4`).
+Five successes master a recipe and unlock its successors from the installed data. Quality Leather Boots, recipe 34, need
+1 iron and 1 stone. Materials stack, retain their quantities across logins and can be traded with `@give` / `@take` or offered
+in part in the game's trade window (`0.5.2`); the pack also supports moving and splitting stacks and dropping items on the ground.
 Crafted items keep their maker and quality through trading and relogging. Quality gives extra weapon damage or armour by
-Kingsland's rule. Failed validation spends nothing; a failed crafting roll consumes half the materials and makes no item.
+Kingsland's rule. Failed validation spends nothing; a failed crafting roll consumes half of each required material rounded up
+(at least 1 unit) and makes no item. Double-click the reusable **Salvaging Kit**, then click eligible gear in your pack (or say
+`@salvage NAME`) to recover crafting materials.
 Successful crafts may improve the output. Since 0.5.3 every crafted weapon, shield and piece of armour also carries one of the
 2002 game's own item properties named by its recipe (armour "of Durability" up to "of Imperviousness", damage "of Flesh-Ripping"
 up to "of Soul-Rending", speed or vigor savings), and graded treasure carries one in its name ("Fine Leather Jerkin of Durability");
@@ -431,16 +434,15 @@ Other crafting grants CXP according to the recipe and outcome. These are Kingsla
 
 `@extract N` breaks item N of `@items` (one with quality or a treasure grade, not attuned) into Pyreal Motes and one Relic
 Mote (treasure) or Chorizite Mote (crafted quality). It refuses, and keeps the item, unless the pack has room for both kinds
-of mote. At a forge, `@imbue N` spends 3 Pyreal Motes and 1 Relic or Chorizite Mote to raise another item's quality.
+of mote. At a forge, `@imbue N` spends 1 Pyreal Mote and 1 Relic or Chorizite Mote to raise another item's quality.
 
 `@survey` shows up to five nearby resource sites, with directions and remaining uses. Add a site or material name to
 filter the list, for example `@survey crystal`. Equip a gathering tool and double-click the site when you reach it.
 
 `@recipes alchemy` lists the supported alchemy-vial recipes, and `@recipe ID` gives their ingredients. These are native
 vial weapons, not verified potion recipes. `@recipe 134` is Blistering Vial (Basic); Quality and Advanced recipes require
-their preceding recipes to be mastered. The game's native Craft tab is populated with installed recipes; a real-client
-check confirmed the tab responds and crafted native Leather Boots. Kingsland's 631 Armoury recipes have no client Recipe
-objects, so use the forge's crafting window below for those.
+their preceding recipes to be mastered. The native Craft tab reads ingredient text from the installed 2002 recipes. Use
+the forge's crafting window or `@recipe ID` for Kingsland's reduced quantities and Armoury recipes.
 
 **The crafting window (0.4.91):** stand at a forge (the Communal Forge beside each town vendor, or the Crafting Hall of Arwic's) and double-click it, or type `@bench` (`@bench Armour` opens that tab). The forge's square window opens with six tabs in its first two rows (Weapons, Armour, Tailoring, Jewelry, Alchemy, Tools) and the open tab's recipes after them, the ones you can make right now first, each with the picture of what it makes, its level, what it takes and whether you have it (READY, or what is missing). Double-click a recipe to craft it, a tab to open it, and the open tab again for its next page; examine a place for the ingredients, the product, your chance to fail and your practice. It crafts exactly as `@craft` does (a forge halves the chance to fail), and the window closes when you walk away from the forge. The chat commands still work.
 

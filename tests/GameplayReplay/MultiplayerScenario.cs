@@ -154,7 +154,11 @@ internal static class MultiplayerScenario
         b.SendPosition(StartCell, 135f, 15f, 126.5f);
         Settle(1.2);
 
-        // A fight with B watching from two metres away.
+        // A fight with B watching from two metres away. Every kill drops treasure (the development aid): since 1.0.4 the commonest
+        // drop, a Wood Dagger, is pyreal gold, so two kills could leave no corpse with items to check ownership on (build 216's run).
+        a.Drain(); a.Script(Wire.SayRequest, Wire.Text("@treasure always"));
+        a.WaitFor(() => Wire.Chats(a.Inbox).Any(t => t.StartsWith("Treasure:")), 3);
+        a.Drain();
         var candidates = Candidate.Load(worldPath);
         var killed = new HashSet<uint>(); var unseen = new Dictionary<uint, int>();
         var kills = 0; var lootChecked = false; var glowChecked = false; var started = DateTime.UtcNow;
@@ -268,7 +272,12 @@ internal static class MultiplayerScenario
         Check(kills > 0, $"{kills} creature(s) were defeated with a spectator");
         Check(lootChecked, "a corpse with loot was found to check ownership on");
 
-        // Leaving the world removes the avatar and its equipment from the other player's view.
+        // Leaving the world removes the avatar and its equipment from the other player's view. A may have been resurrected at the
+        // starting place, kilometres from B (build 216's run), so both first stand together again and B is shown A.
+        a.Drain(); b.Drain();
+        a.SendPosition(StartCell, 135f, 13f, 126.5f); b.SendPosition(StartCell, 135f, 15f, 126.5f);
+        Check(WaitBoth(() => Wire.PositionsOf(b.Inbox, idA.id).Any(), 4), "B sees A again before A leaves (told where A stands)");
+        Settle(0.5);
         a.Drain(); b.Drain();
         a.LeaveWorld();
         Check(WaitBoth(() => Wire.DestroyedIds(b.Inbox).Contains(idA.id), 4), "when A leaves, B is told to remove A's avatar");

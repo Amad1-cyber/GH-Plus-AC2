@@ -989,6 +989,8 @@ internal sealed partial class GameServer : IDisposable
         client.ResetOrdering();
         client.ReportedMessages.Clear();
         client.Playing = character;
+        client.SkillsShown.Clear();
+        client.SkillsShown.UnionWith(character.Skills.Keys);
         client.SceneReady = false;
         client.SceneCompletionPending = true;
         client.NextForceCreateAnswer = 0;
@@ -1065,6 +1067,9 @@ internal sealed partial class GameServer : IDisposable
         client.EffectVelocity = client.EffectAcceleration = 1;
         client.StunnedUntil = client.StunImmuneUntil = 0;
         StopGathering(client, notify: false);
+        client.ArmedSalvagingKit = 0;
+        client.SalvagePick = 0;
+        client.SalvageConfirm = 0;
         client.Playing = null;
         client.SceneReady = false;
         client.SceneCompletionPending = false;

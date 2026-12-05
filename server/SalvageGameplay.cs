@@ -2,22 +2,15 @@
 namespace MODAC2.Server;
 
 /// <summary>
-/// Salvage (1.0.4, your "add to the inventory an option of salvage, to salvage armors/weapons to components of craftsmanship of
-/// weapons/armor and other aspects if able"). The 2002 game's pack has no menu of its own to add to, so salvage is an item in it: every
-/// character carries an attuned <see cref="SalvagingKitName"/>. Click a weapon, armour piece, shield or jewel in the pack (selecting it),
-/// then double-click the kit: the kit says what the piece gives back; double-clicking the kit again within
-/// <see cref="SalvageConfirmSeconds"/> s salvages it. <c>@salvage</c> does the same for the selected item, <c>@salvage NAME</c> for one by
-/// name. What comes back is the forge's own materials (the installed 16; <see cref="SalvageYield"/>): the metal, wood or stone the piece is
-/// made of, as the armoury's recipes make such pieces (copper of stone, gold of pyreal motes, cloth and leather of wood), more for its
-/// treasure grade and crafted quality, its element's reagent, a gemstone for a treasure property and a relic mote for an ancient piece.
-/// Never what is worn or held, attuned, a quest's, a material itself, or the kit.
+/// Double-click the attuned <see cref="SalvagingKitName"/>, then click a piece of equipment in the pack to recover materials.
+/// The kit can be used repeatedly. <c>@salvage [NAME]</c> previews a target and asks for confirmation when used from chat.
 /// </summary>
 internal sealed partial class GameServer
 {
     internal const string SalvagingKitName = "Salvaging Kit";
     private const float SalvageConfirmSeconds = 10;
-    private const string SalvagingKitWords = "Click a weapon, armour piece, shield or jewel in your pack, then double-click this kit: it says what the piece " +
-                                             "gives back as crafting materials; double-click it again to salvage the piece. Or say @salvage.";
+    private const string SalvagingKitWords = "Double-click this kit, then click a weapon, armour piece, shield or jewel in your pack to salvage it. " +
+                                             "The kit never wears out. Say @salvage to preview an item's materials.";
 
     internal static bool IsSalvagingKit(SavedItem item) => item.Authored && item.Name == SalvagingKitName;
 
@@ -36,17 +29,24 @@ internal sealed partial class GameServer
     private void GiveSalvagingKitOnce(SavedCharacter character)
     {
         if (character.SalvageKitGiven || StartingRoll.Classic) return;
-        character.SalvageKitGiven = true;
-        if (character.Items.Any(IsSalvagingKit) || character.Items.Count(i => i.Equipped == 0) >= Backpack.Capacity) return;
+        if (character.Items.Any(IsSalvagingKit)) { character.SalvageKitGiven = true; return; }
+        if (character.Items.Count(i => i.Equipped == 0) >= Backpack.Capacity) return;
         if (NewSalvagingKit(character) is not { } kit) return;
         character.Items.Add(kit);
+        character.SalvageKitGiven = true;
         Log.Info($"{character.Name} is given a Salvaging Kit.");
     }
 
-    /// <summary>The item a player last selected in their pack, other than the kit itself (double-clicking the kit selects the kit).</summary>
-    private void NoteSalvagePick(Connection client, ulong id)
+    private bool SelectSalvageTarget(Connection client, ulong id)
     {
-        if (client.Playing?.Items.FirstOrDefault(i => i.Id == id) is { } picked && !IsSalvagingKit(picked)) client.SalvagePick = id;
+        if (client.Playing is not { } character || character.Items.FirstOrDefault(i => i.Id == id) is not { } item || IsSalvagingKit(item))
+            return false;
+        client.SalvagePick = id;
+        if (client.ArmedSalvagingKit == 0) return false;
+        var kit = client.ArmedSalvagingKit;
+        client.ArmedSalvagingKit = 0;
+        if (character.Health == 0 || !character.Items.Any(i => i.Id == kit && IsSalvagingKit(i))) return false;
+        return SalvageItem(client, character, item);
     }
 
     /// <summary>Why an item cannot be salvaged, or null when it can.</summary>
@@ -115,29 +115,43 @@ internal sealed partial class GameServer
     private static string YieldWords(List<(SavedItem Material, uint Amount)> yield) =>
         string.Join(", ", yield.Select(y => $"{y.Amount} {y.Material.Name}"));
 
-    /// <summary>The kit double-clicked: the selected piece's yield, or (a second time within a few seconds) the salvage itself.</summary>
-    private void UseSalvagingKit(Connection client, SavedCharacter character) => SalvageSelected(client, character, null);
-
-    private void SalvageSelected(Connection client, SavedCharacter character, SavedItem? named)
+    private void UseSalvagingKit(Connection client, SavedCharacter character, SavedItem kit, ulong target)
     {
-        var item = named ?? character.Items.FirstOrDefault(i => i.Id == client.SalvagePick);
-        if (item is null)
-        { client.Send(Script2002.Chat("Click the weapon, armour piece, shield or jewel to salvage in your pack first, then double-click your Salvaging Kit (or say @salvage NAME).", 8)); return; }
-        if (SalvageRefusal(item) is { } why) { client.Send(Script2002.Chat(why, 8)); return; }
-        var yield = SalvageYield(item);
-        if (yield.Count == 0) { client.Send(Script2002.Chat($"{item.Name} gives back nothing this world's forges use.", 8)); return; }
-        // The first time it says what the piece gives back; the second, within a few seconds, salvages it.
-        if (client.SalvageConfirm != item.Id || Elapsed > client.SalvageConfirmUntil)
+        client.SalvageConfirm = 0;
+        if (target != 0)
         {
-            client.SalvageConfirm = item.Id; client.SalvageConfirmUntil = Elapsed + SalvageConfirmSeconds;
-            client.Send(Script2002.Chat($"Salvaging {item.Name} gives {YieldWords(yield)}. Double-click your Salvaging Kit again (or say @salvage again) within " +
-                                        $"{SalvageConfirmSeconds:0} seconds to salvage it.", 8));
+            client.ArmedSalvagingKit = 0;
+            if (character.Items.FirstOrDefault(i => i.Id == target) is { } item) SalvageItem(client, character, item);
+            else client.Send(Script2002.Chat("Click an item in your own pack to salvage it.", 8));
             return;
         }
-        client.SalvageConfirm = 0; client.SalvagePick = 0;
+        if (client.ArmedSalvagingKit == kit.Id)
+        {
+            client.ArmedSalvagingKit = 0;
+            client.Send(Script2002.Chat("Salvaging cancelled.", 8));
+            return;
+        }
+        client.ArmedSalvagingKit = kit.Id;
+        client.Send(Script2002.Chat("Click a weapon, armour piece, shield or jewel in your pack to salvage it. Double-click the kit again to cancel.", 8));
+    }
+
+    private bool SalvageItem(Connection client, SavedCharacter character, SavedItem item, bool confirm = false)
+    {
+        if (SalvageRefusal(item) is { } why) { client.Send(Script2002.Chat(why, 8)); return false; }
+        var yield = SalvageYield(item);
+        if (yield.Count == 0) { client.Send(Script2002.Chat($"{item.Name} gives back nothing this world's forges use.", 8)); return false; }
+        if (confirm && (client.SalvageConfirm != item.Id || Elapsed > client.SalvageConfirmUntil))
+        {
+            client.SalvageConfirm = item.Id; client.SalvageConfirmUntil = Elapsed + SalvageConfirmSeconds;
+            client.Send(Script2002.Chat($"Salvaging {item.Name} gives {YieldWords(yield)}. Say @salvage again within " +
+                                        $"{SalvageConfirmSeconds:0} seconds to salvage it.", 8));
+            return false;
+        }
         var room = Backpack.Capacity - character.Items.Count(i => i.Equipped == 0) + 1; // the piece's own place frees up
         var newStacks = yield.Count(y => MaterialStack(character.Items, y.Material, y.Amount) is null);
-        if (newStacks > room) { client.Send(Script2002.Chat("Your pack is too full for the materials: make room first.", 8)); return; }
+        if (newStacks > room) { client.Send(Script2002.Chat("Your pack is too full for the materials: make room first.", 8)); return false; }
+        client.SalvageConfirm = 0;
+        if (client.SalvagePick == item.Id) client.SalvagePick = 0;
         character.Items.Remove(item);
         client.Send(Script2002.ItemRemoved(item.Id));
         client.Send(DestroyObject(item.Id, item.InstanceFor(character)));
@@ -148,6 +162,7 @@ internal sealed partial class GameServer
         client.Send(Script2002.Initialize(character));
         client.Send(Script2002.Chat($"You salvage {item.Name} into {string.Join(", ", given)}.", 8));
         Log.Info($"{character.Name} salvaged {item.Name} into {string.Join(", ", given)}.");
+        return true;
     }
 
     /// <summary>@salvage [NAME]: the selected pack item (or one by name): its yield, and the salvage when said again.</summary>
@@ -156,6 +171,8 @@ internal sealed partial class GameServer
         var command = text.Trim();
         if (client.Playing is not { } character ||
             !(command.Equals("@salvage", StringComparison.OrdinalIgnoreCase) || command.StartsWith("@salvage ", StringComparison.OrdinalIgnoreCase))) return false;
+        if (character.Health == 0) { client.Send(Script2002.Chat("You must be alive to salvage an item.", 8)); return true; }
+        client.ArmedSalvagingKit = 0;
         var word = command.Length > 8 ? command[9..].Trim() : "";
         SavedItem? named = null;
         if (word.Length > 0)
@@ -167,8 +184,16 @@ internal sealed partial class GameServer
             client.SalvagePick = named.Id;
         }
         if (!character.Items.Any(IsSalvagingKit) && character.Items.Count(i => i.Equipped == 0) < Backpack.Capacity && NewSalvagingKit(character) is { } kit)
-        { character.Items.Add(kit); client.Send(Script2002.Item(character, kit)); client.Send(Script2002.Initialize(character)); }
-        SalvageSelected(client, character, named);
+        {
+            character.Items.Add(kit);
+            character.SalvageKitGiven = true;
+            _characters.Save();
+            client.Send(Script2002.Item(character, kit));
+            client.Send(Script2002.Initialize(character));
+        }
+        var item = named ?? character.Items.FirstOrDefault(i => i.Id == client.SalvagePick);
+        if (item is null) client.Send(Script2002.Chat("Select an item in your pack or say @salvage NAME to preview its materials.", 8));
+        else SalvageItem(client, character, item, confirm: true);
         return true;
     }
 }

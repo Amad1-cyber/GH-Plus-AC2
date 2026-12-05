@@ -225,7 +225,12 @@ internal sealed partial class GameServer
                 if (_world.Population.Glyphs.Template is { } jewel) { item.Entity = VaultGlyphs.GlyphEntity; item.Visual = jewel.Visual; item.Icon = jewel.Icon; }
                 item.Mask = 0; item.Authored = true; item.NativeName = null;
                 if (IsManual(item)) { item.Icon = ManualIcon; item.CraftTrait = 0; } // the Beginner's Manual keeps its parchment (ManualGameplay.cs)
-                else if (IsSalvagingKit(item) && _world.Population.Glyphs.Template is { } kitBasis) { item.Icon = KitIcon(kitBasis); item.CraftTrait = 0; } // its tools (SalvageGameplay.cs)
+                else if (IsSalvagingKit(item))
+                {
+                    if (_world.Population.Glyphs.Template is { } kitBasis) item.Icon = KitIcon(kitBasis);
+                    item.CraftTrait = 0;
+                    item.Text = SalvagingKitWords;
+                }
                 // A quest's item is drawn by what it is (1.0.1, your "?" items: a Mandible, Roasted Meat, an Obelisk Rubbing); the glyphs
                 // and the Death Sigil stay the talisman.
                 else if (item.Quest != 0 && !VaultGlyphs.IsGlyph(item) && !IsDeathSigil(item) && NamedIcon(item.Name) is var named and not 0) item.Icon = named;

@@ -200,7 +200,7 @@ internal static class ArmouryScenario
                 Say($"@recipe {recipe}");
                 c.WaitFor(() => Told("Ingredients:"), 3);
                 Check(First($"Recipe {recipe}:") == $"Recipe {recipe}: Fire Elemental Squire Sword, level 14, {10 + 14 * 5} gold. Unlocked." &&
-                      First("Ingredients:") == "Ingredients: 3 Iron; 3 Brimstone; 1 Wood. Only items in the backpack count.",
+                      First("Ingredients:") == "Ingredients: 1 Iron; 1 Brimstone; 1 Wood. Only items in the backpack count.",
                     $"@recipe {recipe} explains the fire sword ({First($"Recipe {recipe}:")} {First("Ingredients:")})");
                 foreach (var (material, amount) in new[] { ("Iron", 30), ("Brimstone", 30), ("Wood", 10) })
                 {

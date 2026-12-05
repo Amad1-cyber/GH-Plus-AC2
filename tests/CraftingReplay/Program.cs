@@ -50,6 +50,8 @@ try
         Check(client.WaitFor(() => Said($"Bought {count} {name}"), 3), $"the vendor sells {count} {name}");
     }
     var installedCount = world.Crafting.Recipes.Values.Count(r => r.Class.StartsWith("Rcp_", StringComparison.Ordinal));
+    Check(world.Crafting.Recipes.Values.SelectMany(r => r.Ingredients).All(i => i.Amount == 1),
+        $"all {installedCount} installed recipes require one unit of each listed component");
     var armouryCount = MODAC2.WorldCraft.ArmouryCatalog.All.Count;
     Say("@crafting"); Check(client.WaitFor(() => Said($"{installedCount + armouryCount} recipes"), 3),
         $"crafting lists all {installedCount} installed recipes and the armoury's {armouryCount} recipes");
@@ -60,14 +62,14 @@ try
     Say("@craft 33");
     Check(client.WaitFor(() => Said("requires level 5"), 3) && PackState() == before, "a level refusal spends no ingredients");
     Say($"@xp {PlayerProgression.ForNumber(5).Experience}"); client.WaitFor(() => Said("You reached level 5"), 3);
-    Say("@craft 33"); Check(client.WaitFor(() => Said("15 more Iron"), 3) && PackState() == before, "missing ingredients are named and leave the pack unchanged");
+    Say("@craft 33"); Check(client.WaitFor(() => Said("1 more Iron"), 3) && PackState() == before, "missing ingredients are named and leave the pack unchanged");
     Say("@craft 34"); Check(client.WaitFor(() => Said("recipe is locked"), 3), "Quality boots cannot be made before Basic mastery");
     Say("@material Iron 40");
     Check(client.WaitFor(() => Said("need 40 gold"), 3) && Read().Gold == 0, "material purchase refuses insufficient gold");
     Say("@gold 10000"); client.WaitFor(() => Said("gold"), 3);
-    Buy("Iron", 40);
-    Check(Read().Gold == 9960 && Read().Items.Single(i => i.Entity == 0x470010F3).Quantity == 40,
-        "the purchase charges every unit and saves one stack of 40");
+    Buy("Iron", 3);
+    Check(Read().Gold == 9997 && Read().Items.Single(i => i.Entity == 0x470010F3).Quantity == 3,
+        "the purchase charges every unit and saves one stack of three");
     var raw = Read().Items.Single(i => i.Entity == 0x470010F3);
     uint? WireQuantity(IEnumerable<byte[]> messages, ulong item)
     {
@@ -79,7 +81,7 @@ try
         reader.ReadUInt64(); var quantity = reader.ReadUInt32();
         return reader.BaseStream.Position == reader.BaseStream.Length ? quantity : null;
     }
-    Check(WireQuantity(client.Inbox, raw.Id) == 40, "the native item description carries quantity 40 in its existing quantity field");
+    Check(WireQuantity(client.Inbox, raw.Id) == 3, "the native item description carries quantity three in its existing quantity field");
     var state = PackState(); var gold = Read().Gold;
     foreach (var invalid in new[] { "0", "-1", "501", "4294967295" })
     {
@@ -126,8 +128,8 @@ try
     client.Script(0x82060012, Execute(raw.Id));
     Check(client.WaitFor(() => Said("Crafted Leather Boots (Basic)") && CraftReply(0x8206001C, 24, 0), 3),
         "the native Craft button crafts Basic boots and releases the pending UI action");
-    Check(Read().Items.Single(i => i.Entity == 0x470010F3).Quantity == 25 && Read().CraftProgress.GetValueOrDefault(33u) == 1,
-        "crafting consumes exactly 15 units and saves practice separately from combat skills");
+    Check(Read().Items.Single(i => i.Entity == 0x470010F3).Quantity == 2 && Read().CraftProgress.GetValueOrDefault(33u) == 1,
+        "crafting consumes exactly one unit and saves practice separately from combat skills");
     var made = Read().Items.Single(i => i.CraftedRecipe == 33);
     Check(made.Entity == 0x47000FDC && made.CraftQuality == 1 && made.CraftedBy == "Artisan", "the native boots retain their recipe, maker and quality bonus");
     // 0.5.3: the 2002 treasure properties, read from the installed data (20: armour, damage, speed and vigor cost, five tiers each).
@@ -156,19 +158,20 @@ try
     state = PackState(); Say("@craft 33");
     Check(client.WaitFor(() => Said("Wait a moment"), 3) && PackState() == state, "rapid repeated crafting cannot consume another batch");
     client.Collect(2.2); Say("@craft 33"); client.WaitFor(() => Said("Crafted Leather Boots (Basic)"), 3);
-    client.Collect(2.2); state = PackState(); Say("@craft 33");
-    Check(client.WaitFor(() => Said("5 more Iron"), 3) && PackState() == state, "a partly funded attempt consumes none of its available 10 units");
-    Buy("Iron", 35);
-    Check(Read().Items.Single(i => i.Entity == 0x470010F3).Quantity == 45, "buying more materials merges into the existing stack");
+    Buy("Iron", 2);
+    Check(Read().Items.Single(i => i.Entity == 0x470010F3).Quantity == 3, "buying more materials merges into the existing stack");
     for (var n = 0; n < 3; n++) { client.Collect(2.2); Say("@craft 33"); Check(client.WaitFor(() => Said("Crafted Leather Boots (Basic)"), 3), "another successful craft advances practice"); }
     Check(client.WaitFor(() => Said("You mastered Leather Boots (Basic)"), 3) && Read().CraftProgress.GetValueOrDefault(33u) == 5 && Read().KnownRecipes.Contains(34),
         "five successful crafts master Basic boots and unlock the successor named by the native grant action");
     Check(!Read().Items.Any(i => i.Entity == 0x470010F3), "an exactly consumed material stack leaves no zero-quantity item");
-    Buy("Iron", 27); Buy("Stone", 27);
+    Buy("Iron", 1);
+    client.Collect(2.2); state = PackState(); Say("@craft 34");
+    Check(client.WaitFor(() => Said("1 more Stone"), 3) && PackState() == state, "a partly funded attempt preserves its available Iron");
+    Buy("Stone", 1);
     var consumed = Read().Items.Where(i => i.Entity is 0x470010F3 or 0x470010F4).Select(i => i.Id).ToHashSet();
     client.Collect(2.2); Say("@craft 34");
     Check(client.WaitFor(() => Said("Crafted Leather Boots (Quality)"), 3), "the unlocked Quality recipe consumes both materials");
-    Check(!Read().Items.Any(i => i.Entity is 0x470010F3 or 0x470010F4), "all of both 27-unit inputs were consumed");
+    Check(!Read().Items.Any(i => i.Entity is 0x470010F3 or 0x470010F4), "one of each required material was consumed");
     var better = Read().Items.Single(i => i.CraftedRecipe == 34);
     Check(!consumed.Contains(better.Id), "the crafted replacement never reuses a consumed stack's dead identity");
     bool CorrectDestroy(ulong item, IEnumerable<byte[]> messages)
@@ -183,23 +186,23 @@ try
     Check(client.WaitFor(() => Wire.ExamineProfiles(client.Inbox).Any(p => p.Texts?.Contains("Armour 7: creatures' blows do 93% of their damage.") == true), 3),
         "crafted Quality boots provide leather's 5 armour plus their 2-point quality bonus");
     // Follow two more native mastery grants, then exercise a paid recipe with a rare ingredient.
-    Buy("Iron", 108); Buy("Stone", 108);
+    Buy("Iron", 4); Buy("Stone", 4);
     for (var n = 0; n < 4; n++) { client.Collect(2.2); Say("@craft 34"); Check(client.WaitFor(() => Said("Crafted Leather Boots (Quality)"), 3), "Quality practice advances toward its next native grant"); }
     Check(Read().KnownRecipes.Contains(38), "Quality mastery unlocks Reinforced Boots (Basic) from the installed grant action");
-    Buy("Iron", 200); Buy("Stone", 200);
+    Buy("Iron", 5); Buy("Stone", 5);
     for (var n = 0; n < 5; n++) { client.Collect(2.2); Say("@craft 38"); Check(client.WaitFor(() => Said("Crafted Reinforced Boots (Basic)"), 3), "Reinforced practice advances toward the paid recipe"); }
     Check(Read().KnownRecipes.Contains(40), "Reinforced mastery unlocks its native Quality successor");
     Say($"@xp {PlayerProgression.ForNumber(10).Experience}"); client.WaitFor(() => Read().Level >= 10, 3);
-    Buy("Iron", 52); Buy("Stone", 52); client.Collect(2.2);
+    Buy("Iron", 1); Buy("Stone", 1); client.Collect(2.2);
     state = PackState(); gold = Read().Gold; Say("@craft 40");
-    Check(client.WaitFor(() => Said("10 more Silver"), 3) && PackState() == state && Read().Gold == gold,
+    Check(client.WaitFor(() => Said("1 more Silver"), 3) && PackState() == state && Read().Gold == gold,
         "a missing rare ingredient spends neither the earlier reserved materials nor the recipe's gold");
-    Buy("Silver", 10); gold = Read().Gold;
+    Buy("Silver", 1); gold = Read().Gold;
     Say("@craft 40");
     Check(client.WaitFor(() => Said("Crafted Reinforced Boots (Quality)"), 3) && Read().Gold == gold - 300 &&
         !Read().Items.Any(i => i.Entity is 0x470010F3 or 0x470010F4 or 0x470010FE),
         "the paid recipe spends its native 300 gold and all three exact material inputs");
-    Buy("Iron", 24); client.Collect(2.2); Say("@craft 127");
+    Buy("Iron", 10); client.Collect(2.2); Say("@craft 127");
     Check(client.WaitFor(() => Said("Crafted"), 3) && Read().Items.Any(i => i.CraftedRecipe == 127 && i.Entity == 0x47000F0F),
         "the recovered Peasant Sword recipe produces its native weapon");
     var sword = Read().Items.Single(i => i.CraftedRecipe == 127);
@@ -237,7 +240,7 @@ try
         "mastery, unlocked recipes, worn quality equipment and material quantities survive relogging");
     var ironAfterLogin = Read().Items.Single(i => i.Entity == 0x470010F3);
     Check(WireQuantity(client.Transcript, ironAfterLogin.Id) == 9, "the restored material stack is sent with its saved quantity");
-    Say("@recipe 34"); Check(client.WaitFor(() => Said("27 Iron; 27 Stone"), 3), "recipe advice names the recovered ingredient quantities");
+    Say("@recipe 34"); Check(client.WaitFor(() => Said("1 Iron; 1 Stone"), 3), "recipe advice shows one of each ingredient");
     Check(friend.Connect() is null, "a second crafting client logs in");
     var friendId = friend.CreateCharacter("Apprentice"); Check(friend.EnterWorld(friendId), "the trading partner enters");
     friend.SceneRenderingComplete(); friend.Collect(1.2);
@@ -283,8 +286,8 @@ try
     Say("@take"); Check(client.WaitFor(() => Said("You take"), 3), "one spare item can be moved out of the full pack");
     FriendSay("@craft 33");
     Check(friend.WaitFor(() => FriendSaid("Crafted Leather Boots (Basic)"), 3) &&
-        Read("Apprentice").Items.Count(i => i.Equipped == 0) == Backpack.Capacity && Read("Apprentice").Items.Single(i => i.Entity == 0x470010F3).Quantity == 1,
-        "one free output slot permits the craft while preserving the unused material unit");
+        Read("Apprentice").Items.Count(i => i.Equipped == 0) == Backpack.Capacity && Read("Apprentice").Items.Single(i => i.Entity == 0x470010F3).Quantity == 15,
+        "one free output slot permits the craft while preserving the unused materials");
     // ---- Arwic's Crafting Hall (1 December 2026, your "add a crafting area at Arwic ... all sorts of crafts") ----
     Say("@goto hall"); Check(client.WaitFor(() => Said("Crafting Hall of Arwic"), 3), "@goto hall takes the crafter to Arwic's Crafting Hall");
     client.Collect(5.2);
@@ -307,13 +310,12 @@ try
     Say($"@recipe {sabatonRecipeId}"); client.WaitFor(() => Said("Ingredients:"), 3);
     var ingredientLine = Wire.Chats(client.Inbox).FirstOrDefault(t => t.StartsWith("Ingredients:")) ?? "";
     var needed = System.Text.RegularExpressions.Regex.Matches(ingredientLine, @"(\d+) ([^;.]+)").Select(m => (Amount: uint.Parse(m.Groups[1].Value), Name: m.Groups[2].Value.Trim())).ToList();
-    Check(needed.Count >= 1 && needed.Any(n => n.Name == "Stone"), $"copper is made of stone: {string.Join("; ", needed.Select(n => $"{n.Amount} {n.Name}"))}");
+    Check(needed.All(n => n.Amount == 1) && needed.Any(n => n.Name == "Stone"), $"copper sabatons take one of each component, including stone ({ingredientLine})");
     foreach (var (amount, material) in needed) { Say($"@material {material} {amount}"); Check(client.WaitFor(() => Said($"Bought {amount} {material}"), 3), $"the Hall sells {amount} {material}"); }
     Say($"@craft {sabatonRecipeId}");
     Check(client.WaitFor(() => Said($"Crafted {sabatons.Name}"), 4) && Read().Items.Any(i => i.CraftedRecipe == sabatonRecipeId && i.Name == sabatons.Name && i.CraftedBy == "Artisan"),
         $"{sabatons.Name} is crafted at the Hall (recipe {sabatonRecipeId}) and is in the pack ({string.Join(" | ", Wire.Chats(client.Inbox).TakeLast(3))}; level {Read().Level} of {sabatons.Level})");
-    Buy("Acid Vial", 40);
-    Buy("Crystal", 38);
+    foreach (var pigment in world.Crafting.Recipes[2].Ingredients.Skip(1)) Buy(pigment.Description, pigment.Amount);
     client.Collect(2.2);
     Say("@craft 2");
     Check(client.WaitFor(() => Said("Applied Dye Armor Bronze"), 3) &&
@@ -330,6 +332,17 @@ try
     Say("@craft 312");
     Check(client.WaitFor(() => Said("Crafted Distill Silver"), 3) && Read().Items.Any(i => i.Entity == 0x470010FE && i.CraftedRecipe == 312),
         "Iron Management distills iron into the installed silver item");
+    var pyrealMote = world.Crafting.Materials[0x50070000];
+    var choriziteMote = world.Crafting.Materials[0x50040000];
+    Buy(pyrealMote.Name, 1); Buy(choriziteMote.Name, 1);
+    var hallPack = Read().Items.Where(i => i.Equipped == 0).ToList();
+    var sabatonIndex = hallPack.FindIndex(i => i.CraftedRecipe == sabatonRecipeId);
+    var sabaton = hallPack[sabatonIndex];
+    Say($"@imbue {sabatonIndex + 1}");
+    Check(client.WaitFor(() => Said($"You imbue {sabaton.Name}"), 3) &&
+        Read().Items.Any(i => i.Id == sabaton.Id && i.CraftQuality == sabaton.CraftQuality + 1) &&
+        Read().Items.All(i => i.CraftTrait != pyrealMote.CraftTrait && i.CraftTrait != choriziteMote.CraftTrait),
+        "forge imbuing consumes exactly one mote of each kind");
     // ---- The crafting bench window (0.4.91, your "create a GUI for crafting/selling/buying/trading"): a forge's loot window of tabs and recipes ----
     {
         Wire.OpenedLoot? LastWindow() => Wire.Calls(client.Inbox).Where(c => c.Function == Wire.OpenedLootCall)
@@ -358,8 +371,8 @@ try
         var recipeLines = recipeAt != 0 ? Examined(recipeAt) : [];
         Check(recipeLines.Any(t => t.StartsWith("Ingredients:")) && recipeLines.Any(t => t.StartsWith("Chance to fail:") && t.Contains("halved at the forge")),
             $"examining a recipe names its ingredients and the failure chance at the forge ({recipeLines.FirstOrDefault()})");
-        // A recipe the pack can fill: Peasant Sword (127) takes 24 Iron; the Weapons tab lists the ones that are ready first.
-        Buy("Iron", 24);
+        // Peasant Sword (127) takes one Iron. The Weapons tab lists the recipes that are ready first.
+        Buy("Iron", 1);
         Say("@bench Weapons"); client.WaitFor(() => LastWindow() is { } w && w.Items.Count > 0, 3); client.Collect(0.5);
         var madeBefore = Read().CraftProgress.Values.Sum(v => (long)v);
         Say("@benchtake 1");
@@ -407,9 +420,11 @@ try
         int Crafted(MODAC2.WorldCraft.ArmouryItem i) => i.Armour + GameServer.CraftedQuality;
         Check(Found(named) == 17 && Found(named) < named.Armour && Found(steelSword) == 0, $"a found piece has 75% of the forged armour ({named.Armour} becomes {Found(named)}); a sword keeps its own");
         Check(Found(named) < Crafted(copper) && Crafted(copper) < Crafted(goldPiece), $"found {Found(named)} < crafted copper {Crafted(copper)} < crafted gold {Crafted(goldPiece)} (one set's breastplate: found, forged in copper, forged in gold)");
-        var metalSets = MODAC2.WorldCraft.ArmouryCatalog.All.Where(i => i.Set.Length > 0 && i.Material.Length > 0).Select(i => i.Set).Distinct().ToList();
-        Check(metalSets.Count == 50 && MODAC2.WorldCraft.ArmouryCatalog.All.Where(i => i.Set.Length > 0 && i.Material.Length > 0).All(i => i.Bodies.SequenceEqual(MODAC2.WorldCraft.ArmouryCatalog.Humans)),
-            "the ten heavy sets are forged in five metals each (fifty metal sets beside the fifty named ones), made for human men and women");
+        var metalPieces = MODAC2.WorldCraft.ArmouryCatalog.All.Where(i => i.Set.Length > 0 && i.Material.Length > 0).ToArray();
+        var variants = MODAC2.WorldCraft.ArmouryCatalog.SetMetals.Length + MODAC2.WorldCraft.ArmouryCatalog.SetAlloys.Length;
+        Check(metalPieces.Select(i => i.Set).Distinct().Count() == MODAC2.WorldCraft.ArmouryCatalog.HeavySets * variants &&
+              metalPieces.All(i => i.Bodies.SequenceEqual(MODAC2.WorldCraft.ArmouryCatalog.Humans)),
+            $"the ten heavy sets are forged in each of the {variants} metals and alloys for human men and women");
         Check(Read().Items.Single(i => i.CraftedRecipe == sabatonRecipeId).CraftQuality >= GameServer.CraftedQuality && Read().Items.Single(i => i.CraftedRecipe == sabatonRecipeId).ArmourOverride == sabatons.Armour,
             $"the crafted sabatons have the full armour ({sabatons.Armour}) and {GameServer.CraftedQuality}+ quality");
         var craftedItem = Read().Items.Single(i => i.CraftedRecipe == sabatonRecipeId);
@@ -596,6 +611,41 @@ try
             "examining it names the property and its percent as a 2002 treasure property");
     }
     Say("@vocations"); Check(client.WaitFor(() => Said("Toolmaking level"), 3), "@vocations lists Toolmaking beside the other crafts");
+    Say("@salvage"); client.WaitFor(() => Said("to preview its materials"), 3);
+    var kit = Read().Items.Single(GameServer.IsSalvagingKit);
+    void SelectPackItem(ulong item)
+    {
+        client.Drain(); client.Script(Wire.SelectRequest, Wire.Identity(item));
+    }
+    void ArmKit()
+    {
+        Use(kit.Id);
+        Check(client.WaitFor(() => Said("Click a weapon, armour piece"), 3), "using the kit arms it for a pack click");
+    }
+    var testItems = new List<ulong>();
+    for (var n = 0; n < 2; n++)
+    {
+        Say("@item 47000FDC"); client.WaitFor(() => Said("is put in your backpack"), 3);
+        testItems.Add(Read().Items.Last(i => i.Entity == 0x47000FDC && i.CraftedRecipe == 0).Id);
+    }
+    SelectPackItem(testItems[0]); client.Collect(0.2);
+    ArmKit();
+    Check(testItems.All(item => Read().Items.Any(i => i.Id == item)), "arming the kit leaves previously selected gear intact");
+    var protectedItem = Read().Items.First(i => i.Bonded && i.Id != kit.Id);
+    state = PackState(); SelectPackItem(protectedItem.Id);
+    Check(client.WaitFor(() => Said(protectedItem.Equipped == 0 ? "cannot be salvaged" : "Take off your"), 3) && PackState() == state,
+        "a protected item is refused without changing the pack");
+    var wood = world.Crafting.Materials.Values.Single(i => i.Name == "Wood").Entity;
+    long WoodInPack() => Read().Items.Where(i => i.Entity == wood).Sum(i => (long)i.Quantity);
+    var woodBefore = WoodInPack();
+    foreach (var item in testItems)
+    {
+        client.Collect(0.2); ArmKit(); SelectPackItem(item);
+        Check(client.WaitFor(() => Said("You salvage Leather Boots into 2 Wood"), 3) && Read().Items.All(i => i.Id != item),
+            "one click salvages the targeted item while the kit is armed");
+    }
+    Check(WoodInPack() == woodBefore + 4 && Read().Items.Single(GameServer.IsSalvagingKit) is { Quantity: 1, Bonded: true } savedKit && savedKit.Id == kit.Id,
+        "the same attuned kit salvages two items, returns every material, and is available again");
     Say("@die"); client.WaitFor(() => Said("You have died"), 3); state = PackState();
     Say("@craft 33"); Check(client.WaitFor(() => Said("must be alive"), 3) && PackState() == state, "dead characters cannot craft or consume inputs");
     ScriptLibrary.Audit(client.Transcript.Concat(friend.Transcript), args[1], Check);

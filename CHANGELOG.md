@@ -3,6 +3,24 @@
 Every release's note, newest first: the notes the Player shows in its What's new window.
 They name Mod-AC2's own world, Kingsland at www.mod-ac2.net; GH+ AC2 has the same server, tools and Player.
 
+## Version 1.0.5, build 218 (published 2026-12-05)
+
+**Skills window**
+
+Skill ranks refresh immediately when you press Raise. Finishing an untrain removes the skill from the open Skills window.
+
+## Version 1.0.5, build 217 (published 2026-12-05)
+
+**Crafting and salvage**
+
+Crafting and imbuing use one unit of each required ingredient. The forge bench and @recipe show the updated costs. Double-click the Salvaging Kit, then click a weapon, armour piece, shield or jewel in your backpack to salvage it. The kit has unlimited uses. @salvage still previews and confirms salvage through chat.
+
+## Version 1.0.5, build 216 (published 2026-12-05)
+
+**Skills window**
+
+Version 1.0.5. The Skills window shows the new rank the moment you press Raise. The server now answers with the 2002 game's own single-skill update, which redraws that skill's row; until now it sent a message the game reads as a new skill list, so the window kept the old number until it was rebuilt. A skill you untrain leaves the window at once, and a skill's recharge after you use it reaches the game's own skill list.
+
 ## Version 1.0.4, build 215 (published 2026-12-04)
 
 **Salvage, gold and alloys**

@@ -450,7 +450,7 @@ the text has to be decoded.)
 
 The 0.4.34 log at 23:07:32–34 contains six actual Raise requests, `0x8214000C`, argument
 `010000000A000000` (integer skill 10). The earlier statement that the window never sent Raise applies to the earlier
-sessions. The saved character already held the raised rank. `WM_Skill::UpdateInfo`, `0x82140011`, calls `CAgent::2`, which
+sessions. The saved character already held the raised rank. `0x82140011` (read here as `WM_Skill::UpdateInfo`; it is UpdateRepository, see *Skills window messages* below) calls `CAgent::2`, which
 updates the native character/examination UI; this update is now sent alongside the full repository, including last-used
 time and flag 0x20 for recharging skills. Inventory initialization also gets this metadata refreshed.
 
@@ -475,7 +475,7 @@ older protocol replay to consume stale replies. The loopback bridge and Player c
 The follow-up real-game report showed that the previous tests accepted two incorrect field values.
 SkillInfo package 0x231 field 2 is **allocated experience**, not rank. Its getter (function 0x1D) is used by
 SkillSystem package 0x234's diagnostic text followed by the literal ` xp `. The installed advancement table calculates
-the displayed rank and the next Raise price. Both the full repository and 0x82140011 incremental info now send saved
+the displayed rank and the next Raise price. Both the full repository and the incremental info (0x8214000D since build 216) now send saved
 SkillExperience. Older rank-only saves receive their table-derived investment before the login profile is serialized.
 The replay decoder now calculates rank from XP and also asserts the raw investment independently of rank.
 
@@ -490,3 +490,21 @@ The native English graphics table **0x250007C6** names Texture Detail at string 
 texture-detail selector: new highest colour surface levels are 2x the first available originals, and lower levels retain
 their exact original bytes. Some retail chains reserve their first slot for an absent highres.dat; the builder fills
 that slot. Other chains receive an extra first level. This changes no executable, native control code or model geometry.
+
+## Skills window messages (1.0.5, build 216)
+
+Read from the installed client with `tools/ScriptProbe` (portal.dat 0x56000005), correcting the 0.4.35 reading above. The
+6330 WM_Skill handlers each hand their argument to the player's CAgent:
+
+| Message | Argument | CAgent | What the client does |
+| --- | --- | --- | --- |
+| `0x8214000E` UpdateEverything | SkillRepository | fn 3 | The repository replaces the agent's (Agent fn 0x6C, register 23); CM_Character fn 5 refreshes the character window as a whole. |
+| `0x8214000D` UpdateInfo | SkillInfo | fn 7 | SkillRepository fn 9 puts the info into the table (ARHash fn 2, keyed by SkillInfo fn 0xF, register 9 = skill id); CM_Character fn 6(skill) redraws that skill's row in the Skills window; CExaminationSystem fn 6 its examine text. |
+| `0x82140011` UpdateRepository | SkillRepository | fn 2 | Only the header (credits, untraining): SkillRepository fn 0x13 gives the new repository the **old** table, then it replaces the agent's; CM_Character fn 5. |
+| `0x82140014` RemoveInfo | skill id (integer) | fn 1 | SkillRepository fn 0x14 removes it from the table (ARHash fn 3); CM_Character fn 6(skill) redraws its row. |
+
+Builds 55 to 215 sent each skill's SkillInfo to `0x82140011`. The client took the SkillInfo as its whole repository (with
+the old table moved into its register 3) and never redrew the skill's row, so the Skills window kept the old rank after
+Raise until it was rebuilt. Build 216 sends `0x8214000D` for every skill change (raise, train, recharge after use) and
+`0x82140014` for a skill the character no longer has. AC2RE's later ids agree (`Skill__UpdateInfo = 0x8214000D`,
+`Skill__UpdateRepository = 0x82140011`). The window itself still needs your check in the game.

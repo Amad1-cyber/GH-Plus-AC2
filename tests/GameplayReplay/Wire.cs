@@ -164,6 +164,24 @@ internal static partial class Wire
     public const uint SkillBookCall = 0x8214000E, TrainRequest = 0x82140002, UntrainRequest = 0x82140007,
         RaiseRequest = 0x8214000C, CancelUntrainRequest = 0x82140001, UseSkillRequest = 0x8204000B;
 
+    /// <summary>
+    /// The 6330 client's WM_Skill handlers (1.0.4 build 216): 0x8214000D UpdateInfo takes one SkillInfo and redraws that
+    /// skill's row in the Skills window; 0x82140014 RemoveInfo takes a skill id off it; 0x82140011 UpdateRepository takes
+    /// only a repository header (it keeps the client's old skill table), so a SkillInfo must never be sent there.
+    /// </summary>
+    public const uint SkillInfoCall = 0x8214000D, SkillRemoveCall = 0x82140014, SkillRepositoryHeaderCall = 0x82140011;
+
+    /// <summary>One skill's SkillInfo as UpdateInfo sends it: the skill, its allocated XP (field 2), flags and last-used time.</summary>
+    public readonly record struct SkillInfoUpdate(uint Skill, uint AllocatedXp, uint Flags, double LastUsed);
+
+    public static IEnumerable<SkillInfoUpdate> SkillInfos(IEnumerable<byte[]> messages) =>
+        Calls(messages).Where(c => c.Function == SkillInfoCall && c.Args.Length >= 68)
+            .Select(c => new SkillInfoUpdate(U32(c.Args, 64), U32(c.Args, 36), U32(c.Args, 40), BitConverter.ToDouble(c.Args, 28)));
+
+    /// <summary>The skills RemoveInfo took off the Skills window.</summary>
+    public static IEnumerable<uint> SkillRemovals(IEnumerable<byte[]> messages) =>
+        Calls(messages).Where(c => c.Function == SkillRemoveCall && c.Args.Length >= 8 && U32(c.Args, 0) == 1).Select(c => U32(c.Args, 4));
+
     /// <summary>A scripted integer argument.</summary>
     public static byte[] Integer(uint value) => ReplayClient.Words(1, value);
 

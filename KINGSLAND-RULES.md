@@ -151,7 +151,7 @@ elsewhere in these notes, which are in the curve's units, hold for that setting)
     the installed 2002 weapon record itself: Humans receive a Sapling Bow, Rusty Sword or Apprentice Staff at random;
     Lugians receive a Shortsword and Tumeroks a Hook Sword because their installed starter sets have no bow or staff. The
     selected weapon is bonded to its owner and uses the installed item data. No retail combat formula is inferred.
-  - two Healing Draughts, two Vigor Draughts, a Cabbage, a Bread Loaf and a Death Sigil;
+  - two Healing Draughts, two Vigor Draughts, a Cabbage, a Bread Loaf, a Death Sigil, a Torch, a Beginner's Manual, and an attuned Salvaging Kit (given once at entry);
   - a cloth hat, gloves, boots, tunic and pantaloons, worn and attuned (the species' own starter pieces under Kingsland's
     names; armour 2 each). The 2002 data has no hat model, so the hat shows nothing yet.
 - `MODAC2_CLASSIC_START=1` keeps the start from before (10 and 25, the species' three weapons, the health potion); the replays
@@ -238,6 +238,13 @@ and meals retain their out-of-combat health and vigor recovery. The Water Flask,
 `server/TreasureChestGameplay.cs`: the data's own Tier 1 to 8 Chests, one beside every dungeon warden (tier 1 + level/8, at most 8)
 and every vault shard. A full chest gives its opener tier x (5 + level) pyreals and 2 + tier/3 pieces of treasure in its tier's
 grade; it fills again 30 minutes after it is opened (one opener at a time).
+
+## Crafting costs and salvage
+
+- Installed and Armoury recipes spend one unit of each required ingredient. The equipment worked on by recipes such as dyes is
+  retained. The forge's crafting bench and `@recipe` show the amounts that Kingsland spends.
+- Double-click the Salvaging Kit, then click a piece of equipment in your backpack to salvage it. The kit has unlimited uses.
+  `@salvage NAME` previews the yield and `@salvage` within 10 seconds confirms it.
 
 ## The 2002 item properties and crafting mutations (0.5.3 build 158)
 
@@ -383,6 +390,6 @@ These are not in the 2002 data, so Kingsland either uses the rules above or leav
 ## Kingsland 1.0.00 scope freeze
 
 Kingsland `1.0.00` targets a complete, stable *Asheron's Call 2: Fallen Kings* world for the **installed 2002 client (`2.0.20.6330`)**:
-- **In scope:** 2002 combat, skills, effects, loot, shops (`ShopWindowGameplay`), crafting bench (`CraftBenchWindow`), quests/retold & wiki quests, dungeons, kingdoms (from level 10), fellowships, allegiance (`Social > Allegiance` presence & XP up), Messenger & friends list (`Player`), LAN + Cloudflare tunnel hosting, World Craft editor, and optional local Remastery (up to Grade 9 meadow ground cover).
+- **In scope:** 2002 combat, skills, effects, loot, shops (`ShopWindowGameplay`), crafting bench (`CraftBenchWindow`, 1-unit recipe/imbuing costs and click-to-salvage kit), quests/retold & wiki quests, dungeons, kingdoms (from level 10), fellowships, allegiance (`Social > Allegiance` presence & XP up), Messenger & friends list (`Player`), LAN + Cloudflare tunnel hosting, World Craft editor (including terrain formations), and optional local Remastery (up to Grade 10 grass draw distance, Very High landscape, and even ground cover).
 - **Explicitly deferred beyond `1.0.00`:** later-client systems (`mount` riding, Hero system, Craft 2.0 Spellbinding), rollout of a modified terrain archive on Kingsland, and multi-server scaling.
 - **Decided on 4 December 2026 (your answers):** also after `1.0.00`, and out of the release checklist's count: summoned pets, 24/7 hosting without the host PC, the cloud image and its restore check, a later-compatible client path, Grade 3-style graphics and editor targets, more content after the stable core, and scaling. No code signing for `1.0.00`. **In `1.0.00`:** World Craft's land editing for Server Tool worlds (a separate `cell_1.dat` that the world's server and players share; Kingsland's own land unchanged) and **dynamic weather**, limited to what the 2002 client's sky, fog, rain and wind can show.

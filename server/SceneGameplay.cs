@@ -370,8 +370,8 @@ internal sealed partial class GameServer
 
     private void Select(Connection client, ulong id)
     {
+        if (SelectSalvageTarget(client, id)) id = 0;
         client.ClientSelection = id;
-        NoteSalvagePick(client, id); // the piece a Salvaging Kit acts on (SalvageGameplay.cs)
         ChangeTarget(client, id);
         if (client.Playing?.Id == id)
         {
@@ -654,6 +654,8 @@ internal sealed partial class GameServer
     private void KillPlayer(Connection client, SavedCharacter character, string killer, bool vitae = true)
     {
         character.Health = 0;
+        client.ArmedSalvagingKit = 0;
+        client.SalvageConfirm = 0;
         var protectedDeath = DropDeathEquipment(client, character);
         client.Effects.Clear();
         SyncPlayerMovement(client, character);

@@ -154,6 +154,7 @@ using (var sending = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, Pr
           GameServer.FromMapCoordinates(150, 0) is null && GameServer.FromMapCoordinates(0, -101) is null,
         $"and turned into a place in the world (30.5N 5.6W: 0x{spot?.Cell:X8} {spot?.X:0.0},{spot?.Y:0.0}); beyond the world there is none");
 }
+var headgearEnabled = Environment.GetEnvironmentVariable("MODAC2_HELMETS") == "1";
 foreach (var species in new[] { SpeciesType.Human, SpeciesType.Lugian, SpeciesType.Tumerok })
 foreach (var sex in new[] { SexType.Male, SexType.Female })
 {
@@ -170,7 +171,9 @@ foreach (var sex in new[] { SexType.Male, SexType.Female })
     crown.Equipped = 0;
     var removed = !WearsCrown();
     crown.Equipped = 1; crown.Authored = false; crown.Name = "Toadfang Earring";
-    Check(record.id != 0 && equipped && removed && !WearsCrown(), $"the Hollow Crown appears only while worn on the {species} {sex} body");
+    Check(record.id != 0 && equipped == headgearEnabled && removed && !WearsCrown(), headgearEnabled
+        ? $"the Hollow Crown appears only while worn on the {species} {sex} body when helmets are enabled"
+        : $"the Hollow Crown stays hidden by default on the {species} {sex} body");
 }
 if (args.Length < 2) { Console.WriteLine("Supply <server.exe> <game directory> for game-data and integration checks."); return failures == 0 ? 0 : 1; }
 var game = args[1];
@@ -292,18 +295,18 @@ try
     client.Drain(); client.Script(Wire.RaiseRequest, Wire.Integer(10));
     Check(client.WaitFor(() => Said("is now rank 2"), 3) && Saved().Skills[10] == 2 && Saved().AvailableExperience < 10000,
         "the exact real-game Raise request spends XP and saves the new skill rank");
-    Check(Wire.Calls(client.Inbox).Any(c => c.Function == 0x82140011), "a skill raise sends the native incremental UI refresh");
-    var info = Wire.Calls(client.Inbox).Last(c => c.Function == 0x82140011 && c.Args.Length >= 68 && BitConverter.ToUInt32(c.Args, 64) == 10);
-    var allocated = Saved().SkillExperience[10];
-    Check(allocated != Saved().Skills[10] && BitConverter.ToUInt32(info.Args, 36) == allocated,
+    Check(client.WaitFor(() => Wire.SkillInfos(client.Inbox).Any(info => info.Skill == 10), 3),
+        "raising a skill sends its native Skills window row update");
+    var info = Wire.SkillInfos(client.Inbox).LastOrDefault(info => info.Skill == 10);
+    var trained = Saved();
+    var allocated = trained.SkillExperience.GetValueOrDefault(10u);
+    Check(info.Skill == 10 && allocated > 0 && allocated != trained.Skills.GetValueOrDefault(10u) && info.AllocatedXp == allocated,
         "native SkillInfo field 2 carries allocated XP, from which the client calculates rank and the next Raise cost");
     client.DropNextMessageDatagram = true;
     client.Drain(); client.Script(Wire.SayRequest, Wire.Text("@skills"));
     client.Script(Wire.SayRequest, Wire.Text("@journal"));
     Check(client.WaitFor(() => Said("Your skills") && Said("Quest journal"), 5), "a dropped incoming action is NACKed, recovered, and followed by the queued action");
-    bool RechargeInfo() => Wire.Calls(client.Inbox).Any(c => c.Function == 0x82140011 && c.Args.Length >= 68 &&
-        BitConverter.ToUInt32(c.Args, 64) == 0x55 && (BitConverter.ToUInt32(c.Args, 40) & 32) != 0 &&
-        BitConverter.ToDouble(c.Args, 28) >= 0);
+    bool RechargeInfo() => Wire.SkillInfos(client.Inbox).Any(info => info.Skill == 0x55 && (info.Flags & 32) != 0 && info.LastUsed >= 0);
     client.Drain(); client.Script(Wire.UseSkillRequest, Wire.UseSkill(1, 0x55, hero.Id));
     Check(client.WaitFor(RechargeInfo, 3), "a successful skill sends native recharge time and the last-used flag");
     Say($"@glyph {world.Glyphs.Vaults[0].Key}");

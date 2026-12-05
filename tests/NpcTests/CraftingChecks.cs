@@ -22,12 +22,14 @@ internal static class CraftingChecks
                 portal.contains(new DataId(item.Entity)) && portal.contains(new DataId(item.Visual)) && portal.contains(new DataId(item.Icon)))),
             "every craft product has an installed entity, appearance and icon");
         check(catalog.Recipes.TryGetValue(33, out var boots) && boots.Level == 5 && boots.Gold == 0 &&
-            boots.Ingredients.Length == 1 && boots.Ingredients[0].Trait == 0x10030000 && boots.Ingredients[0].Amount == 15 &&
+            boots.Ingredients.Length == 1 && boots.Ingredients[0].Trait == 0x10030000 && boots.Ingredients[0].Amount == 1 &&
             boots.Products.SequenceEqual([new CraftProduct(0x47000FDC, 1)]) && boots.Unlocks.Contains(34u),
-            "the 2002 Leather Boots (Basic) recipe requires level 5 and 15 iron, makes its native boots, and grants recipe 34 at mastery");
+            "Leather Boots (Basic) require level 5 and one iron, make the native boots, and unlock recipe 34 at mastery");
         check(catalog.Recipes.TryGetValue(34, out var quality) && quality.Ingredients.Length == 2 &&
-            quality.Ingredients.All(i => i.Amount == 27) && quality.Quality == 2 && catalog.InitiallyLocked.Contains(34),
-            "Quality Leather Boots require 27 iron and 27 stone and start locked");
+            quality.Ingredients.All(i => i.Amount == 1) &&
+            quality.Ingredients.Select(i => i.Trait).Order().SequenceEqual([0x10030000u, 0x10040000u]) &&
+            quality.Quality == 2 && catalog.InitiallyLocked.Contains(34),
+            "Quality Leather Boots require one iron and one stone and start locked");
         check(catalog.Recipes.Values.Any(r => r.Gold > 0) && catalog.Recipes.Values.Any(r => r.Ingredients.Any(i => i.Items.Length > 0)),
             "recipes retain real gold costs and specific trophy requirements");
         var vialRecipes = catalog.Recipes.Values.Where(r => r.Class.StartsWith("Rcp_HumanVial", StringComparison.Ordinal)).ToList();
@@ -45,17 +47,17 @@ internal static class CraftingChecks
         var who = new SavedCharacter { Items = [new SavedItem { Id = 1, Entity = iron.Entity, CraftTrait = iron.CraftTrait,
             CraftTraitAmount = 1, Quantity = 20 }] };
         var plan = CraftCatalog.Plan(who, boots, out _);
-        check(plan is not null && plan.GetValueOrDefault(1UL) == 15 && who.Items[0].Quantity == 20,
-            "planning reserves exactly 15 of 20 units and never mutates the pack");
+        check(plan is not null && plan.GetValueOrDefault(1UL) == 1 && who.Items[0].Quantity == 20,
+            "planning reserves exactly one of 20 units and never mutates the pack");
         var gathered = GameServer.CopyOf(iron, 2, "Choice Iron");
         gathered.MaterialQuality = 2;
         gathered.NativeName = null;
         gathered.Quantity = 5;
         var copy = GameServer.CopyOf(gathered, 3);
         var gatheredPlan = CraftCatalog.Plan(new SavedCharacter { Items = [gathered] }, boots, out _);
-        check(gatheredPlan?.GetValueOrDefault(2UL) == 5 && copy.MaterialQuality == 2 && copy.MaterialRating == 3 &&
+        check(gatheredPlan?.GetValueOrDefault(2UL) == 1 && copy.MaterialQuality == 2 && copy.MaterialRating == 3 &&
               copy.Name == "Choice Iron" && copy.NativeName is null,
-            "five Choice Iron units supply 15 rating, and copying a stack preserves its quality and name");
+            "one Choice Iron unit satisfies the slot, and copying a stack preserves its rating, quality and name");
         check(GameServer.MaterialStack([gathered, who.Items[0]], iron, 1) == who.Items[0] &&
               GameServer.MaterialStack([who.Items[0], gathered], iron, 1, quality: 2) == gathered,
             "standard and gathered materials only add to stacks of matching quality");
@@ -64,10 +66,11 @@ internal static class CraftingChecks
               GameServer.GatheredQuality(3, 20, 35) == 1 && GameServer.GatheredQuality(3, 20, 36) == 0,
             "tool grade and vocation level improve the chance of higher-rated harvests within the authored bounds");
         var duplicate = boots with { Ingredients = [boots.Ingredients[0], boots.Ingredients[0]] };
-        check(CraftCatalog.Plan(who, duplicate, out _) is null && who.Items[0].Quantity == 20,
-            "two requirements cannot spend the same 20 units twice");
-        who.Items[0].Quantity = 14;
-        check(CraftCatalog.Plan(who, boots, out var missing) is null && missing.StartsWith("1 more"),
+        who.Items[0].Quantity = 1;
+        check(CraftCatalog.Plan(who, duplicate, out _) is null && who.Items[0].Quantity == 1,
+            "two requirements cannot spend the same single unit twice");
+        check(CraftCatalog.Plan(new SavedCharacter(), boots, out var missing) is null &&
+              missing == $"1 more {boots.Ingredients[0].Description}",
             "a shortage names the missing units and refuses the whole plan");
         who.Items[0].Quantity = 20; who.Items[0].Equipped = 0x40;
         check(CraftCatalog.Plan(who, boots, out _) is null, "equipped items are never crafting inputs");

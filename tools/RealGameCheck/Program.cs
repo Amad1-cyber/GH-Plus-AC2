@@ -874,6 +874,50 @@ if (only.Contains("wiki-people") && Alive())
     Report("wiki-people", Alive() ? "LOOK" : "FAIL", string.Join("; ", notes) + ". One picture each: the person or stone the wiki's quests added, where the old guides put it" + CrashNote(), [.. pictures]);
 }
 
+if (only.Contains("salvage") && Alive())
+{
+    EnsureAlive(); As("@calm 900");
+    var first = Option("--pack-slot", "1060,592").Split(',').Select(int.Parse).ToArray();
+    var step = int.Parse(Option("--pack-step", "36"));
+    List<(ulong Id, uint Entity, string? Name, uint Quantity)> Pack()
+    {
+        using var saved = JsonDocument.Parse(File.ReadAllBytes(characters));
+        return saved.RootElement.EnumerateArray().Single(c => c.GetProperty("Name").GetString() == Name)
+            .GetProperty("Items").EnumerateArray().Where(i => i.GetProperty("Equipped").GetUInt32() == 0)
+            .Select(i => (i.GetProperty("Id").GetUInt64(), i.GetProperty("Entity").GetUInt32(),
+                i.GetProperty("Name").GetString(), i.GetProperty("Quantity").GetUInt32())).ToList();
+    }
+    (int X, int Y) Slot(int index) => (first[0] + index % 6 * step, first[1] + index / 6 * step);
+    for (var n = 0; n < 2; n++)
+    {
+        var given = Mark(); As("@item 47000FDC");
+        Wait(l => l.Contains("is put in your backpack"), given, 6);
+    }
+    TogglePanel(0x75, 240); Thread.Sleep(1500);
+    var before = Shot("salvage-before");
+    var initial = Pack();
+    var kit = initial.Single(i => i.Name == "Salvaging Kit");
+    var targets = initial.Where(i => i.Entity == 0x47000FDC).ToArray();
+    var salvaged = 0;
+    foreach (var target in targets)
+    {
+        var pack = Pack();
+        var tool = Slot(pack.FindIndex(i => i.Id == kit.Id));
+        var item = Slot(pack.FindIndex(i => i.Id == target.Id));
+        var armed = Mark(); PostClick(0, tool.X, tool.Y); PostClick(0, tool.X, tool.Y);
+        if (Tells(t => t.StartsWith("Click a weapon, armour piece"), armed, 5) is null || !Pack().Any(i => i.Id == target.Id)) break;
+        var clicked = Mark(); PostClick(0, item.X, item.Y);
+        if (Tells(t => t.StartsWith("You salvage "), clicked, 5) is null || Pack().Any(i => i.Id == target.Id)) break;
+        salvaged++;
+    }
+    var after = Pack();
+    var keptKit = after.Contains(kit);
+    Report("salvage", salvaged == 2 && keptKit && Responsive() ? "PASS" : "FAIL",
+        $"{salvaged} of 2 items salvaged by double-clicking the kit and clicking a pack item. Same kit retained: {keptKit}.",
+        before, Shot("salvage-after"));
+    TogglePanel(0x75, 240);
+}
+
 // ---- Remastery Grade 8, the models (2 December 2026, ModelGrade8.cs; not in the default tour: --only models): Checker is taken to Arwic's Crafting Hall, a trader and beside three creatures, and a picture
 // is taken at each, the same places for a copy without the cut meshes and one with them (run it with --source and --client of each), so that rounder limbs, rocks and trees can be compared ---------------
 if (only.Contains("models") && Alive())

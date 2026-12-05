@@ -125,7 +125,7 @@ internal static class SkillsScenario
 
         // ---- raising: each rank costs what the advancement table says ---------------------------------------
         ulong spent = firstRaise; uint rank = 2; var raised = 1;
-        var costsMatch = true;
+        var costsMatch = true; var liveRows = true;
         while (true)
         {
             var cost = table.CostToRaise(spent, a.Cap);
@@ -136,10 +136,14 @@ internal static class SkillsScenario
             var expectedAvailable = available - cost.Value;
             costsMatch &= Said(m, "is now rank") && book.Ranks.GetValueOrDefault(a.Id) == rank + 1 &&
                 book.AllocatedExperience.GetValueOrDefault(a.Id) == spent + cost.Value && after.Available == expectedAvailable && after.Total == total;
+            // The Skills window's row: WM_Skill::UpdateInfo with the raised skill's new XP, never a SkillInfo in UpdateRepository (build 216).
+            liveRows &= Wire.SkillInfos(m).Any(i => i.Skill == a.Id && i.AllocatedXp == spent + cost.Value) &&
+                !Wire.Calls(m).Any(c => c.Function == Wire.SkillRepositoryHeaderCall);
             if (!costsMatch) { Note($"raise {raised + 1}: {Heard(m)}; rank {book.Ranks.GetValueOrDefault(a.Id)} (wanted {rank + 1}), available {after.Available} (wanted {expectedAvailable}), total {after.Total} (wanted {total})"); break; }
             spent += cost.Value; available = expectedAvailable; rank++; raised++;
         }
         Check(costsMatch && raised >= 3, $"each raise costs the table's price and shows the new rank: {raised} raises to rank {rank} for {spent} experience, {available} left");
+        Check(liveRows, "each raise redraws the skill's row in the open Skills window (WM_Skill::UpdateInfo 0x8214000D with its new XP; nothing sent to UpdateRepository)");
         Check(spent == table.SpentAt(rank), $"the experience spent equals the table's total for rank {rank} ({table.SpentAt(rank)})");
 
         var next = table.CostToRaise(spent, a.Cap)!.Value;
@@ -215,6 +219,7 @@ internal static class SkillsScenario
         var finished = Experience(m, (total, available));
         Check(Said(m, "is untrained") && !book.Ranks.ContainsKey(a.Id) && book.UntrainingSkill == 0 && book.Credits == creditsBefore + a.Credits,
             $"when everything is paid back the skill is gone and its credit returns ({Heard(m)})");
+        Check(Wire.SkillRemovals(m).Contains(a.Id), "the untrained skill leaves the open Skills window at once (WM_Skill::RemoveInfo 0x82140014)");
         Check(finished.Total == total + surplus && finished.Available == available + earn,
             $"only the surplus {surplus} counts as new experience (total {finished.Total}, available {finished.Available})");
         total += surplus; available += earn;
@@ -225,6 +230,8 @@ internal static class SkillsScenario
         book = Book(m);
         Check(Said(m, "is untrained") && !book.Ranks.ContainsKey(b.Id) && book.Credits == creditsBefore + b.Credits && book.UntrainingSkill == 0,
             $"an unraised skill is untrained at once and its credit returns ({Heard(m)})");
+        Check(Wire.SkillRemovals(m).Contains(b.Id) && !Wire.SkillInfos(m).Any(i => i.Skill == b.Id),
+            "an unraised skill untrained at once is taken off the Skills window (RemoveInfo) and not sent again");
 
         // ---- prerequisites and dependents -------------------------------------------------------------------
         if (parent is not null && child is not null)

@@ -246,11 +246,7 @@ internal sealed partial class GameServer
         foreach (var entry in ArmouryCatalog.All)
         {
             if (!_world.Population.ItemTemplates.ContainsKey(entry.Template)) continue;
-            var amount = entry.Piece switch
-            {
-                ArmouryPiece.Torso => 4u, ArmouryPiece.Legs => 3u, ArmouryPiece.Shield => 4u, ArmouryPiece.Sword => 3u, _ => 2u,
-            };
-            var parts = new List<(SavedItem? Material, uint Amount)>();
+            var parts = new List<SavedItem?>();
             if (entry.Set.Length > 0)
             {
                 var torso = ArmouryCatalog.All.First(i => i.Set == entry.Set && i.Piece == ArmouryPiece.Torso).Base;
@@ -259,31 +255,30 @@ internal sealed partial class GameServer
                 // An alloy (1.0.4) of its base metal, and a tempered or dark one hardened as steel is.
                 if (entry.Material.Length > 0)
                 {
-                    parts.Add((Metal(MODAC2.WorldCraft.ArmouryCatalog.BaseMetal(entry.Material)), amount));
-                    if (entry.Material is "Steel" or "Blued Steel" or "Darksteel") parts.Add((hardening, 1));
+                    parts.Add(Metal(MODAC2.WorldCraft.ArmouryCatalog.BaseMetal(entry.Material)));
+                    if (entry.Material is "Steel" or "Blued Steel" or "Darksteel") parts.Add(hardening);
                 }
                 // Plate (the platemail and the breastplate), hard leather, padded, reinforced (leather and iron), the robe (cloth).
-                else if (torso is 0x47000ED7 or 0x470011B3) parts.Add((iron, amount));
-                else if (torso == 0x47000FD5) parts.Add((leather, amount));
-                else if (torso == 0x47000FDD) { parts.Add((leather, amount)); parts.Add((iron, (amount + 1) / 2)); }
-                else parts.Add((cloth, amount));
-                parts.Add((gem, 1));
+                else if (torso is 0x47000ED7 or 0x470011B3) parts.Add(iron);
+                else if (torso == 0x47000FD5) parts.Add(leather);
+                else if (torso == 0x47000FDD) { parts.Add(leather); parts.Add(iron); }
+                else parts.Add(cloth);
+                parts.Add(gem);
             }
-            else if (entry.Element != ArmouryElement.None) { parts.Add((iron, amount)); parts.Add((hardening, 1)); parts.Add((Reagent(entry.Element), 2)); }
+            else if (entry.Element != ArmouryElement.None) { parts.Add(iron); parts.Add(hardening); parts.Add(Reagent(entry.Element)); }
             else
             {
-                parts.Add((Of(entry.Material), amount));
-                if (entry.Material == "Steel") parts.Add((hardening, 1));
+                parts.Add(Of(entry.Material));
+                if (entry.Material == "Steel") parts.Add(hardening);
             }
-            if (entry.Piece == ArmouryPiece.Sword) parts.Add((wood, 1));
-            if (entry.Piece == ArmouryPiece.Shield) parts.Add((wood, 2));
-            if (parts.Any(p => p.Material is null)) { skipped.Add(entry.Name); continue; }
-            var ingredients = parts.GroupBy(p => p.Material!.CraftTrait)
-                .Select(g => new CraftIngredient(g.Key, (uint)g.Sum(p => p.Amount), [], g.First().Material!.Name)).ToArray();
+            if (entry.Piece is ArmouryPiece.Sword or ArmouryPiece.Shield) parts.Add(wood);
+            if (parts.Any(p => p is null)) { skipped.Add(entry.Name); continue; }
+            var ingredients = parts.OfType<SavedItem>().DistinctBy(p => p.CraftTrait)
+                .Select(p => new CraftIngredient(p.CraftTrait, 1, [], p.Name)).ToArray();
             // Body armour comes out of the forge at CraftedQuality (+2 armour, a higher grade than the same piece found: FoundPercent).
             var recipe = new CraftRecipe(FirstArmouryRecipe + (uint)entry.Index, "Kingsland_Armoury", entry.Name, entry.Text, entry.Level,
                 10 + entry.Level * 5, ingredients, [new CraftProduct(entry.Template, 1)], [], FoundArmour(entry) > 0 ? CraftedQuality : 1);
-            if (!catalog.Recipes.TryAdd(recipe.Id, recipe)) { skipped.Add($"{entry.Name} (recipe {recipe.Id} taken)"); continue; }
+            if (!catalog.AddRecipe(recipe)) { skipped.Add($"{entry.Name} (recipe {recipe.Id} taken)"); continue; }
             added++;
         }
         if (skipped.Count > 0) Log.Warn($"Armoury: {skipped.Count} pieces have no recipe (a material this game's data lacks): {string.Join(", ", skipped.Take(8))}{(skipped.Count > 8 ? ", ..." : "")}.");

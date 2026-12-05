@@ -13,13 +13,13 @@ internal sealed partial class GameServer
     {
         if (client.Playing is not { } character || character.Health == 0)
         { client.Send(Script2002.Chat("You must be alive to use an item.")); return; }
-        if (target != 0)
-        { client.Send(Script2002.Chat("This item only supports use on yourself.")); return; }
         var item = character.Items.FirstOrDefault(item => item.Id == id);
         if (item is null)
         { client.Send(Script2002.Chat("That item is not in your backpack.")); return; }
+        if (IsSalvagingKit(item)) { UseSalvagingKit(client, character, item, target); return; }
+        if (target != 0)
+        { client.Send(Script2002.Chat("This item only supports use on yourself.")); return; }
         if (IsManual(item)) { ShowManual(client, whole: true); return; } // the Beginner's Manual, read (ManualGameplay.cs)
-        if (IsSalvagingKit(item)) { UseSalvagingKit(client, character); return; } // salvage the selected piece (SalvageGameplay.cs)
         if (IsDeathSigil(item))
         { client.Send(Script2002.Chat("Keep the Death Sigil in your pack. One is consumed automatically when you die, protecting your equipment and vitae.", 8)); return; }
         if (item.Quest != 0 && _world?.Population.HuntQuests.FirstOrDefault(q => q.Id == item.Quest) is { Kind: QuestGoal.Delivery } courier)

@@ -22,7 +22,7 @@ namespace MODAC2.Server;
 /// of its own (no vendor's needed), halves the failure chance, and raises the mutation chance; crafters who share a forge within 5
 /// minutes get the communal bonus (and a quarter more vocation experience).</item>
 /// <item>Enchantment: <c>@extract N</c> breaks item N of the pack (@items) that has quality or a treasure grade into motes (a Pyreal Mote
-/// for each point, and a Relic Mote from treasure or a Chorizite Mote from a craft); <c>@imbue N</c>, at a forge, spends 3 Pyreal Motes
+/// for each point, and a Relic Mote from treasure or a Chorizite Mote from a craft); <c>@imbue N</c>, at a forge, spends 1 Pyreal Mote
 /// and 1 Relic or Chorizite Mote to raise a weapon, armour or jewel's quality by one (at most 3).</item>
 /// </list>
 /// </summary>
@@ -239,12 +239,12 @@ internal sealed partial class GameServer
                 var item = bag[n - 1];
                 if ((item.Mask & Apparel.AllSlots) == 0) { Tell($"Only weapons, armour and jewels take quality; {item.Name} does not."); return true; }
                 if (item.CraftQuality >= 3) { Tell($"{item.Name} already has the most quality a thing can hold."); return true; }
-                var pyreal = who.Items.FirstOrDefault(i => i.Equipped == 0 && i.CraftTrait == PyrealMote && i.Quantity >= 3 && !IsManual(i));
+                var pyreal = who.Items.FirstOrDefault(i => i.Equipped == 0 && i.CraftTrait == PyrealMote && i.Quantity >= 1 && !IsManual(i));
                 var binder = who.Items.FirstOrDefault(i => i.Equipped == 0 && (i.CraftTrait == RelicMote || i.CraftTrait == ChorizitedMote) && i.Quantity >= 1);
-                if (pyreal is null || binder is null) { Tell("Imbuing spends 3 Pyreal Motes and 1 Relic or Chorizite Mote (@extract gives them; some stones do too)."); return true; }
-                foreach (var (stack, used) in new[] { (pyreal, 3u), (binder, 1u) })
+                if (pyreal is null || binder is null) { Tell("Imbuing spends 1 Pyreal Mote and 1 Relic or Chorizite Mote (@extract gives them; some stones do too)."); return true; }
+                foreach (var stack in new[] { pyreal, binder })
                 {
-                    stack.Quantity -= used;
+                    stack.Quantity--;
                     if (stack.Quantity == 0) { who.Items.Remove(stack); client.Send(DestroyObject(stack.Id, stack.InstanceFor(who))); }
                     else RefreshCraftItem(client, stack, true);
                 }

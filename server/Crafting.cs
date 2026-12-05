@@ -49,6 +49,10 @@ internal sealed class CraftCatalog
     public IEnumerable<CraftRecipe> Find(string text) => Recipes.Values.Where(r =>
         r.Name.Contains(text, StringComparison.OrdinalIgnoreCase) || r.Class.Contains(text, StringComparison.OrdinalIgnoreCase));
 
+    // Kingsland uses one unit per ingredient while retaining the installed recipe's slots and accepted items.
+    internal bool AddRecipe(CraftRecipe recipe) => Recipes.TryAdd(recipe.Id,
+        recipe with { Ingredients = recipe.Ingredients.Select(i => i with { Amount = 1 }).ToArray() });
+
     internal static CraftCatalog Load(DatReader portal, Func<StringInfo?, string> resolve, Func<uint, SavedItem?> item)
     {
         var result = new CraftCatalog();
@@ -171,7 +175,7 @@ internal sealed class CraftCatalog
                         superior.Add(new CraftItemEffect(stat, magnitude, seconds));
                 }
             }
-            result.Recipes.TryAdd(root[0], new CraftRecipe(root[0], name, title, resolve(nodes.GetValueOrDefault(root[5])?.Text),
+            result.AddRecipe(new CraftRecipe(root[0], name, title, resolve(nodes.GetValueOrDefault(root[5])?.Text),
                 kind == CraftKind.Gamble ? root[16] : kind is CraftKind.Mine or CraftKind.Purify or CraftKind.Distill ? 1u : Math.Max(1, root[9]), root[25],
                 ingredients.ToArray(), products, unlocks.Distinct().ToArray(), name.Contains("Masterwork") ? 3 : name.Contains("Quality") ? 2 : 1)
                 { Subject = subjects.GetValueOrDefault(root[17], ""), Operation = operation, UseLimit = root[11],

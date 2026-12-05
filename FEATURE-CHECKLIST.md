@@ -1,8 +1,6 @@
 # Asheron's Call 2: Fallen Kings — every feature, and where Kingsland stands
 
-**Kingsland 1.0.00 is release 1.0.0, build 205 (4 December 2026).** What it delivers is written in [KINGSLAND-RULES.md](KINGSLAND-RULES.md) (the rules), [PLAYER-GUIDE.md](PLAYER-GUIDE.md) (playing) and the release checklist [1.0.00-CHECKLIST.md](1.0.00-CHECKLIST.md) (every item with its evidence, and what comes after 1.0.00); this document is kept as the history of the work.
-
-**Release readiness:** [1.0.00 — done, unfinished and acceptance checklist](1.0.00-CHECKLIST.md), updated 3 December 2026. Live release: **0.5.0 build 146**. The historical feature counts below are not a current completion percentage.
+**5 December 2026.** Live Kingsland runs 1.0.4 build 215. The local 1.0.00 candidate, 1.0.5 build 218, refreshes skill ranks on Raise, charges one unit of each crafting ingredient, and lets players double-click the reusable Salvaging Kit then click gear in their backpack. The [release checklist](1.0.00-CHECKLIST.md) tracks acceptance of the work recorded below. See the [world rules](KINGSLAND-RULES.md) and [player guide](PLAYER-GUIDE.md).
 
 Release **0.5.0 (build 146)**, 3 December 2026. Recent updates remove hunger/thirst penalties and the custom level-up dance, fix three-part quest journal phases, and complete the native Craft-tab feed for installed recipes. The historical feature inventory below began at **0.4.55 (build 83)** on 29 November: Kingsland around the clock, the host's map teleport and the connection address in the launcher, Player, game caption and chat. Earlier releases added creatures that hunt, combat feedback, escort quests, spells' own effects, trade, a background host, the World Craft map and editor. The World Craft editor, corrected native skill/journal fields, in-game Remastery options, graphics and remaining checks
 are in [DEVELOPMENT-CHECKLIST.md](DEVELOPMENT-CHECKLIST.md). The inventory counts below retain the 0.4.34 baseline until
@@ -307,7 +305,7 @@ Vaults and glyphs are in the 2002 data (for example "Kydi Inner Vault", "Kydi Gl
 ## 9. Crafting system
 
 The 2002 data supplies 456 decoded recipe graphs. Kingsland supports 343 base creations and other installed recipes, plus
-631 Armoury recipes whose custom definitions have no native Recipe objects. The game's Craft tab receives installed recipe
+991 Armoury recipes (metals and six alloys since build 215) whose custom definitions have no native Recipe objects. The game's Craft tab receives installed recipe
 IDs; Kingsland additions appear in the forge bench. The real client responded after the native recipe stream and crafted
 Leather Boots. Transformations with unsupported conditions remain withheld. Kingsland's custom mastery, vocation and
 quality rules are documented separately from unverified retail random stat mutations and native Craft 2.0 curves.
@@ -319,7 +317,7 @@ quality rules are documented separately from unverified retail random stat mutat
 - [ ] 🧪 Unlockable recipes: 306 successors use the installed mastery grant actions (0.4.31)
 - [ ] 🧪 Weapon crafting: native weapon models/icons, usable weapons, +1/2/3 damage by Kingsland quality (0.4.31)
 - [ ] 🧪 Armor crafting: native clothing and body slots, +1/2/3 armour by Kingsland quality (0.4.31)
-- [ ] 🧪 Raw crafting materials: 16 native types, bought by unit at a nearby vendor; quantities survive login (0.4.31)
+- [ ] 🧪 Raw crafting materials: 16 native types, bought by unit at a nearby vendor; quantities survive login (0.4.31); recipes and imbuing spend one unit per ingredient (build 217)
 - [ ] ◐ Material quality: exact native traits distinguish common and rare materials; randomized quality remains open
 - [ ] 🧪 Material requirements: reserve every input first; shortages, gold, level, unlock, combat and pack capacity are checked
 - [ ] ◐ Creature trophy ingredients: native item whitelists are read; obtaining every trophy through ordinary loot remains open
@@ -349,7 +347,7 @@ quality rules are documented separately from unverified retail random stat mutat
 - [ ] ⬜ Consumable items (the development potion is not in the 2002 data)
 - [x] 🧪 Quest items (0.4.30): Kingsland's own, named for what they are, drawn with the glyphs' model; taken at hand-in
 - [ ] ⬜ Creature trophies
-- [ ] 🧪 Crafting materials: native appearances/icons and stack quantities; common units cost 1 gold, rare units 5 (0.4.31)
+- [ ] 🧪 Crafting materials: native appearances/icons and stack quantities; common units cost 1 gold, rare units 5 (0.4.31); Salvaging Kit (`1.0.4`/`1.0.5`) recovers materials from pack gear
 - [ ] ◐ Randomly generated equipment: graded kinds of every item (0.4.34, 3,992); no random properties yet
 - [ ] ⬜ Magical equipment properties
 - [x] 🧪 Equipment requirements (0.4.33, Codex): the item's own minimum level, species mask and skill-rating prerequisites
