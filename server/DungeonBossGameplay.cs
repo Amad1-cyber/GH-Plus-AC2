@@ -2,14 +2,16 @@ namespace MODAC2.Server;
 
 /// <summary>
 /// Dungeon bosses, Kingsland's own (the 2002 data marks no boss): each dungeon's strongest creature (highest level, then most
-/// health), or the kind its content update names (<c>"warden"</c>), is its warden, an "Elder" one: <see cref="WardenLevels"/> more levels, <see cref="WardenHealth"/> times the health and
-/// experience, <see cref="WardenDamage"/> times the damage, a little larger. Everyone in the world hears when one is defeated, and it
+/// health), or the kind its content update names (<c>"warden"</c>), is its warden, an "Elder" one: <see cref="WardenLevels"/> more levels, <see cref="WardenHealth"/> times the health,
+/// <see cref="WardenExperience"/> times the experience, <see cref="WardenDamage"/> times the damage, a little larger. Everyone in the world hears when one is defeated, and it
 /// returns after <see cref="WardenRespawnSeconds"/> instead of the usual 30. <c>@dungeons</c> names each dungeon's warden.
 /// </summary>
 internal sealed partial class GameServer
 {
     private const uint WardenLevels = 3;
-    private const float WardenHealth = 4, WardenDamage = 1.5f, WardenScale = 1.3f;
+    // Health: the creature's own since 1.0.2 (your "reduce the wardens health by 3/4th of subtraction", 4 December 2026: 4x less three
+    // quarters); it was 4x. The experience stays 4x.
+    private const float WardenHealth = 1, WardenExperience = 4, WardenDamage = 1.5f, WardenScale = 1.3f;
     private const float WardenRespawnSeconds = 600;
 
     /// <summary>The warden of each dungeon, by its landblock.</summary>
@@ -34,7 +36,7 @@ internal sealed partial class GameServer
             strongest.Maximum = (uint)Math.Round(strongest.Maximum * WardenHealth);
             strongest.Health = strongest.Maximum;
             strongest.Damage = (uint)Math.Max(1, Math.Round(strongest.Damage * WardenDamage));
-            strongest.Xp = (uint)Math.Round(strongest.Xp * WardenHealth);
+            strongest.Xp = (uint)Math.Round(strongest.Xp * WardenExperience);
             strongest.Scale *= WardenScale;
             strongest.WardenOf = dungeon.Name;
             // A dungeon the 2002 game cannot draw (content/dungeons.json "sealed"): its warden stands where the game draws it instead (1.0.1, your
@@ -51,7 +53,7 @@ internal sealed partial class GameServer
             _wardens[dungeon.Landblock] = strongest;
         }
         Log.Info($"Dungeon bosses: {_wardens.Count} dungeons have a warden (each one's strongest creature as an Elder one: " +
-                 $"+{WardenLevels} levels, {WardenHealth}x health and experience, {WardenDamage}x damage; back after {WardenRespawnSeconds / 60:0} minutes).");
+                 $"+{WardenLevels} levels, {WardenHealth}x health, {WardenExperience}x experience, {WardenDamage}x damage; back after {WardenRespawnSeconds / 60:0} minutes).");
     }
 
     /// <summary>The warden a dungeon has, for @dungeons.</summary>

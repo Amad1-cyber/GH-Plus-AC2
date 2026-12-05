@@ -123,7 +123,7 @@ internal static class HovelScenario
             var warden = ObjectIn(First("Hunting grounds:"));
             deep = Here();
             c.Collect(2.0);
-            // An unarmed test character strikes for 2 or 3 and the Elder has 232 health: weakened first, then the blows that kill it are real.
+            // An unarmed test character strikes for 2 or 3 and the Elder has 58 health (232 before 1.0.2's warden health): weakened first, then the blows that kill it are real.
             c.Drain(); c.Script(Wire.SelectRequest, Wire.Identity(warden)); c.Collect(0.3);
             Say("@weaken 10"); c.WaitFor(() => Told("is weakened to"), 3);
             if (warden != 0 && Defeat(warden, "Elder Dank Vermin Filth King"))

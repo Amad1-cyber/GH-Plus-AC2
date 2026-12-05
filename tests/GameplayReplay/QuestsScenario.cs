@@ -132,7 +132,7 @@ internal static class QuestsScenario
         Use(master);
         Check(c.WaitFor(() => Told("Quest accepted: The Warden Below."), 3), $"the Master of the Hunt gives the chapter's warden quest ({First("accepted")})");
         var wardenDown = false;
-        // A warden (4x health, 1.5x damage) is a fellowship's fight; alone, the test hits critically every time (--dev).
+        // A warden (its creature's health since 1.0.2, 4x before; 1.5x damage) can still outlast a lone starter; the test hits critically every time (--dev).
         c.Drain(); Say("@crit always"); c.WaitFor(() => Told("Critical hits: always"), 3);
         for (var attempt = 0; attempt < 4 && !wardenDown; attempt++)
         {

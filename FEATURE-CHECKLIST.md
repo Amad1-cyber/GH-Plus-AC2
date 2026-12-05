@@ -245,7 +245,7 @@ not enforced yet.
       a grade better; examining shows the grade and its bonus
 - [ ] ⬜ Creature trophies
 - [x] 🧪 Dungeon bosses (0.4.23, Kingsland's own: the 2002 data marks none): each dungeon's strongest creature is its warden,
-      an "Elder" one with 3 more levels, 4x health and experience, 1.5x damage, a little larger; its defeat is told to everyone;
+      an "Elder" one with 3 more levels, its creature's own health since 1.0.3 (4x before), 4x experience, 1.5x damage, a little larger; its defeat is told to everyone;
       it returns after 10 minutes; `@dungeons` names it
 - [x] ✅ Solo hunting
 - [ ] ⬜ Fellowship hunting

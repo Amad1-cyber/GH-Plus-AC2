@@ -21,6 +21,9 @@ source file holds the exact rule. Rules in `server/content/*.json` can be change
 - **Creature blows:** the creature's recovered damage, times the live world's balance factor for creatures: **0.75** since
   0.9.0 build 202 (update 1; 0.7 from update 2), by your answer of 4 December, after the real game showed a character losing to
   creatures of its own level (at level 10 about 33 a blow taken against 24 given).
+- **Dungeon wardens** (`server/DungeonBossGameplay.cs`): each dungeon's strongest creature as an "Elder" one: 3 more levels,
+  1.5 × damage, 4 × experience, back 10 minutes after its defeat, and **its creature's own health** since 1.0.3 (your "reduce
+  the wardens health by 3/4th of subtraction", 4 December: the 4 × health it had, less three quarters).
 - **Critical hits** (`server/CriticalHits.cs`): 5% of hits, or 15% for skills whose own description mentions critical
   strikes. A critical does 1.5 × the damage (rounded half up) and always at least 1 more than a normal hit.
 - **Armour** (`server/content/combat.json`). Each piece worn on the body gives armour by the first word of its name found

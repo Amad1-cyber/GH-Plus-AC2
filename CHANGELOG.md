@@ -3,6 +3,12 @@
 Every release's note, newest first: the notes the Player shows in its What's new window.
 They name Mod-AC2's own world, Kingsland at www.mod-ac2.net; GH+ AC2 has the same server, tools and Player.
 
+## Version 1.0.3, build 212 (published 2026-12-04)
+
+**Wardens**
+
+Version 1.0.3: dungeon wardens have a quarter of the health they had: their creature's own health instead of four times it. A warden still has three more levels than its kind, strikes half again as hard, gives four times the experience and returns ten minutes after its defeat. The Elder Drudge Keeper waits in the Arwic Mines' hub room east of Arwic (45.6N, 2.6W) for the Arwic Mines Overseer's quest.
+
 ## Version 1.0.2, build 211 (published 2026-12-04)
 
 **Version 1.0.2**

@@ -111,26 +111,35 @@ internal static partial class Wire
         }
     }
 
-    /// <summary>The name an item object is created with (the packet layout differs by 36 bytes when it is equipped).</summary>
-    public static AC2RE.Definitions.StringInfo ItemName(byte[] createObject)
+    private static (uint Flags, uint Entity, AC2RE.Definitions.StringInfo Name, uint Icon) ReadItemPacket(byte[] createObject)
     {
-        var nameAt = (U32(createObject, 20) != 0 ? 76 : 40) + 4;
-        using var reader = new AC2Reader(new MemoryStream(createObject[nameAt..]));
-        return new AC2RE.Definitions.StringInfo(reader);
+        using var reader = new AC2Reader(new MemoryStream(createObject));
+        reader.ReadUInt32();
+        reader.ReadUInt64();
+        new VisualDesc(reader);
+        var held = reader.ReadUInt32() != 0;
+        reader.ReadUInt16();
+        reader.ReadUInt16();
+        if (held) reader.ReadBytes(36);
+        reader.ReadUInt64();
+        var flags = reader.ReadUInt32();
+        var entity = reader.ReadUInt32();
+        var name = new AC2RE.Definitions.StringInfo(reader);
+        var icon = (flags & 0x10) != 0 ? reader.ReadUInt32() : 0u;
+        return (flags, entity, name, icon);
     }
+
+    /// <summary>The name an item object is created with, reading past any variable-length VisualDesc or held block.</summary>
+    public static AC2RE.Definitions.StringInfo ItemName(byte[] createObject) => ReadItemPacket(createObject).Name;
 
     /// <summary>
     /// The weenie description's flags, entity and icon in an item's CreateObject (the entity follows the flags; the name
-    /// follows the entity; the icon, when flag 0x10 is set, follows the name). Worn items carry a parent block first, so
-    /// their description starts 36 bytes later.
+    /// follows the entity; the icon, when flag 0x10 is set, follows the name).
     /// </summary>
     public static (uint Flags, uint Entity, uint Icon) ItemWeenie(byte[] createObject)
     {
-        var flagsAt = (U32(createObject, 20) != 0 ? 76 : 40) - 4;
-        var flags = U32(createObject, flagsAt);
-        using var reader = new AC2Reader(new MemoryStream(createObject[(flagsAt + 8)..]));
-        new AC2RE.Definitions.StringInfo(reader);
-        return (flags, U32(createObject, flagsAt + 4), (flags & 0x10) != 0 ? reader.ReadUInt32() : 0);
+        var (flags, entity, _, icon) = ReadItemPacket(createObject);
+        return (flags, entity, icon);
     }
 
     public static byte[] Identity(ulong id) => ReplayClient.Words(2, (uint)id, (uint)(id >> 32));
