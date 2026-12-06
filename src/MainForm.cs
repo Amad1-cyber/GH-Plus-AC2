@@ -1427,6 +1427,7 @@ internal sealed class MainForm : Form
         {
             using var game = Process.Start(new ProcessStartInfo(exe, arguments) { WorkingDirectory = dir, UseShellExecute = true });
             AccountBook.Used(_account.Text.Trim()); // the account joins this PC's list (Accounts)
+            if (game is not null) GameWindowTitle.RaisePriority(game); // the game first on this PC (5 December 2026)
             if (game is not null) GameWindowTitle.Track(game, AppInfo.VersionNumber, AppInfo.BuildNumber, WorldCopy.WorldName, server, () => OnlineGuest.LatencyText);
             if (server is not null)
             {

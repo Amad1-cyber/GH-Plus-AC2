@@ -162,6 +162,7 @@ namespace MODAC2.Player
             foreach (var argument in new[] { "--host", host, "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 "--account", account, "--rodat", "on" }) info.ArgumentList.Add(argument);
             var game = Process.Start(info) ?? throw new InvalidOperationException("The game did not start.");
+            MODAC2.UI.GameWindowTitle.RaisePriority(game); // the game first on this PC (5 December 2026)
             var current = Updater.Current;
             MODAC2.UI.GameWindowTitle.Track(game, current.Version.ToString(), current.Build.ToString(), world, server, latency);
             return game;

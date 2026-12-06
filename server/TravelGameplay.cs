@@ -144,6 +144,19 @@ internal sealed partial class GameServer
                 BitConverter.SingleToUInt32Bits(MathF.Cos(half)), 0, 0, BitConverter.SingleToUInt32Bits(-MathF.Sin(half))))));
     }
 
+    /// <summary>
+    /// The 2002 game's portal effect (Portal_Use 0x410004FA in the player bodies' effect table 0x1E000057: a swirl and its sound; build
+    /// 221's sound pass), on a traveller leaving through a portal, for those who see them go. Not for the traveller: their own game
+    /// answers the portal's use itself, and the effect would be cut short by their journey.
+    /// </summary>
+    internal const uint PortalUseEffect = 0x410004FA;
+
+    private void PortalSwirl(Connection traveller, SavedCharacter character)
+    {
+        var effect = DoFx(character.Id, character.Instance, ++traveller.BehaviorStamp, PortalUseEffect);
+        foreach (var viewer in _clients.Values.Where(c => c != traveller && c.SceneReady && c.Visible.Contains(character.Id))) viewer.Send(effect);
+    }
+
     private void UseWorldObject(Connection client, ulong id)
     {
         var character = client.Playing!;
@@ -215,6 +228,7 @@ internal sealed partial class GameServer
             if (!OpenVault(client, character, actor)) return; // a vault's portal opens for its glyph (GlyphGameplay.cs)
             Log.Info($"{character.Name} used portal 0x{actor.Id:X16} to cell 0x{destination.Cell:X8} " +
                      $"(selection 0x{client.ClientSelection:X16}, examined 0x{client.Examined:X16}).");
+            PortalSwirl(client, character);
             client.Send(Used(character, actor, destination)); Relocate(client, destination);
         }
         else if (actor.IsLifestone)

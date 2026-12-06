@@ -6,6 +6,9 @@ param(
     [int]$Port = 29650
 )
 $ErrorActionPreference = 'Stop'
+# Below normal priority, which every server, client and build this starts inherits: a game played on the same PC comes first
+# (5 December 2026: the game went "Not Responding" for moments while a suite ran beside it).
+try { (Get-Process -Id $PID).PriorityClass = 'BelowNormal' } catch { }
 $ProgressPreference = 'SilentlyContinue'
 $CandidateZip = (Resolve-Path -LiteralPath $CandidateZip).Path
 $RollbackZip = (Resolve-Path -LiteralPath $RollbackZip).Path

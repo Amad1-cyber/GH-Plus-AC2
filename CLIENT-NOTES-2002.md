@@ -63,6 +63,22 @@ on late (13 s at 07:11 that day), so 3 s was not enough. Since build 220 a taken
 game's selection or examined object; its corpse does not respawn before, an emptied death corpse leaves after it, and a use of
 one that the game was told is gone is refused in chat without `ItemUsed`. Unconfirmed in the real game.
 
+### The sound pass: what the 2002 effect tables offer a server (1.0.8, build 221)
+
+Every player body names effect table `0x1E000057` (205 keys). A server plays one of its effects with `Physics__DoFX` (0x100A0) on the
+body. What it holds for the moments a server decides, read from the installed portal.dat (212 effect tables in all):
+
+- **Combat**: `Hit_A_sound`/`Hit_B_sound`, `HitCrit_*`, `HitArrow*` (0x810002C8-0x810002D6), with nine to eleven sounds each. The
+  attack hooks of each blow's story already play them; you heard them on 4 December. Nothing to add.
+- **Crafting**: `craft_fail` 0x4100051C, `craft_success_low/mid/high` 0x4100051D-0x4100051F and `craftlevelup` 0x41000499. They are
+  light effects only, with no sound list. `craft_activate` 0x4100051B is left out because a craft is instant here. Played since build 221.
+- **Portals**: `Portal_Use` 0x410004FA (a swirl with sound 0x2A00069A). Since build 221 it plays for those who see a traveller go;
+  the traveller is not sent it, because the game answers the portal's use itself.
+- **Equip and unequip**: `equip` 0x810002DD and `unequip` 0x81000313 are in table `0x1E000027` (sounds 0x2A000597/8). The game plays
+  the equip sound itself on `EquipItem_Done`.
+- **Loot and doors**: no table has a pick-up, coin, chest-opening or door sound (`BlockDoorSound` and the `Craft_*` gathering
+  effects of AC2RE's list are not in the 2002 data). The game's own windows make their interface sounds.
+
 ## Verified layouts
 
 | What | 2002 layout | How it was verified |

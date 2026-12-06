@@ -3,6 +3,12 @@
 Every release's note, newest first: the notes the Player shows in its What's new window.
 They name Mod-AC2's own world, Kingsland at www.mod-ac2.net; GH+ AC2 has the same server, tools and Player.
 
+## Version 1.0.8, build 222 (published 2026-12-05)
+
+**Game responsiveness, crafting and portal effects**
+
+Version 1.0.8. Against the moments the game went "Not Responding" and came back while the PC was busy: the Player now starts it at above-normal priority, so a scan, a sync or other work on the PC waits for the game, not the other way round (on the hosting PC, Kingsland's own builds and tests now run below normal). And the sound pass, from the 2002 game's own effects: crafting now shows the game's craft effects on the crafter (a failure, a plain success, a better one with the recipe's mutation or a communal forge, the best when it comes out better than its recipe, and a crafting level reached), and players who see someone step through a portal see them go in the game's portal swirl and hear it. Combat hits, impacts and deaths already played the game's own sounds; the 2002 data has no loot or door sounds for a server to play.
+
 ## Version 1.0.7, build 220 (published 2026-12-05)
 
 **Loot crash fix**

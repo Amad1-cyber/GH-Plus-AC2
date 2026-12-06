@@ -165,6 +165,8 @@ internal sealed partial class GameServer
             Tell($"The craft of {chosen.Name} failed ({failChance}% at your {vocation} level {vocationLevel}{(forge is not null ? ", halved at the forge" : "")}): " +
                  $"half of each material was spent and nothing made.{(lesson is not null ? " " + lesson : "")}");
             Log.Info($"Crafting: {crafter.Name} failed recipe {chosen.Id} ({failChance}%).");
+            CraftEffect(client, crafter, CraftFailEffect);
+            if (lesson is not null) CraftEffect(client, crafter, CraftLevelUpEffect);
             return ErrorType.Craft_RecipeFailed;
         }
         crafter.Gold -= chosen.Gold;
@@ -240,7 +242,23 @@ internal sealed partial class GameServer
         if (before < CraftCatalog.MasteryCount && crafter.CraftProgress[chosen.Id] >= CraftCatalog.MasteryCount)
             Tell($"You mastered {chosen.Name}." + (learned.Count > 0 ? " Unlocked: " + string.Join(", ", learned.Select(r => $"{r.Name} ({r.Id})")) + "." : ""));
         Log.Info($"Crafting: {crafter.Name} made recipe {chosen.Id}, using {plan.Values.Sum(q => (long)q)} units and {chosen.Gold} gold.");
+        CraftEffect(client, crafter, mutated.Count > 0 ? CraftSuccessHighEffect : properties.Count > 0 || communal ? CraftSuccessMidEffect : CraftSuccessLowEffect);
+        if (taught is not null) CraftEffect(client, crafter, CraftLevelUpEffect);
         return 0;
+    }
+
+    /// <summary>
+    /// The 2002 game's own crafting effects (portal.dat 0x1E000057, the effect table every player body names; build 221's sound pass):
+    /// craft_fail for a failed craft, craft_success_low for a plain one, craft_success_mid when the 2002 recipe's mutation or a communal
+    /// forge's bonus took part, craft_success_high when it came out better than its recipe, and craftlevelup when a crafting vocation
+    /// reaches a new level. In the 2002 data they are light effects on the crafter, without a sound of their own; those around see them.
+    /// </summary>
+    internal const uint CraftFailEffect = 0x4100051C, CraftSuccessLowEffect = 0x4100051D, CraftSuccessMidEffect = 0x4100051E,
+        CraftSuccessHighEffect = 0x4100051F, CraftLevelUpEffect = 0x41000499;
+
+    private void CraftEffect(Connection client, SavedCharacter crafter, uint effect)
+    {
+        if (client.SceneReady && client.Playing == crafter) BroadcastPlayer(client, DoFx(crafter.Id, crafter.Instance, ++client.BehaviorStamp, effect));
     }
 
     private bool CraftStation(Connection client, out SavedCharacter who)

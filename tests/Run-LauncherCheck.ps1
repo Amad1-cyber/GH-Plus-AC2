@@ -5,6 +5,9 @@ param(
 # The launcher must carry its name and build count, and its window must draw at any size without error
 # (a window squeezed too short once crashed the painting code). Pictures are drawn off-screen with --snapshot.
 $ErrorActionPreference = 'Stop'
+# Below normal priority, which every server, client and build this starts inherits: a game played on the same PC comes first
+# (5 December 2026: the game went "Not Responding" for moments while a suite ran beside it).
+try { (Get-Process -Id $PID).PriorityClass = 'BelowNormal' } catch { }
 $project = Split-Path -Parent $PSScriptRoot
 $failed = 0
 function Check([bool]$ok, [string]$what) { if ($ok) { Write-Output "PASS  $what" } else { Write-Output "FAIL  $what"; $script:failed++ } }

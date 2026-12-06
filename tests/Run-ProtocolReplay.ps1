@@ -9,6 +9,9 @@ param(
     [switch]$Headless
 )
 $ErrorActionPreference = 'Stop'
+# Below normal priority, which every server, client and build this starts inherits: a game played on the same PC comes first
+# (5 December 2026: the game went "Not Responding" for moments while a suite ran beside it).
+try { (Get-Process -Id $PID).PriorityClass = 'BelowNormal' } catch { }
 # The replays count on the start every character had before 0.4.69 (10 health and 25 vigor, no experience, a weapon of each
 # kind, and no Beginner's Manual): their servers keep it (StartingRoll.Classic). The new start is checked by LinkTests and the real-game check.
 $env:MODAC2_CLASSIC_START = '1'

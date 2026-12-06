@@ -12,6 +12,9 @@ param(
 #   through the Player's window (started minimised: it downloads, puts the files in place and starts the new version).
 # - The Update button (0.4.88, pressed through --press-update with the start-up check off) does the same on request; on the newest Player it changes nothing.
 $ErrorActionPreference = 'Stop'
+# Below normal priority, which every server, client and build this starts inherits: a game played on the same PC comes first
+# (5 December 2026: the game went "Not Responding" for moments while a suite ran beside it).
+try { (Get-Process -Id $PID).PriorityClass = 'BelowNormal' } catch { }
 $PlayerDir = [IO.Path]::GetFullPath($PlayerDir)
 $WorkDir = [IO.Path]::GetFullPath($WorkDir)
 $project = Split-Path -Parent $PSScriptRoot

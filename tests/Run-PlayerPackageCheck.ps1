@@ -6,6 +6,9 @@ param(
 # guide and its library's licence, and nothing of the host's (no server, no world, no saved characters, no settings); unpacked,
 # the program runs.
 $ErrorActionPreference = 'Stop'
+# Below normal priority, which every server, client and build this starts inherits: a game played on the same PC comes first
+# (5 December 2026: the game went "Not Responding" for moments while a suite ran beside it).
+try { (Get-Process -Id $PID).PriorityClass = 'BelowNormal' } catch { }
 $PlayerDir = [IO.Path]::GetFullPath($PlayerDir)
 $WorkDir = [IO.Path]::GetFullPath($WorkDir)
 $project = Split-Path -Parent $PSScriptRoot

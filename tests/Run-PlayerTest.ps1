@@ -11,6 +11,9 @@ param(
 # bridge <- replay client. The player program creates the account (password and PIN), keeps the sign-in sealed, signs in and
 # holds its bridge while the protocol replay plays through it; then a wrong password is refused.
 $ErrorActionPreference = 'Stop'
+# Below normal priority, which every server, client and build this starts inherits: a game played on the same PC comes first
+# (5 December 2026: the game went "Not Responding" for moments while a suite ran beside it).
+try { (Get-Process -Id $PID).PriorityClass = 'BelowNormal' } catch { }
 $project = Split-Path -Parent $PSScriptRoot
 $server = Join-Path $ServerDir 'MODAC2.Server.exe'
 $player = Join-Path $PlayerDir 'MOD-AC2S Player.exe'

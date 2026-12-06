@@ -5,7 +5,7 @@
 
 MOD-AC2S runs your own Asheron's Call 2: Fallen Kings world, **Kingsland**, and starts the game for you. It works with the
 original **2002 release** of the game (client version 2.0.20.6330). This guide covers the rules for Kingsland 1.0.00, including
-the crafting and salvage changes of 1.0.6 build 219 (Kingsland 1.0.00) and the loot crash fix of 1.0.7 build 220, live and published on 5 December 2026. The [release checklist](1.0.00-CHECKLIST.md) tracks the
+the crafting and salvage changes of 1.0.6 build 219 (Kingsland 1.0.00) the loot crash fix of 1.0.7 build 220 and the game priority, crafting effects and portal swirl of 1.0.8 build 222, live and published on 5 December 2026. The [release checklist](1.0.00-CHECKLIST.md) tracks the
 candidate and the [world rules](KINGSLAND-RULES.md) document the mechanics. Levels go to 50. A quest, portal, recipe or item
 written for a higher level can be used at 50.
 

@@ -6,6 +6,9 @@
 )
 # The package for another PC must hold the program and nothing of this PC's own, and it must run from wherever it is unpacked.
 $ErrorActionPreference = 'Stop'
+# Below normal priority, which every server, client and build this starts inherits: a game played on the same PC comes first
+# (5 December 2026: the game went "Not Responding" for moments while a suite ran beside it).
+try { (Get-Process -Id $PID).PriorityClass = 'BelowNormal' } catch { }
 $DistDir = [IO.Path]::GetFullPath($DistDir)
 $WorkDir = [IO.Path]::GetFullPath($WorkDir)
 $project = Split-Path -Parent $PSScriptRoot

@@ -7,6 +7,9 @@ param(
     [ValidateSet(3, 4)][int]$PlayerCount = 3
 )
 $ErrorActionPreference = 'Stop'
+# Below normal priority, which every server, client and build this starts inherits: a game played on the same PC comes first
+# (5 December 2026: the game went "Not Responding" for moments while a suite ran beside it).
+try { (Get-Process -Id $PID).PriorityClass = 'BelowNormal' } catch { }
 $project = Split-Path -Parent $PSScriptRoot
 if (-not $ServerDir) { $ServerDir = Join-Path $project 'dist\server' }
 if (-not $EvidenceDirectory) { $EvidenceDirectory = Join-Path $project ('artifacts\multiplayer-soak-' + (Get-Date -Format 'yyyyMMdd-HHmmss')) }

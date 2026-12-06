@@ -11,6 +11,19 @@ namespace MODAC2.UI;
 /// </summary>
 internal static class GameWindowTitle
 {
+    /// <summary>
+    /// Starts the game at above-normal priority (5 December 2026, your "solve the non responsive mode it goes on, then restores": the
+    /// game's window went "Not Responding" for moments and came back). The 2002 game draws, loads and reads its network on one thread,
+    /// so anything else keeping the PC's processors busy (here a test suite and builds beside it; elsewhere a scan or a sync) could
+    /// leave that thread waiting long enough for Windows to call the window hung. Above normal, not high: the rest of the PC (a world
+    /// hosted on it among them) still gets its turn.
+    /// </summary>
+    internal static void RaisePriority(Process game)
+    {
+        try { if (!game.HasExited) game.PriorityClass = ProcessPriorityClass.AboveNormal; }
+        catch (Exception) { /* not permitted on this PC: the game keeps normal priority */ }
+    }
+
     internal static string Format(string version, string build, string world, string? server = null) =>
         $"Asheron's Call 2  |  MOD-AC2 {version} · Build {build}  |  {world}" + (string.IsNullOrEmpty(server) ? "" : $"  |  {server}");
 

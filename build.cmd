@@ -4,6 +4,9 @@ rem advances when all publishes and packages succeed.
 rem MOD-AC2S can stay open: files in use are renamed aside (see tools\Free-Dist.ps1) and the running copy carries on.
 setlocal
 cd /d "%~dp0"
+rem Below normal priority for this build and everything it starts (dotnet, packaging): a game played on the same PC comes first
+rem (5 December 2026: the game went "Not Responding" for moments while builds and suites ran beside it).
+powershell -NoProfile -Command "try { (Get-Process -Id (Get-CimInstance Win32_Process -Filter ('ProcessId=' + $PID)).ParentProcessId).PriorityClass = 'BelowNormal' } catch { }"
 set /p LAST=<build.number
 set /a BUILD=LAST+1
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\Free-Dist.ps1

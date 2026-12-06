@@ -8,6 +8,9 @@ param(
 # messenger client run against it by `MOD-AC2S Player.exe --messenger-test`, which makes the accounts alice, bob and dora in the bridge's folder and checks sign-in, friends,
 # messages to accounts in and out of the game, presence and the limits. Prints PASS/FAIL lines; the exit code is the number of failures.
 $ErrorActionPreference = 'Stop'
+# Below normal priority, which every server, client and build this starts inherits: a game played on the same PC comes first
+# (5 December 2026: the game went "Not Responding" for moments while a suite ran beside it).
+try { (Get-Process -Id $PID).PriorityClass = 'BelowNormal' } catch { }
 $project = Split-Path -Parent $PSScriptRoot
 if ($ServerDir -eq '') { $ServerDir = Join-Path $project 'dist\server' }
 if ($PlayerDir -eq '') { $PlayerDir = Join-Path $project 'dist\player' }

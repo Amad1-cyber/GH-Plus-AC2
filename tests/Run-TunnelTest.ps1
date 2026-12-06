@@ -12,6 +12,9 @@ param(
 # Plays through the online-world bridge: real server <- host bridge <- WebSocket <- join bridge <- replay client, with
 # passwords on. Without -TunnelUrl it runs on loopback, without Cloudflare.
 $ErrorActionPreference = 'Stop'
+# Below normal priority, which every server, client and build this starts inherits: a game played on the same PC comes first
+# (5 December 2026: the game went "Not Responding" for moments while a suite ran beside it).
+try { (Get-Process -Id $PID).PriorityClass = 'BelowNormal' } catch { }
 # The replays expect the fixed start every character had before characters were rolled (10 health, 25 vigor, a weapon of each kind, no attribute growth).
 $env:MODAC2_CLASSIC_START = '1'
 $env:MODAC2_KINGSLAND_SCALE = '1'; $env:MODAC2_ATTRIBUTES = '1'; $env:MODAC2_START_AREA_OBJECTS = '1' # (the Crafting Hall and the start's forges, left out of the shipped server since 0.4.94) # the replays count on Kingsland's low-point vitals and attributes (the shipped default since 0.4.93 is the 2002 vitals, no attributes)

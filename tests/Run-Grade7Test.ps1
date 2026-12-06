@@ -16,6 +16,9 @@ param(
 # - The real pack (if given) holds no game file, no shader without a licence, only what the layer uses, and its manifest fetches only from the authors.
 # The real thing (the installed game, the real Remaster.exe, the real GitHub files) is run by hand: see 1.0.00-CHECKLIST.md.
 $ErrorActionPreference = 'Stop'
+# Below normal priority, which every server, client and build this starts inherits: a game played on the same PC comes first
+# (5 December 2026: the game went "Not Responding" for moments while a suite ran beside it).
+try { (Get-Process -Id $PID).PriorityClass = 'BelowNormal' } catch { }
 $PlayerDir = [IO.Path]::GetFullPath($PlayerDir)
 $WorkDir = [IO.Path]::GetFullPath($WorkDir)
 $project = Split-Path -Parent $PSScriptRoot

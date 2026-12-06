@@ -9,6 +9,9 @@ param(
 # random address and a random join token, and closes everything at the end. Run it only with the host's agreement.
 # Nothing sent names the project: cloudflared's own request, the path /b, a random token, neutral account names.
 $ErrorActionPreference = 'Stop'
+# Below normal priority, which every server, client and build this starts inherits: a game played on the same PC comes first
+# (5 December 2026: the game went "Not Responding" for moments while a suite ran beside it).
+try { (Get-Process -Id $PID).PriorityClass = 'BelowNormal' } catch { }
 $cloudflared = Join-Path $env:LOCALAPPDATA 'MOD-AC2S\cloudflared\2026.11.2\cloudflared.exe'
 $pinned = '555b46c85582461d189cac30d14ad05480d612613801be9f110b8ce08c5b2113'   # the launcher's pinned release (src\OnlineWorld.cs)
 if (-not (Test-Path $cloudflared)) { throw "cloudflared is not installed yet: press Host online in the launcher once, or download it there." }

@@ -86,6 +86,11 @@ internal static class SalvageCraftScenario
             client.WaitFor(() => CraftError() != uint.MaxValue, 3);
             var crafted = CraftError();
             Check(crafted == 0 && Said("Crafted Peasant"), $"the Craft button makes Peasant's Sword (Basic) with the game's selection first (error {(crafted == uint.MaxValue ? "none received" : $"{crafted} {(ErrorType)crafted}")})");
+            // Build 221's sound pass: the 2002 game's own craft_success effect (0x4100051D-0x4100051F) plays on the crafter.
+            var craftFx = client.Inbox.Where(m => m.Length >= 20 && BitConverter.ToUInt32(m, 0) == 0x100A0 && BitConverter.ToUInt64(m, 4) == id.id)
+                .Select(m => BitConverter.ToUInt32(m, 16)).ToList();
+            Check(craftFx.Any(e => e is 0x4100051D or 0x4100051E or 0x4100051F),
+                $"the crafter is shown the game's own craft_success effect ({string.Join(", ", craftFx.Select(e => $"0x{e:X8}").DefaultIfEmpty("none"))})");
             var after = Read();
             Check(after.Items.Any(i => i.CraftedRecipe == 127 && i.Equipped == 0), "the sword is in the pack");
             Check(after.Items.FirstOrDefault(i => i.Name == "Iron" && i.Equipped == 0)?.Quantity == before - 1, $"one Iron is spent ({before} before)");

@@ -272,6 +272,37 @@ internal static class MultiplayerScenario
         Check(kills > 0, $"{kills} creature(s) were defeated with a spectator");
         Check(lootChecked, "a corpse with loot was found to check ownership on");
 
+        // A traveller leaving through a portal is seen to go in the 2002 game's portal swirl (Portal_Use 0x410004FA, build 221's sound
+        // pass), by those who see them; the traveller is not sent it. Both first stand by the portal nearest the start.
+        a.Drain(); b.Drain();
+        a.SendPosition(StartCell, 135f, 13f, 126.5f); b.SendPosition(StartCell, 135f, 15f, 126.5f);
+        // A scene comes in a few objects a tenth of a second (and a moved player's old one stays a while): ask again until the portal is in view.
+        bool Beside(ReplayClient who)
+        {
+            for (var attempt = 0; attempt < 10; attempt++)
+            {
+                Settle(1);
+                who.Drain(); who.Script(Wire.SayRequest, Wire.Text("@use portal"));
+                who.WaitFor(() => Wire.Chats(who.Inbox).Any(t => t.StartsWith("You are beside ") || t.StartsWith("Nothing named")), 3);
+                if (Wire.Chats(who.Inbox).Any(t => t.StartsWith("You are beside "))) return true;
+            }
+            return false;
+        }
+        var portalNear = Beside(b);
+        Check(portalNear, $"B is put beside the portal nearest the start ({Wire.Chats(b.Inbox).LastOrDefault()})");
+        if (portalNear)
+        {
+            Beside(a);
+            Check(WaitBoth(() => Wire.PositionsOf(a.Inbox, idB.id).Any() || Wire.CreatedIds(a.Inbox, (uint)(idB.id >> 48)).Contains(idB.id), 4), "A, beside the same portal, sees B there");
+            Settle(1.2);
+            a.Drain(); b.Drain();
+            b.Script(Wire.SayRequest, Wire.Text("@use portal"));
+            bool Swirl(ReplayClient who) => who.Inbox.Any(p => p.Length >= 20 && BitConverter.ToUInt32(p, 0) == 0x100A0 &&
+                BitConverter.ToUInt64(p, 4) == idB.id && BitConverter.ToUInt32(p, 16) == 0x410004FA);
+            Check(WaitBoth(() => Swirl(a), 4), "when B steps through the portal, A sees B go in the game's portal swirl (Portal_Use)");
+            Check(!Swirl(b), "B, the traveller, is not sent the swirl");
+        }
+
         // Leaving the world removes the avatar and its equipment from the other player's view. A may have been resurrected at the
         // starting place, kilometres from B (build 216's run), so both first stand together again and B is shown A.
         a.Drain(); b.Drain();
